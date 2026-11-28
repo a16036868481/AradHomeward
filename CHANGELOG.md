@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.47 — 2026-11-29
+
+- Restore inventory opening for 178 fixed gift packages and 136 reward boxes, including supported packages already claimed from mail.
+- Preserve configured avatar attributes, reward durations and quantities. Keep the package if the full set of rewards cannot fit in the inventory.
+- Exclude shop-only packages and packages with unavailable rewards from GM grants.
+
 ## v2.6.0-preview.46 — 2026-11-29
 
 - GM forced sign-out removes the selected town companion or stall owner. A signed-out stall owner stays offline during automatic restocking.

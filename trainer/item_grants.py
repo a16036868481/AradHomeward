@@ -100,7 +100,8 @@ def audit_grants(catalog, client, server, now):
 def load_grant_rules():
     rules = json.loads(RULES_PATH.read_text(encoding='utf-8'))
     return ({int(item): replacement for item, replacement in rules['replacements'].items()},
-            frozenset(rules['disabled']), {int(item): expiry for item, expiry in rules['expiry'].items()})
+            frozenset(rules['disabled']).union(rules.get('unopenablePackages', ())),
+            {int(item): expiry for item, expiry in rules['expiry'].items()})
 
 
 OLD_ELIXIR_MAIL = """item=? AND claimed=0 AND deleted=0 AND space=0 AND gold=0

@@ -1,7 +1,7 @@
 {
-  "version": "2.6.0-preview.46",
+  "version": "2.6.0-preview.47",
   "checkedOn": "2026-11-29, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.46",
+  "automatedTestsCheckedIn": "2.6.0-preview.47",
   "automatedTestsPassed": 38,
   "startupDiagnosticChecksPassed": 8,
   "languagePackHashesVerified": [
@@ -287,7 +287,8 @@
     },
     "targetWindows7MachineTested": false
   },
-  "releaseRegression": {
+  "preview46Regression": {
+    "version": "2.6.0-preview.46",
     "automatedTestsPassedPerBundledRuntime": {
       "standard": 38,
       "win7": 38
@@ -397,5 +398,64 @@
     "nativeServerSha256": "bf14be43200cc9e5952822e2a2ea954f8f7c04281760775fd6a1a5f16d1c8779",
     "gameMenuClickTested": false,
     "targetWindows7MachineTested": false
+  },
+  "releaseRegression": {
+    "automatedTestsPassedPerBundledRuntime": {
+      "standard": 38,
+      "win7": 38
+    },
+    "firstRunAndStartup": {
+      "standard": {
+        "variant": "standard",
+        "windowsBuild": 26300,
+        "freshIdentity": true,
+        "startupChecks": 8,
+        "diagnosticBitness": 64,
+        "compatibilityLoginBitness": 64,
+        "compatibilityBackend": "login_service_x64_compat",
+        "nativeServerReady": true,
+        "backupCreated": true,
+        "claimedAndOpenedGift": true,
+        "rewardsVerified": true
+      },
+      "win7": {
+        "variant": "win7",
+        "windowsBuild": 26300,
+        "freshIdentity": true,
+        "startupChecks": 8,
+        "diagnosticBitness": 64,
+        "compatibilityLoginBitness": 64,
+        "compatibilityBackend": "login_service_x64_compat",
+        "nativeServerReady": true,
+        "backupCreated": true,
+        "claimedAndOpenedGift": true,
+        "rewardsVerified": true
+      }
+    },
+    "giftPackages": {
+      "fixedPackagesRepaired": 178,
+      "rewardBoxesRepaired": 136,
+      "preexistingMailPackagesOpenedInGame": [
+        38,
+        49
+      ],
+      "nativeClaimOpenAndRelogCasesPassed": 12,
+      "fullInventoryRollbackPassed": true,
+      "avatarAttributesAndDurationVerified": true,
+      "combatProfilesValidated": 2,
+      "cashShopPurchasePassed": true,
+      "testedFileSha256": {
+        "DNF60_ACT12/ACT12/Script.pvf": "833baf139b66ed3f8b505cac45e6c21bc3be82bed1820cb8a711d8eb2be09bb8",
+        "DNF60_ACT12/ACT12_Server/Script.pvf": "12a794217ca33f61f42f8f1fb6544c3d29c822de647ef884f2f7a0f182e0b911",
+        "DNF60_ACT12/ACT12/a12_score_base.dll": "e7a3d1453f9e80f723572991e38a607b4c0a9b9f2304eb1ec4bc771984ee2a83",
+        "DNF60_ACT12/ACT12_Server/a12_server.exe": "0dff68d193d21ee96cd05e10fc56829014997b6ec2d217d2f5c3dec86f9281f4"
+      }
+    },
+    "bundledPython": {
+      "standard": "3.14.5",
+      "win7": "3.8.10"
+    },
+    "targetWindows7MachineTested": false,
+    "targetWindows10MachineTested": false
   }
 }

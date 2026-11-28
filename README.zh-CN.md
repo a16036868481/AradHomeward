@@ -6,7 +6,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-`AradHomeward-v2.6.0-preview.46-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.47-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
 
 解压到新文件夹即可试用，原安装目录里的存档可继续保留。双击解压目录最外层的 `AradHomeward.exe` 启动。
 
@@ -36,7 +36,9 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 ## 当前版本说明
 
-**v2.6.0-preview.46** 修复 GM 强制下线。每次只下线选中的城镇假人或摆摊假人。Windows 7 SP1 兼容测试包修复了批量发放列表和 GM 道具选择器。远古精灵的秘药在发放列表中使用编号 7440。
+**v2.6.0-preview.47** 修复 178 种固定礼包和 136 种奖励盒的开启问题。之前已经领取的受影响礼包也能在城镇背包里右键开启。奖励按配置发放，保留原数量、时装属性和有效期。背包空间不足时会保留礼包。
+
+GM 发放列表已移除商城专用礼包和含失效奖励的旧礼包。
 
 系统缺少 `QueueUserAPC2` 时，启动器自动使用随包的 64 位兼容登录服务。Windows 7 SP1 兼容测试包使用 64 位 .NET 6 登录服务。两条路径均在 Windows 11 模拟缺少接口时通过测试，Win7 和受影响的 Win10 版本仍待实机验收。 [验证记录](VALIDATION.json)
 

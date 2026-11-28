@@ -30,6 +30,8 @@ Win7 SP1 64 位兼容测试使用独立的打包目录。该目录需包含嵌�
 
 `setup/localization/GameLanguage.cpp` and `GameLanguage.rc` build an **x86** DLL with Visual Studio 2022 C++ Build Tools, the Windows SDK and the bundled MinHook source. Run `setup/localization/build-runtime.cmd` after adjusting its `vcvars32.bat` location if needed. The base `a12_score_base.dll`, game client and binary language/resource packs come from the release.
 
+The gift repair in `build.ps1` uses the x86 Microsoft assembler from Visual Studio 2022 C++ Build Tools. Start from an extracted preview.46 package when rebuilding the repair. Keep the generated client scripts, combat validation DLL, server scripts and server executable together when staging the package.
+
 This runtime is tied to the bundled ACT12 binary layout. Replacing the client, changing hook addresses or mixing unrelated NPK patches requires a new compatibility review. Do not silently refresh hashes for unreviewed files. Rebuild the release resource manifest and validate all five language selections after runtime changes.
 
 The x86 runtime also maps the cursor to the scaled game viewport. To install the rebuilt runtime and refresh its hash, supply the DLL to the portable build.
