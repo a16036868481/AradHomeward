@@ -6,7 +6,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **[Windows download](https://github.com/a16036868481/AradHomeward/releases)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-`AradHomeward-v2.6.0-preview.50-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.51-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Extract into a new folder to try the release while preserving any existing installation and saves. Open `AradHomeward.exe` in the top-level folder.
 
@@ -36,7 +36,9 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 
 ## Current release status
 
-**v2.6.0-preview.50** adds effect descriptions and presets to the 11 activities in the desktop trainer. Choose drop and clear XP multipliers, party XP bonuses or the chance of double rewards from a paid clear card. Events with a fixed effect use enable and disable controls.
+**v2.6.0-preview.51** uses GPU edge reconstruction in enlarged game and chat windows. It makes outlines, icons and text strokes clearer at fractional and integer scales. Testing covered 16 game and chat size pairs, including fit-to-screen and fullscreen bounds. [Validation](VALIDATION.json)
+
+The desktop trainer includes effect descriptions and presets for 11 activities. Choose drop and clear XP multipliers, party XP bonuses or the chance of double rewards from a paid clear card. Events with a fixed effect use enable and disable controls.
 
 Level edits recalculate character progression, including maximum HP and MP. The build also improves GM workbench stability, town access after disabling GM commands and image clarity at scaled window sizes.
 

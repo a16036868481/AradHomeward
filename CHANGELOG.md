@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.51 — 2026-11-30
+
+- Improve outlines and text at enlarged game and chat sizes with a single GPU pass. Retain the compatibility scaler for devices that cannot run the new shader.
+- Check 16 pairs of game and chat sizes, mouse coordinate mapping, and viewport restoration. Verify 960 × 720 windowed and 1685 × 1440 fullscreen in the client.
+- 游戏画面与聊天框放大时使用单遍 GPU 边缘重建，改善角色轮廓、图标和字形。显卡无法运行新着色器时自动使用兼容缩放。
+- 核对 16 组游戏画面和聊天框尺寸、鼠标坐标及视口恢复。实机验证 960 × 720 窗口和 1685 × 1440 全屏。
+
 ## v2.6.0-preview.50 — 2026-11-30
 
 - Choose effects for 11 events in the desktop trainer. Drop and clear XP use multipliers, party XP uses a bonus percentage and paid clear cards use a chance of double rewards. Existing settings show their effective values.

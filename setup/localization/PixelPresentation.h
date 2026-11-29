@@ -5,6 +5,7 @@
 #include <d3d9types.h>
 #include <new>
 #include <vector>
+#include "PixelShaders.h"
 
 namespace AradPixelPresentation
 {
@@ -14,10 +15,10 @@ namespace AradPixelPresentation
     {
         CreateAdditionalSwapChain = 13, Reset = 14, Present = 15, GetBackBuffer = 16,
         CreateTexture = 20, CopyRects = 28, SetRenderTarget = 31, GetRenderTarget = 32,
-        GetDepthStencilSurface = 33, BeginScene = 34, EndScene = 35, SetViewport = 40,
+        GetDepthStencilSurface = 33, BeginScene = 34, EndScene = 35, SetViewport = 40, GetViewport = 41,
         SetRenderState = 50, ApplyStateBlock = 54, DeleteStateBlock = 56, CreateStateBlock = 57,
         SetTexture = 61, SetTextureStageState = 63, DrawPrimitiveUP = 72,
-        SetVertexShader = 76, SetPixelShader = 88
+        SetVertexShader = 76, CreatePixelShader = 87, SetPixelShader = 88, DeletePixelShader = 90
     };
 
     struct SwapChainParameters
@@ -65,7 +66,7 @@ namespace AradPixelPresentation
 
     struct Vertex { float x, y, z, rhw, u, v; };
 
-    enum class ScaleMethod : DWORD { None, Point, PixelCoverage };
+    enum class ScaleMethod : DWORD { None, Point, PixelCoverage, EdgeReconstruction };
     constexpr wchar_t scaleMethodProperty[] = L"AradHomeward.PixelScaleMethod";
 
     struct Output
@@ -76,15 +77,26 @@ namespace AradPixelPresentation
         IUnknown* rowTexture;
         IUnknown* rowSurface;
         std::vector<Vertex> columns, rows;
+        LONG sourceWidth, sourceHeight;
         ULONGLONG retryAt, coverageRetryAt;
         ScaleMethod method;
     };
 
     constexpr UINT textureWidth = 1024, textureHeight = 512;
+    static_assert(textureWidth == 1024 && textureHeight == 512, "Update edge shader texel offsets with the source size");
+    // Both panes can share the shader and the tiled subpixel directions.
+    struct EdgeResources
+    {
+        IUnknown* directions;
+        DWORD shader;
+        ULONGLONG retryAt;
+    };
+
     static void* renderer;
     static IUnknown* texture;
     static IUnknown* textureSurface;
     static Output game, chat;
+    static EdgeResources edges;
 
     static void SetMethod(Output& output, ScaleMethod method)
     {
@@ -110,11 +122,23 @@ namespace AradPixelPresentation
         Clear(isChat ? chat : game);
     }
 
+    static void ClearEdges(void* device)
+    {
+        Release(edges.directions);
+        if (edges.shader)
+        {
+            Call<SetPixelShader>(device, DWORD{0});
+            Call<DeletePixelShader>(device, edges.shader);
+        }
+        edges = {};
+    }
+
     static void ClearDevice(void* device)
     {
         if (renderer != device) return;
         Clear(game);
         Clear(chat);
+        ClearEdges(device);
         Release(textureSurface);
         Release(texture);
         renderer = nullptr;
@@ -170,8 +194,6 @@ namespace AradPixelPresentation
 
     static float SampleCoordinate(LONG pixel, LONG source, LONG target)
     {
-        // Each output pixel covers at most one input-texel boundary when
-        // enlarging. Keep interiors exact and blend only across that edge.
         const LONGLONG start = static_cast<LONGLONG>(pixel) * source;
         const LONGLONG overlap = start % target + source - target;
         return static_cast<float>(start / target) + 0.5f +
@@ -204,7 +226,11 @@ namespace AradPixelPresentation
     static bool PrepareCoverage(void* device, const RECT& canvas, const RECT& client,
         D3DFORMAT format, Output& output)
     {
-        if (output.rowSurface) return true;
+        if (output.rowSurface && output.sourceWidth == canvas.right && output.sourceHeight == canvas.bottom)
+            return true;
+        Release(output.rowSurface);
+        Release(output.rowTexture);
+
         UINT rowWidth = 1;
         while (rowWidth < static_cast<UINT>(client.right)) rowWidth *= 2;
         if (!CreateTargetTexture(device, rowWidth, format, output.rowTexture, output.rowSurface))
@@ -222,67 +248,150 @@ namespace AradPixelPresentation
             Release(output.rowTexture);
             return false;
         }
+        output.sourceWidth = canvas.right;
+        output.sourceHeight = canvas.bottom;
         return true;
     }
 
-    static HRESULT DrawStrip(void* device, LONG width, LONG height, IUnknown* source,
-        const Vertex* vertices, UINT count, D3DTEXTUREFILTERTYPE filter)
+    static bool SetRasterState(void* device, LONG width, LONG height, DWORD vertexFormat, DWORD shader)
     {
         const D3DVIEWPORT9 viewport = {0, 0, static_cast<DWORD>(width), static_cast<DWORD>(height), 0, 1};
-        Call<SetViewport>(device, &viewport);
-        Call<SetVertexShader>(device, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX1});
-        Call<SetPixelShader>(device, DWORD{0});
+        if (FAILED(Call<SetViewport>(device, &viewport)) ||
+            FAILED(Call<SetVertexShader>(device, vertexFormat)) ||
+            FAILED(Call<SetPixelShader>(device, shader)))
+            return false;
         const D3DRENDERSTATETYPE disabled[] = {D3DRS_ZENABLE, D3DRS_STENCILENABLE, D3DRS_ALPHATESTENABLE,
             D3DRS_ALPHABLENDENABLE, D3DRS_FOGENABLE, D3DRS_CLIPPLANEENABLE};
         for (auto state : disabled) Call<SetRenderState>(device, state, DWORD{0});
         Call<SetRenderState>(device, D3DRS_FILLMODE, D3DFILL_SOLID);
         Call<SetRenderState>(device, D3DRS_CULLMODE, D3DCULL_NONE);
         Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, DWORD{0xf});
-        Call<SetTexture>(device, DWORD{0}, source);
         Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
         Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_COLORARG1, DWORD{D3DTA_TEXTURE});
-        Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_TEXCOORDINDEX, DWORD{0});
-        Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
         Call<SetTextureStageState>(device, DWORD{1}, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        return true;
+    }
+
+    static bool BindTexture(void* device, DWORD slot, IUnknown* source,
+        D3DTEXTUREFILTERTYPE filter, D3DTEXTUREADDRESS address = D3DTADDRESS_CLAMP)
+    {
         // In D3D8 sampler states still belong to the texture stage.
         constexpr DWORD addressU = 13, addressV = 14, magFilter = 16, minFilter = 17, mipFilter = 18;
-        Call<SetTextureStageState>(device, DWORD{0}, addressU, D3DTADDRESS_CLAMP);
-        Call<SetTextureStageState>(device, DWORD{0}, addressV, D3DTADDRESS_CLAMP);
-        Call<SetTextureStageState>(device, DWORD{0}, magFilter, filter);
-        Call<SetTextureStageState>(device, DWORD{0}, minFilter, filter);
-        Call<SetTextureStageState>(device, DWORD{0}, mipFilter, D3DTEXF_NONE);
-        return Call<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, count - 2, static_cast<const void*>(vertices), UINT{sizeof(Vertex)});
+        Call<SetRenderState>(device, static_cast<D3DRENDERSTATETYPE>(D3DRS_WRAP0 + slot), DWORD{0});
+        return SUCCEEDED(Call<SetTexture>(device, slot, source)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, slot, D3DTSS_TEXCOORDINDEX, slot)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, slot, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, slot, addressU, address)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, slot, addressV, address)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, slot, magFilter, filter)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, slot, minFilter, filter)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, slot, mipFilter, D3DTEXF_NONE));
     }
 
     static bool DrawPass(void* device, IUnknown* target, LONG width, LONG height, IUnknown* source,
         const Vertex* vertices, UINT count, D3DTEXTUREFILTERTYPE filter)
     {
-        if (FAILED(Call<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
+        if (!BindTexture(device, 0, source, filter) ||
+            FAILED(Call<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
+            !SetRasterState(device, width, height, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX1}, 0) ||
             FAILED(Call<BeginScene>(device)))
             return false;
-        const HRESULT result = DrawStrip(device, width, height, source, vertices, count, filter);
+        const HRESULT result = Call<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, count - 2,
+            static_cast<const void*>(vertices), UINT{sizeof(Vertex)});
         return SUCCEEDED(Call<EndScene>(device)) && SUCCEEDED(result);
     }
 
-    static ScaleMethod DrawFrame(void* device, IUnknown* target, const RECT& canvas, const RECT& client,
+    static bool PrepareEdges(void* device)
+    {
+        if (edges.directions) return true;
+        if (FAILED(Call<CreatePixelShader>(device, static_cast<const DWORD*>(edgePixelShader), &edges.shader)) ||
+            FAILED(Call<CreateTexture>(device, 2u, 2u, 1u, DWORD{0}, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &edges.directions)))
+            return false;
+        Surface directions;
+        D3DLOCKED_RECT lock = {};
+        constexpr auto noRect = static_cast<const RECT*>(nullptr);
+        if (FAILED(Call<15>(edges.directions, 0u, &directions.value)) ||
+            FAILED(Call<9>(directions.value, &lock, noRect, DWORD{0})))
+            return false;
+        for (int row = 0; row < 2; ++row)
+        {
+            auto* pixels = reinterpret_cast<DWORD*>(static_cast<BYTE*>(lock.pBits) + row * lock.Pitch);
+            pixels[0] = D3DCOLOR_XRGB(0, row * 255, 0);
+            pixels[1] = D3DCOLOR_XRGB(255, row * 255, 0);
+        }
+        return SUCCEEDED(Call<10>(directions.value));
+    }
+
+    static bool CopyFrame(void* device, IUnknown* backBuffer, const RECT& canvas, bool pad)
+    {
+        // The padded source uses one replicated row and column to clamp all
+        // neighbor reads to this pane, including at the lower-right corner.
+        const LONG width = canvas.right, height = canvas.bottom;
+        const RECT bounds[] = {canvas, {width - 1, 0, width, height}, {0, height - 1, width, height},
+            {width - 1, height - 1, width, height}};
+        const POINT destinations[] = {{0, 0}, {width, 0}, {0, height}, {width, height}};
+        return SUCCEEDED(Call<CopyRects>(device, backBuffer, static_cast<const RECT*>(bounds),
+            pad ? UINT{ARRAYSIZE(bounds)} : 1u, textureSurface, static_cast<const POINT*>(destinations)));
+    }
+
+    static bool DrawEdges(void* device, IUnknown* target, const RECT& canvas, const RECT& client)
+    {
+        struct EdgeVertex
+        {
+            float x, y, z, rhw;
+            float u, v, cornerU, cornerV, leftU, leftV, topU, topV, bottomU, bottomV, rightU, rightV;
+        };
+        const float dx = 1.0f / textureWidth, dy = 1.0f / textureHeight;
+        const auto vertex = [dx,dy](LONG x, LONG y, LONG outputX, LONG outputY) -> EdgeVertex
+        {
+            // Keep ties at a texel boundary on the same side for point
+            // sampling and for the subpixel direction lookup.
+            constexpr float boundaryBias = 0.00012f;
+            const float sourceX = x + boundaryBias, sourceY = y + boundaryBias;
+            const float u = sourceX * dx, v = sourceY * dy;
+            return {outputX - 0.5f, outputY - 0.5f, 0, 1, u, v, sourceX, sourceY,
+                u - dx, v, u, v - dy, u, v + dy, u + dx, v};
+        };
+        const EdgeVertex quad[] = {vertex(0, 0, 0, 0), vertex(canvas.right, 0, client.right, 0),
+            vertex(0, canvas.bottom, 0, client.bottom), vertex(canvas.right, canvas.bottom, client.right, client.bottom)};
+        for (DWORD slot = 0; slot < 5; ++slot)
+            if (!BindTexture(device, slot, texture, D3DTEXF_POINT)) return false;
+        if (!BindTexture(device, 5, edges.directions, D3DTEXF_POINT, D3DTADDRESS_WRAP) ||
+            FAILED(Call<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
+            !SetRasterState(device, client.right, client.bottom, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX6}, edges.shader) ||
+            FAILED(Call<BeginScene>(device)))
+            return false;
+        const HRESULT result = Call<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, 2u,
+            static_cast<const void*>(quad), UINT{sizeof(EdgeVertex)});
+        return SUCCEEDED(Call<EndScene>(device)) && SUCCEEDED(result);
+    }
+
+    static ScaleMethod DrawFrame(void* device, IUnknown* backBuffer, IUnknown* target, const RECT& canvas, const RECT& client,
         D3DFORMAT format, Output& output, ULONGLONG now)
     {
+        const LONG width = canvas.right, height = canvas.bottom;
+        if (backBuffer && width < textureWidth && height < textureHeight && client.right >= width && client.bottom >= height &&
+            (client.right > width || client.bottom > height) && now >= edges.retryAt)
+        {
+            if (PrepareEdges(device) && CopyFrame(device, backBuffer, canvas, true) && DrawEdges(device, target, canvas, client))
+                return ScaleMethod::EdgeReconstruction;
+            ClearEdges(device);
+            edges.retryAt = now + 5000;
+        }
+
+        if (backBuffer && !CopyFrame(device, backBuffer, canvas, false)) return ScaleMethod::None;
         if (UsesCoverage(canvas, client) && now >= output.coverageRetryAt)
         {
-            // Two separable passes keep the vertex count proportional to
-            // the pane's width plus height and work on fixed-function D3D8.
             if (PrepareCoverage(device, canvas, client, format, output) &&
-                DrawPass(device, output.rowSurface, client.right, canvas.bottom, texture,
+                DrawPass(device, output.rowSurface, client.right, height, texture,
                     output.columns.data(), static_cast<UINT>(output.columns.size()), D3DTEXF_LINEAR) &&
                 DrawPass(device, target, client.right, client.bottom, output.rowTexture,
                     output.rows.data(), static_cast<UINT>(output.rows.size()), D3DTEXF_LINEAR))
                 return ScaleMethod::PixelCoverage;
             output.coverageRetryAt = now + 1000;
         }
-
         const float x = client.right - 0.5f, y = client.bottom - 0.5f;
-        const float u = static_cast<float>(canvas.right) / textureWidth;
-        const float v = static_cast<float>(canvas.bottom) / textureHeight;
+        const float u = static_cast<float>(width) / textureWidth, v = static_cast<float>(height) / textureHeight;
         const Vertex quad[] = {
             {-0.5f, -0.5f, 0, 1, 0, 0}, {x, -0.5f, 0, 1, u, 0},
             {-0.5f, y, 0, 1, 0, v}, {x, y, 0, 1, u, v}
@@ -297,7 +406,6 @@ namespace AradPixelPresentation
         constexpr size_t swapChainPresent = 3, swapChainGetBackBuffer = 4, surfaceGetDesc = 8;
         constexpr auto noRect = static_cast<const RECT*>(nullptr);
         constexpr auto noDirty = static_cast<const RGNDATA*>(nullptr);
-        const POINT origin = {0, 0};
         Surface source, target, previous, depth;
         SurfaceDescription description = {};
         if (FAILED(Call<GetBackBuffer>(device, 0u, D3DBACKBUFFER_TYPE_MONO, &source.value)) ||
@@ -305,18 +413,20 @@ namespace AradPixelPresentation
             description.width < static_cast<UINT>(canvas.right) ||
             description.height < static_cast<UINT>(canvas.bottom) ||
             !Prepare(device, window, client, output, description) ||
-            FAILED(Call<CopyRects>(device, source.value, &canvas, 1u, textureSurface, &origin)) ||
             FAILED(Call<swapChainGetBackBuffer>(output.chain, 0u, D3DBACKBUFFER_TYPE_MONO, &target.value)) ||
             FAILED(Call<GetRenderTarget>(device, &previous.value)))
             return ScaleMethod::None;
 
         // Preserve the client's drawing state and both render surfaces.
         Call<GetDepthStencilSurface>(device, &depth.value);
+        D3DVIEWPORT9 previousViewport = {};
+        if (FAILED(Call<GetViewport>(device, &previousViewport))) return ScaleMethod::None;
         DWORD saved = 0;
         if (FAILED(Call<CreateStateBlock>(device, D3DSBT_ALL, &saved))) return ScaleMethod::None;
-        auto method = DrawFrame(device, target.value, canvas, client, description.format, output, now);
+        auto method = DrawFrame(device, source.value, target.value, canvas, client, description.format, output, now);
         if (FAILED(Call<SetRenderTarget>(device, previous.value, depth.value))) method = ScaleMethod::None;
         if (FAILED(Call<ApplyStateBlock>(device, saved))) method = ScaleMethod::None;
+        if (FAILED(Call<SetViewport>(device, &previousViewport))) method = ScaleMethod::None;
         Call<DeleteStateBlock>(device, saved);
         if (method == ScaleMethod::None ||
             FAILED(Call<swapChainPresent>(output.chain, noRect, noRect, HWND{}, noDirty)))

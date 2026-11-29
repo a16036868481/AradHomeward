@@ -1,38 +1,84 @@
 // Exercise the production D3D8 scaler using offscreen GPU readback.
-#include "../setup/localization/PixelPresentation.h"
+#include "../setup/localization/WindowInput.h"
 #include <cmath>
 #include <cstdio>
 
 using namespace AradPixelPresentation;
 
-struct TexelCoverage { int pixel; double next; };
+struct TexelCoverage { int first, count; double weight[3]; };
 
 static TexelCoverage ReferenceCoverage(int position, int nativeExtent, int extent)
 {
     const double left = static_cast<double>(position) * nativeExtent / extent;
     const double right = static_cast<double>(position + 1) * nativeExtent / extent;
-    const int source = position * nativeExtent / extent;
-    const double overlap = right > source + 1 ? right - (source + 1) : 0.0;
-    return {source, overlap / (right - left)};
+    const int first = position * nativeExtent / extent;
+    TexelCoverage result = {first};
+    for (int texel = first; texel < nativeExtent && texel < right; ++texel)
+    {
+        const double start = left > texel ? left : texel;
+        const double end = right < texel + 1 ? right : texel + 1;
+        result.weight[result.count++] = (end - start) / (right - left);
+    }
+    return result;
 }
 
-static bool VerifyPixels(const D3DLOCKED_RECT& pixels, const RECT& canvas, const RECT& client, bool fractional)
+static TexelCoverage ExpectedSampling(int position, int nativeExtent, int extent, bool enhanced)
 {
+    if (!enhanced) return ReferenceCoverage(position, nativeExtent, extent);
+    // Direct reconstruction selects the quadrant that contains the center of
+    // the output pixel. Each source pixel contributes four corner samples.
+    return {(2 * position + 1) * nativeExtent / (2 * extent), 1, {1}};
+}
+
+static bool SourceMagenta(int x, int y, bool diagonal)
+{
+    return diagonal ? (x + y >= 140 && x + y < 155) : (x + y) % 2 != 0;
+}
+
+static bool ExpandedMagenta(int x, int y, int width, int height, bool diagonal)
+{
+    const int sx = x / 2, sy = y / 2;
+    const int dx = x % 2 ? 1 : -1, dy = y % 2 ? 1 : -1;
+    const auto sample = [=](int x, int y)
+    {
+        x = x < 0 ? 0 : x >= width ? width - 1 : x;
+        y = y < 0 ? 0 : y >= height ? height - 1 : y;
+        return SourceMagenta(x, y, diagonal);
+    };
+    const bool horizontal = sample(sx + dx, sy);
+    const bool vertical = sample(sx, sy + dy);
+    if (horizontal == vertical && horizontal != sample(sx, sy - dy) && vertical != sample(sx - dx, sy))
+        return horizontal;
+    return sample(sx, sy);
+}
+
+static bool VerifyPixels(const D3DLOCKED_RECT& pixels, const RECT& canvas, const RECT& client,
+    bool enhanced, bool diagonal)
+{
+    const int width = canvas.right * (enhanced ? 2 : 1), height = canvas.bottom * (enhanced ? 2 : 1);
+    std::vector<BYTE> source(static_cast<size_t>(width) * height);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            source[static_cast<size_t>(y) * width + x] = enhanced
+                ? ExpandedMagenta(x, y, canvas.right, canvas.bottom, diagonal) : SourceMagenta(x, y, diagonal);
     std::vector<TexelCoverage> columns;
     for (int x = 0; x < client.right; ++x)
-        columns.push_back(ReferenceCoverage(x, canvas.right, client.right));
+        columns.push_back(ExpectedSampling(x, width, client.right, enhanced));
     for (int y = 0; y < client.bottom; ++y)
     {
-        const auto vertical = ReferenceCoverage(y, canvas.bottom, client.bottom);
+        const auto vertical = ExpectedSampling(y, height, client.bottom, enhanced);
         const auto row = reinterpret_cast<const DWORD*>(static_cast<const BYTE*>(pixels.pBits) + y * pixels.Pitch);
         for (int x = 0; x < client.right; ++x)
         {
             const auto horizontal = columns[x];
-            const double opposite = horizontal.next * (1 - vertical.next) + (1 - horizontal.next) * vertical.next;
-            const bool magenta = (horizontal.pixel + vertical.pixel) % 2 != 0;
-            const int red = static_cast<int>(std::lround(255 * (magenta ? (1 - opposite) : opposite)));
+            double magenta = 0;
+            for (int j = 0; j < vertical.count; ++j)
+                for (int i = 0; i < horizontal.count; ++i)
+                    magenta += horizontal.weight[i] * vertical.weight[j] *
+                        source[static_cast<size_t>(vertical.first + j) * width + horizontal.first + i];
+            const int red = static_cast<int>(std::lround(255 * magenta));
             const DWORD pixel = row[x];
-            const int tolerance = fractional && opposite > 0.00001 && opposite < 0.99999 ? 2 : 0;
+            const int tolerance = magenta > 0.00001 && magenta < 0.99999 ? 3 : 0;
             if (std::abs(static_cast<int>((pixel >> 16) & 255) - red) > tolerance ||
                 std::abs(static_cast<int>((pixel >> 8) & 255) - (255 - red)) > tolerance ||
                 std::abs(static_cast<int>(pixel & 255) - red) > tolerance)
@@ -47,7 +93,7 @@ static bool VerifyPixels(const D3DLOCKED_RECT& pixels, const RECT& canvas, const
 }
 
 static bool VerifySize(IUnknown* device, HWND hwnd, IUnknown* source, const SurfaceDescription& desc,
-    const RECT& canvas, const RECT& client)
+    const RECT& canvas, const RECT& client, bool diagonal = false, bool allowReconstruction = true)
 {
     constexpr auto noRect = static_cast<const RECT*>(nullptr);
     constexpr auto noPoint = static_cast<const POINT*>(nullptr);
@@ -57,26 +103,72 @@ static bool VerifySize(IUnknown* device, HWND hwnd, IUnknown* source, const Surf
     const UINT width = client.right;
     const UINT height = client.bottom;
     D3DLOCKED_RECT pixels = {};
-    const bool fractional = UsesCoverage(canvas, client);
+    const bool enlarged = client.right > canvas.right || client.bottom > canvas.bottom;
+    const bool enhanced = enlarged && allowReconstruction;
     const bool prepared = Prepare(device, hwnd, client, output, desc) &&
         SUCCEEDED(Call<4>(output.chain, 0u, D3DBACKBUFFER_TYPE_MONO, &target.value)) &&
         SUCCEEDED(Call<CopyRects>(device, source, &canvas, 1u, textureSurface, &origin));
-    const auto method = prepared ? DrawFrame(device, target.value, canvas, client, desc.format, output, 1)
+    const auto method = prepared ? DrawFrame(device, allowReconstruction ? source : nullptr, target.value,
+        canvas, client, desc.format, output, 1)
         : ScaleMethod::None;
     const bool restored = SUCCEEDED(Call<SetRenderTarget>(device, source, static_cast<IUnknown*>(nullptr)));
-    bool valid = method == (fractional ? ScaleMethod::PixelCoverage : ScaleMethod::Point) && restored &&
+    const auto expected = enhanced ? ScaleMethod::EdgeReconstruction
+        : UsesCoverage(canvas, client) ? ScaleMethod::PixelCoverage : ScaleMethod::Point;
+    bool valid = method == expected && restored &&
         SUCCEEDED(Call<27>(device, width, height, desc.format, &readback.value)) &&
         SUCCEEDED(Call<CopyRects>(device, target.value, noRect, 0u, readback.value, noPoint)) &&
         SUCCEEDED(Call<9>(readback.value, &pixels, noRect, DWORD{D3DLOCK_READONLY}));
     if (valid)
     {
-        valid = VerifyPixels(pixels, canvas, client, fractional);
+        valid = VerifyPixels(pixels, canvas, client, enhanced, diagonal);
         Call<10>(readback.value);
     }
     Release(target.value);
     Clear(output);
-    std::printf("%s %ux%u %s\n", canvas.right == 640 ? "game" : "chat", width, height, valid ? "OK" : "FAILED");
+    std::printf("%s %ux%u %s (method %lu)\n", canvas.right == 640 ? "game" : "chat", width, height,
+        valid ? "OK" : "FAILED", static_cast<unsigned long>(method));
     return valid;
+}
+
+static bool FillSource(IUnknown* source, bool diagonal)
+{
+    D3DLOCKED_RECT pixels = {};
+    if (FAILED(Call<9>(source, &pixels, static_cast<const RECT*>(nullptr), DWORD{0}))) return false;
+    for (int y = 0; y < 480; ++y)
+    {
+        auto* row = reinterpret_cast<DWORD*>(static_cast<BYTE*>(pixels.pBits) + y * pixels.Pitch);
+        for (int x = 0; x < 640; ++x)
+            row[x] = SourceMagenta(x, y, diagonal) ? 0x00ff00ff : 0x0000ff00;
+    }
+    return SUCCEEDED(Call<10>(source));
+}
+
+static bool VerifyInputCoordinates(const RECT& canvas, const RECT& client)
+{
+    for (LONG x = 0; x < canvas.right; ++x)
+    {
+        POINT point = {AradWindowInput::ScalePixel(x, canvas.right, client.right), 0};
+        AradWindowInput::ToNativePoint(point, client, canvas.right);
+        if (point.x != x) return false;
+    }
+    for (LONG y = 0; y < canvas.bottom; ++y)
+    {
+        POINT point = {0, AradWindowInput::ScalePixel(y, canvas.bottom, client.bottom)};
+        AradWindowInput::ToNativePoint(point, client, canvas.right);
+        if (point.y != y) return false;
+    }
+    return true;
+}
+
+static bool VerifyNativeViewport(void* device, HWND window)
+{
+    D3DVIEWPORT9 before = {8, 10, 520, 390, 0.2f, 0.9f}, after = {};
+    Output output = {};
+    if (FAILED(Call<SetViewport>(device, &before))) return false;
+    const auto method = PresentPixels(device, window, {0,0,640,480}, {0,0,800,600}, output, GetTickCount64());
+    const bool restored = SUCCEEDED(Call<GetViewport>(device, &after)) && !memcmp(&before, &after, sizeof(before));
+    Clear(output);
+    return restored && method == ScaleMethod::EdgeReconstruction;
 }
 
 int main()
@@ -101,31 +193,37 @@ int main()
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &parameters, &device.value))) return 2;
     renderer = device.value;
     SurfaceDescription description = {};
-    D3DLOCKED_RECT pixels = {};
     if (FAILED(Call<GetBackBuffer>(device.value, 0u, D3DBACKBUFFER_TYPE_MONO, &source.value)) ||
         FAILED(Call<8>(source.value, &description)) ||
-        FAILED(Call<9>(source.value, &pixels, static_cast<const RECT*>(nullptr), DWORD{0}))) return 3;
-    for (int y = 0; y < 480; ++y)
-    {
-        auto* row = reinterpret_cast<DWORD*>(static_cast<BYTE*>(pixels.pBits) + y * pixels.Pitch);
-        for (int x = 0; x < 640; ++x)
-            row[x] = (x + y) % 2 ? 0x00ff00ff : 0x0000ff00;
-    }
-    if (FAILED(Call<10>(source.value))) return 4;
+        !FillSource(source.value, false)) return 3;
     constexpr SIZE sizes[] = {
         {640,480},{800,600},{960,720},{1120,840},{1280,960},{1344,1008},{1440,1080},
         {1600,1200},{1760,1320},{1920,1440},{2048,1536},{2560,1920},{2880,2160},
-        {1684,1263},{1685,1440}
+        {1260,945},{1684,1263},{1685,1440}
     };
     for (const auto size : sizes)
     {
         const LONG chatWidth = size.cx == 1685 ? 875 : (332 * size.cy + 240) / 480;
-        if (!VerifySize(device.value, window, source.value, description, {0,0,640,480}, {0,0,size.cx,size.cy}) ||
-            !VerifySize(device.value, window, source.value, description, {0,0,332,480}, {0,0,chatWidth,size.cy}))
+        const RECT gameClient = {0,0,size.cx,size.cy}, chatClient = {0,0,chatWidth,size.cy};
+        const RECT gameCanvas = {0,0,640,480}, chatCanvas = {0,0,332,480};
+        if (!VerifySize(device.value, window, source.value, description, gameCanvas, gameClient) ||
+            !VerifySize(device.value, window, source.value, description, chatCanvas, chatClient) ||
+            !VerifyInputCoordinates(gameCanvas, gameClient) || !VerifyInputCoordinates(chatCanvas, chatClient))
             return 5;
     }
+    const RECT canvas = {0,0,640,480};
+    if (!FillSource(source.value, true) ||
+        !VerifySize(device.value, window, source.value, description, canvas, {0,0,800,600}, true) ||
+        !VerifySize(device.value, window, source.value, description, canvas, {0,0,1280,960}, true) ||
+        !VerifySize(device.value, window, source.value, description, canvas, {0,0,1685,1440}, true) ||
+        !VerifySize(device.value, window, source.value, description, canvas, {0,0,800,600}, true, false))
+        return 6;
+    if (!VerifyNativeViewport(device.value, window)) return 7;
     Release(source.value);
-    if (FAILED(ResetDevice(device.value, &parameters)) || texture || textureSurface || renderer) return 6;
+    if (FAILED(ResetDevice(device.value, &parameters)) || texture || textureSurface || renderer ||
+        edges.directions || edges.shader)
+        return 8;
+    std::puts("Input coordinates, native viewport restoration, and device reset verified.");
     Release(device.value);
     Release(api.value);
     DestroyWindow(window);

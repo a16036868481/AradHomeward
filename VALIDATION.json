@@ -1,8 +1,22 @@
 {
-  "version": "2.6.0-preview.50",
+  "version": "2.6.0-preview.51",
   "checkedOn": "2026-11-29, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.50",
+  "automatedTestsCheckedIn": "2.6.0-preview.51",
   "automatedTestsPassed": 50,
+  "preview51RenderingChecks": {
+    "bundledPythonTestsPassed": { "standard": 50, "win7Test": 50 },
+    "nativeGameAndChatSizePairsPassed": 16,
+    "gameSizeRange": [[640, 480], [2880, 2160]],
+    "mouseCoordinateRoundTrip": true,
+    "viewportRestorationAndDeviceReset": true,
+    "compatibilityScalerFallback": true,
+    "liveClientWindowsBuild": 26300,
+    "liveClientWindowed": [960, 720],
+    "liveClientFullscreen": [1685, 1440],
+    "liveDisplayedFramesPerSecondAt960x720": { "preview50": 119.34, "preview51": 118.82 },
+    "startupComponentChecksPassedInNativeTestInstall": 8,
+    "targetWindows7MachineTested": false
+  },
   "preview50Checks": {
     "bundledPythonTestsPassed": { "standard": 50, "win7Test": 50 },
     "startupComponentChecksPassed": { "standard": 8, "win7Test": 8 },
