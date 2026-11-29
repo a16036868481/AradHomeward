@@ -26,6 +26,8 @@ from runtime_compat import file_sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = '$a12$pbkdf2-sha256$600000$'
+LAN_PLAYER_KEY_PATH = Path('setup') / 'private' / 'lan-player.key'
+LAN_PLAYER_KEY_SETTING = 'lan-player-key'
 
 
 def password_hash(secret):
@@ -73,6 +75,27 @@ def copy_verified_save(database, target):
     return file_sha256(target)
 
 
+def saved_lan_player_key(db):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dnf60_local_preferences'").fetchone():
+        return None
+    row = db.execute('SELECT value FROM dnf60_local_preferences WHERE key=?', (LAN_PLAYER_KEY_SETTING,)).fetchone()
+    if row is None:
+        return None
+    try:
+        key = bytes.fromhex(row[0])
+    except (TypeError, ValueError):
+        raise ValueError('lan_guest_account_error') from None
+    if len(key) != 32:
+        raise ValueError('lan_guest_account_error')
+    return key
+
+
+def store_lan_player_key(database, key):
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute('CREATE TABLE IF NOT EXISTS dnf60_local_preferences(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+        db.execute('INSERT OR REPLACE INTO dnf60_local_preferences VALUES(?,?)', (LAN_PLAYER_KEY_SETTING, key.hex()))
+
+
 class ProfileStore:
     def __init__(self, root=ROOT):
         self.root = Path(root).resolve()
@@ -91,7 +114,29 @@ class ProfileStore:
         finally:
             db.close()
 
-    def backup(self, action, *, parent=None):
+    def lan_player_key(self):
+        if self.database.is_file():
+            with closing(sqlite3.connect(self.database.as_uri()+'?mode=ro', uri=True, timeout=20)) as db:
+                key = saved_lan_player_key(db)
+            if key is not None:
+                return key
+        try:
+            key = (self.root / LAN_PLAYER_KEY_PATH).read_bytes()
+        except FileNotFoundError:
+            return None
+        if len(key) != 32:
+            raise ValueError('lan_guest_account_error')
+        return key
+
+    def copy_portable_save(self, target):
+        digest = copy_verified_save(self.database, target)
+        key = self.lan_player_key()
+        if key is not None:
+            store_lan_player_key(target, key)
+            digest = file_sha256(target)
+        return digest
+
+    def backup(self, action, *, parent=None, include_lan_identity=False):
         parent = parent or self.root / 'backups' / 'accounts'
         parent.mkdir(parents=True, exist_ok=True)
         now = datetime.now().astimezone()
@@ -99,7 +144,9 @@ class ProfileStore:
         with tempfile.TemporaryDirectory(prefix='.save-', dir=parent) as work:
             staging = Path(work) / 'backup'
             staging.mkdir()
-            digest = copy_verified_save(self.database, staging / 'dnf_a12.sqlite')
+            database = staging / self.database.name
+            digest = (self.copy_portable_save(database) if include_lan_identity
+                      else copy_verified_save(self.database, database))
             marker = {'action': action, 'time': now.isoformat(), 'quick_check': 'ok', 'databaseSha256': digest}
             (staging / 'COMPLETE.json').write_text(json.dumps(marker, indent=2), encoding='utf-8')
             if action == 'game-exit':
@@ -316,6 +363,9 @@ def main():
             result = store.create(request.get('name'))
         elif operation == 'login':
             result = store.prepare_login(request.get('id'))
+        elif operation in ('save-export', 'save-preview', 'save-import'):
+            from save_transfer import transfer
+            result = transfer(store, operation, request.get('path'), request.get('sha256'))
         elif operation == 'backup-shutdown':
             try:
                 folder = store.backup('game-exit', parent=store.root / 'backups')

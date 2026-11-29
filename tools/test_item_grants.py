@@ -9,7 +9,7 @@ import unittest
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'trainer'))
-from item_grants import audit_grants, restore_elixir_attachments
+from item_grants import audit_grants, mail_attachment_amounts, restore_elixir_attachments
 from local_profiles import ProfileStore
 
 
@@ -22,6 +22,12 @@ class ItemScripts:
 
 
 class ItemGrantTests(unittest.TestCase):
+    def test_mail_attachment_boundary_preserves_the_requested_quantity(self):
+        self.assertEqual(list(mail_attachment_amounts(9999)), [9999])
+        self.assertEqual(list(mail_attachment_amounts(10000)), [9999, 1])
+        self.assertEqual(list(mail_attachment_amounts(19998)), [9999, 9999])
+        self.assertEqual(list(mail_attachment_amounts(1000000)), [9999] * 100 + [100])
+
     def test_catalogue_keeps_distinct_effects_and_required_quest_items(self):
         standard = b'[stackable type] `[waste]` 0 [cool time] 5000 [attach type] `[trade]`'
         entries = {

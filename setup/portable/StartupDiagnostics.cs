@@ -37,7 +37,7 @@ internal static class StartupDiagnostics
         "runtime\\python\\" + InstallPrograms.PythonTag + ".dll",
         "runtime\\python\\" + InstallPrograms.PythonTag + ".zip",
         "runtime\\python\\" + InstallPrograms.PythonTag + "._pth",
-        "trainer\\server.py", "trainer\\local_profiles.py", "trainer\\runtime_compat.py", "trainer\\catalog.json", "trainer\\growth.json",
+        "trainer\\server.py", "trainer\\local_profiles.py", "trainer\\save_transfer.py", "trainer\\runtime_compat.py", "trainer\\catalog.json", "trainer\\growth.json",
         "DNF60_ACT12\\ACT12\\DNF.exe", "DNF60_ACT12\\ACT12\\" + InstallPrograms.LegacyLauncher, "DNF60_ACT12\\ACT12\\netapi32.dll", "DNF60_ACT12\\ACT12\\a12_profiles.dll", "DNF60_ACT12\\ACT12\\a12_account_fix.dll",
         "DNF60_ACT12\\ACT12\\version.dll", "DNF60_ACT12\\ACT12\\Tenio\\TenBase.dll", "DNF60_ACT12\\ACT12\\Tenio\\TenFact.dll",
         "DNF60_ACT12\\ACT12\\Script.pvf", "DNF60_ACT12\\ACT12\\ui\\layout\\QQLogin.xml",

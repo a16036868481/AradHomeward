@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.47",
+  "version": "2.6.0-preview.48",
   "checkedOn": "2026-11-29, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.47",
-  "automatedTestsPassed": 38,
+  "automatedTestsCheckedIn": "2.6.0-preview.48",
+  "automatedTestsPassed": 46,
   "startupDiagnosticChecksPassed": 8,
   "languagePackHashesVerified": [
     "zh-Hans",
@@ -399,7 +399,8 @@
     "gameMenuClickTested": false,
     "targetWindows7MachineTested": false
   },
-  "releaseRegression": {
+  "preview47Regression": {
+    "version": "2.6.0-preview.47",
     "automatedTestsPassedPerBundledRuntime": {
       "standard": 38,
       "win7": 38
@@ -454,6 +455,88 @@
     "bundledPython": {
       "standard": "3.14.5",
       "win7": "3.8.10"
+    },
+    "targetWindows7MachineTested": false,
+    "targetWindows10MachineTested": false
+  },
+  "releaseRegression": {
+    "automatedTestsPassedPerBundledRuntime": {
+      "standard": 46,
+      "win7": 46
+    },
+    "firstRunAndStartup": {
+      "standard": {
+        "variant": "standard",
+        "windowsBuild": 26300,
+        "freshIdentity": true,
+        "startupChecks": 8,
+        "loginBackend": "login_service",
+        "loginBitness": 64,
+        "bundleCache": "local-user",
+        "invalidTempAndInheritedCacheTested": true,
+        "nativeLoginAndTown": true,
+        "crystalGrantAndRelog": true,
+        "claimedAndOpenedGift": true,
+        "saveRoundTripAndRollbackCopy": true,
+        "guestIdentityPreserved": true,
+        "testedFileSha256": {
+          "AradHomeward.exe": "057fb4c0f623abc7eebb0e2e5b919dd40cf14f63e17fb20709560f72e12ea589",
+          "AradTrainer.exe": "bf73fc58e64c29ca3854d421fda725289112df497079b077c2ada5f93465cc95",
+          "CheckStartup.exe": "3b64999c167e984b62e9eb1863ba0e56126374536ab2c86b185b3ea0a0bcce26",
+          "trainer/login_service.py": "bd79096ecbc5a9f7f9f6e0231bd6129dfd8860b414d903313aa27bc1a20b475d",
+          "trainer/save_transfer.py": "ed8b97a67de23ab8f7e00f07fcebf2525e13ea76f91c7d48f229512c4f372de3",
+          "trainer/server.py": "f693c955fe4e1540a6f868fbb12f18dd8f8804f6ce1404c84c67480be2609718",
+          "trainer/admin.py": "461cf6c579f3e6167bba7d3cd2c5f42a86b84cb6963a5fcdad6b5f29201572ce",
+          "DNF60_ACT12/ACT12_Server/a12_server.exe": "0dff68d193d21ee96cd05e10fc56829014997b6ec2d217d2f5c3dec86f9281f4"
+        }
+      },
+      "win7": {
+        "variant": "win7",
+        "windowsBuild": 26300,
+        "freshIdentity": true,
+        "startupChecks": 8,
+        "loginBackend": "login_service_x64_compat",
+        "loginBitness": 64,
+        "bundleCache": "portable",
+        "invalidTempAndInheritedCacheTested": true,
+        "nativeLoginAndTown": true,
+        "crystalGrantAndRelog": true,
+        "claimedAndOpenedGift": true,
+        "saveRoundTripAndRollbackCopy": true,
+        "guestIdentityPreserved": true,
+        "testedFileSha256": {
+          "AradHomeward.exe": "7275b4bdcbd776d62a446199d43d95ec8d44137704f28331068e2ca183332e0f",
+          "AradTrainer.exe": "a24e0b90408d683dc93055d939348bf8bc85cb2cd302c304ea1ebd742de40d99",
+          "CheckStartup.exe": "4ee82959ff29c4587f61f02602c098603c571a5bac74ffed5d2f871765053363",
+          "trainer/login_service.py": "bd79096ecbc5a9f7f9f6e0231bd6129dfd8860b414d903313aa27bc1a20b475d",
+          "trainer/save_transfer.py": "ed8b97a67de23ab8f7e00f07fcebf2525e13ea76f91c7d48f229512c4f372de3",
+          "trainer/server.py": "f693c955fe4e1540a6f868fbb12f18dd8f8804f6ce1404c84c67480be2609718",
+          "trainer/admin.py": "461cf6c579f3e6167bba7d3cd2c5f42a86b84cb6963a5fcdad6b5f29201572ce",
+          "DNF60_ACT12/ACT12_Server/a12_server.exe": "0dff68d193d21ee96cd05e10fc56829014997b6ec2d217d2f5c3dec86f9281f4"
+        }
+      }
+    },
+    "loginExtraction": {
+      "oldFailureReproduced": "0x8000809F",
+      "bothX64BackendsLoggedInWithInvalidTemp": true,
+      "alternateCacheAfterExtractionIoError": true
+    },
+    "saveTransfer": {
+      "nativeLauncherExportAndImport": true,
+      "independentInstallationsOnSameComputer": true,
+      "previousSaveBackupVerified": true,
+      "restoredCharactersLoggedIn": true,
+      "mailAndQuestProgressVerified": true,
+      "existingLanGuestVerified": true,
+      "damagedOrChangedFileRejected": true
+    },
+    "crystalGrants": {
+      "materialsCheckedAt10000Each": 77,
+      "relatedRecipesAndQuestItemsChecked": 38,
+      "onlineColorlessGrantAndRelog": true,
+      "singleRoleMailAndGoldOnce": true,
+      "fullBagRetainsAttachments": true,
+      "towerOnlyCubeExcluded": true
     },
     "targetWindows7MachineTested": false,
     "targetWindows10MachineTested": false

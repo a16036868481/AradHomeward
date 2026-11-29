@@ -38,7 +38,7 @@ internal sealed class LocalAccountWindow : Form
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
     private struct Rect { public int Left,Top,Right,Bottom; }
-    private enum Page { Modes, Multiplayer, Accounts, NewAccount }
+    private enum Page { Modes, Multiplayer, Accounts, NewAccount, SaveManagement }
 
     private sealed class MenuChoice : Button
     {
@@ -65,7 +65,9 @@ internal sealed class LocalAccountWindow : Form
     private readonly Label languageInfo=new Label(),nameLabel=new Label(),nameHint=new Label();
     private readonly LanguagePicker language=new LanguagePicker();
     private readonly Button create=new Button(),login=new Button(),save=new Button(),back=new Button();
+    private readonly Button manageSaves = new Button();
     private readonly MenuChoice solo=new MenuChoice(),multiplayer=new MenuChoice(),hostRoom=new MenuChoice(),joinRoom=new MenuChoice();
+    private readonly MenuChoice exportSave = new MenuChoice(), importSave = new MenuChoice();
     private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer {Interval=500};
     private List<Dictionary<string,object>> profiles=new List<Dictionary<string,object>>();
     private Page page=Page.Modes;
@@ -118,6 +120,9 @@ internal sealed class LocalAccountWindow : Form
         ConfigureChoice(multiplayer,"launcher_multiplayer",()=>ShowPage(Page.Multiplayer));
         ConfigureChoice(hostRoom,"launcher_lan_host",()=>OpenAccounts(true));
         ConfigureChoice(joinRoom,"launcher_lan_join",JoinRoom);
+        ConfigureButton(manageSaves,"save_management",false,()=>ShowPage(Page.SaveManagement));
+        ConfigureChoice(exportSave,"save_export",ExportSave);
+        ConfigureChoice(importSave,"save_import",ImportSave);
         LanguageSupport.Load(Dnf60Control.Root);
         language.Name="GameLanguage";language.AccessibleName="语言 / Language";
         language.BackColor=Color.FromArgb(46,50,58);language.ForeColor=ink;
@@ -131,9 +136,9 @@ internal sealed class LocalAccountWindow : Form
             try{LanguageSupport.Select(((LanguageChoice)language.SelectedItem).Id,true);ApplyLanguage();}
             catch(Exception error){language.SelectedIndex=Array.FindIndex(LanguageSupport.Choices,x=>x.Id==previous);SetStatus(error.Message,true);}
         };
-        menuPane.Controls.AddRange(new Control[]{solo,multiplayer,hostRoom,joinRoom});
+        menuPane.Controls.AddRange(new Control[]{solo,multiplayer,hostRoom,joinRoom,exportSave,importSave});
         body.Controls.AddRange(new Control[]{menuPane,createPane,listPane});
-        Controls.AddRange(new Control[]{heading,caption,language,languageInfo,body,back,create,login,save,state});
+        Controls.AddRange(new Control[]{heading,caption,language,languageInfo,body,back,create,login,save,manageSaves,state});
         Resize+=(s,e)=>LayoutPane();
         Shown+=(s,e)=>
         {
@@ -231,10 +236,12 @@ internal sealed class LocalAccountWindow : Form
         int menuTop=(body.Height-menuHeight)/2;
         solo.SetBounds(0,menuTop,menuWidth,menuHeight);hostRoom.Bounds=solo.Bounds;
         multiplayer.SetBounds(menuWidth+12,menuTop,content-menuWidth-12,menuHeight);joinRoom.Bounds=multiplayer.Bounds;
+        exportSave.Bounds=solo.Bounds;importSave.Bounds=multiplayer.Bounds;
         int y=ClientSize.Height-83,mainWidth=172;
         back.SetBounds(pad,y,104,37);
         create.SetBounds(back.Right+8,y,155,37);
         login.SetBounds(w-pad-mainWidth,y,mainWidth,37);save.Bounds=login.Bounds;
+        manageSaves.Bounds=login.Bounds;
         state.SetBounds(pad,ClientSize.Height-36,content,26);
     }
     private void ApplyLanguage()
@@ -243,9 +250,9 @@ internal sealed class LocalAccountWindow : Form
         nameLabel.Text=LanguageSupport.Text("账号名称");name.AccessibleName=nameLabel.Text;
         accounts.AccessibleName=LanguageSupport.Text("已保存的账号");language.AccessibleName=LanguageSupport.Text("语言");
         nameHint.Text=LanguageSupport.Text("给这个账号起个名字，角色和进度会保存在这里。");
-        foreach(var button in new[]{create,save,back})
+        foreach(var button in new[]{create,save,back,manageSaves})
             button.Text=button.AccessibleName=LanRoomWindow.TextFor(button.Name);
-        foreach(var option in new[]{solo,multiplayer,hostRoom,joinRoom})
+        foreach(var option in new[]{solo,multiplayer,hostRoom,joinRoom,exportSave,importSave})
         {
             option.Text=option.AccessibleName=LanRoomWindow.TextFor(option.Name);
             option.Description=option.AccessibleDescription=LanRoomWindow.TextFor(option.Name+"_hint");
@@ -267,6 +274,9 @@ internal sealed class LocalAccountWindow : Form
                 break;
             case Page.Multiplayer:
                 heading.Text=multiplayer.Text;
+                break;
+            case Page.SaveManagement:
+                heading.Text=manageSaves.Text;
                 break;
             case Page.Accounts:
                 heading.Text=hosting?LanRoomWindow.TextFor("launcher_host_account"):LanguageSupport.Text("选择账号");
@@ -314,7 +324,7 @@ internal sealed class LocalAccountWindow : Form
         accounts.Items.Clear();foreach(var p in profiles)accounts.Items.Add(ProfileName(p));
         int index=profiles.FindIndex(p=>Value(p,"id")==Value(data,"selectedId"));accounts.SelectedIndex=profiles.Count==0?-1:Math.Max(0,index);
     }
-    private bool IsMenuPage { get { return page==Page.Modes||page==Page.Multiplayer; } }
+    private bool IsMenuPage { get { return page==Page.Modes||page==Page.Multiplayer||page==Page.SaveManagement; } }
 
     private void ShowPage(Page next,string message="")
     {
@@ -322,6 +332,8 @@ internal sealed class LocalAccountWindow : Form
         menuPane.Visible=IsMenuPage;
         solo.Visible=multiplayer.Visible=page==Page.Modes;
         hostRoom.Visible=joinRoom.Visible=page==Page.Multiplayer;
+        exportSave.Visible=importSave.Visible=page==Page.SaveManagement;
+        manageSaves.Visible=page==Page.Modes;
         listPane.Visible=create.Visible=login.Visible=page==Page.Accounts;
         createPane.Visible=save.Visible=page==Page.NewAccount;
         back.Visible=page!=Page.Modes;
@@ -341,6 +353,7 @@ internal sealed class LocalAccountWindow : Form
             case Page.Multiplayer: hostRoom.Focus(); break;
             case Page.Accounts: accounts.Focus(); break;
             case Page.NewAccount: name.Focus(); break;
+            case Page.SaveManagement: exportSave.Focus(); break;
         }
     }
 
@@ -390,6 +403,67 @@ internal sealed class LocalAccountWindow : Form
             ShowPage(Page.Accounts,"account_saved");
         });
     }
+
+    private static string SaveFileFilter
+    {
+        get { return LanRoomWindow.TextFor("save_file_type") + "|*.sqlite;*.db"; }
+    }
+
+    private async void ExportSave()
+    {
+        if (busy || closing) return;
+        string path;
+        using (var dialog = new SaveFileDialog
+        {
+            Title = exportSave.Text,
+            Filter = SaveFileFilter,
+            DefaultExt = "sqlite",
+            FileName = "AradHomeward-save-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".sqlite"
+        })
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            path = dialog.FileName;
+        }
+        await Work("save-export", async () =>
+        {
+            SetStatus("save_exporting");
+            await Task.Run(() => request(Data("operation", "save-export", "path", path)));
+            SetStatus("save_exported");
+        });
+    }
+
+    private async void ImportSave()
+    {
+        if (busy || closing) return;
+        string path;
+        using (var dialog = new OpenFileDialog { Title = importSave.Text, Filter = SaveFileFilter })
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            path = dialog.FileName;
+        }
+        await Work("save-import", async () =>
+        {
+            SetStatus("save_reading");
+            var preview = await Task.Run(() => request(Data("operation", "save-preview", "path", path)));
+            if (!ParentAlive()) throw new OperationCanceledException();
+            string message = String.Format(LanRoomWindow.TextFor("save_confirm_import"),
+                Path.GetFileName(path), Value(preview, "accounts"), Value(preview, "characters"));
+            if (MessageBox.Show(this, message, importSave.Text, MessageBoxButtons.OKCancel,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+            {
+                SetStatus("");
+                return;
+            }
+            SetStatus("save_importing");
+            await Task.Run(() => request(Data("operation", "save-import", "path", path,
+                    "sha256", Value(preview, "sha256"))));
+            loaded = false;
+            profiles.Clear();
+            accounts.Items.Clear();
+            SetStatus("save_imported");
+        });
+    }
+
     private async void Login()
     {
         if(busy||page!=Page.Accounts||accounts.SelectedIndex<0)return;
@@ -420,7 +494,7 @@ internal sealed class LocalAccountWindow : Form
         if(busy)return;
         Page previous=page;
         busy=true;
-        body.Enabled=language.Enabled=create.Enabled=login.Enabled=save.Enabled=back.Enabled=false;
+        body.Enabled=language.Enabled=create.Enabled=login.Enabled=save.Enabled=back.Enabled=manageSaves.Enabled=false;
         try{Dnf60Control.AccountStage(action+"-begin","正在处理账号操作。");await task();Dnf60Control.AccountStage(action+"-done","账号操作已完成。");}
         catch(OperationCanceledException){closing=true;Close();}
         catch(Exception error){Dnf60Control.AccountStage(action+"-failed",error.Message,true);SetStatus(error.Message,true);}
@@ -429,7 +503,7 @@ internal sealed class LocalAccountWindow : Form
             busy=false;
             if(!IsDisposed)
             {
-                body.Enabled=language.Enabled=create.Enabled=save.Enabled=back.Enabled=true;
+                body.Enabled=language.Enabled=create.Enabled=save.Enabled=back.Enabled=manageSaves.Enabled=true;
                 login.Enabled=accounts.SelectedIndex>=0;
                 if(closing)Close();
                 else if(page!=previous)FocusPage();

@@ -24,21 +24,25 @@ from lan_room import (
     RoomError, SCENE_BYTES, client_build, close_writer, copy_stream, parse_invitation,
     read_message, receive_datagrams, send_datagrams, write_message,
 )
-from local_profiles import ROOT, account_name
+from local_profiles import LAN_PLAYER_KEY_PATH, ROOT, ProfileStore, account_name
 from runtime_compat import TLS_STREAM_OPTIONS, timeout, to_thread
 
 
 def player_identity(root, name):
-    path = root / 'setup' / 'private' / 'lan-player.key'
-    path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with path.open('xb') as output:
-            output.write(secrets.token_bytes(32))
-    except FileExistsError:
-        pass
-    key = path.read_bytes()
-    if len(key) != 32:
-        raise RoomError('lan_guest_account_error')
+        store = ProfileStore(root)
+        key = store.lan_player_key()
+        if key is None:
+            path = store.root / LAN_PLAYER_KEY_PATH
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with path.open('xb') as output:
+                    output.write(secrets.token_bytes(32))
+            except FileExistsError:
+                pass
+            key = store.lan_player_key()
+    except ValueError as error:
+        raise RoomError('lan_guest_account_error') from error
     return hmac.digest(key, name.encode('utf-8'), 'sha256').hex()
 
 

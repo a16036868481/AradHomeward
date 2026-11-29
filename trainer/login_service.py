@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOGIN_PORTS = (9999, *range(19099, 19115))
 MANAGEMENT_PORTS = (8080, *range(18080, 18096))
 OVERVIEW = '/api/overview'
+BUNDLE_EXTRACT_ERRORS = (0x8000809F, 0x800080A0)
 
 
 class StartupError(RuntimeError):
@@ -60,18 +61,55 @@ def supports_native_apc():
     return hasattr(ctypes.WinDLL('kernel32'), 'QueueUserAPC2')
 
 
-def probe_runtime(exe):
+def bundle_cache_locations(root):
+    # Scope .NET's extracted executables to this user and installation.
+    caches = {}
+    local = Path(os.environ.get('LOCALAPPDATA', ''))
+    if local.is_absolute():
+        key = hashlib.sha256(str(root.resolve()).casefold().encode('utf-8')).hexdigest()[:12]
+        caches['local-user'] = local/'AradHomeward'/'login-runtime'/key
+    caches['portable'] = root/'runtime'/'login-cache'
+    return caches
+
+
+def backend_environment(cache, **settings):
+    return dict(os.environ, DOTNET_BUNDLE_EXTRACT_BASE_DIR=str(cache),
+                DOTNET_DISABLE_GUI_ERRORS='1', **settings)
+
+
+def check_bundle_exit(returncode):
+    status = returncode & 0xffffffff
+    if status in BUNDLE_EXTRACT_ERRORS:
+        raise StartupError('LOGIN-BUNDLE-EXTRACT',
+                           '登录运行库解包失败（0x%08X）。请检查磁盘空间和缓存目录的写入权限。' % status)
+
+
+def backend_file_changed(exe):
+    from runtime_compat import file_sha256
+    variant = 'x64' if exe.parent.name == 'login_service' else 'x64-compat'
+    try:
+        expected = read_json(exe.parent.parent/'login_version_manifest.json')[variant][exe.name]
+        int(expected, 16)
+        return len(expected) == 64 and file_sha256(exe) != expected.lower()
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        # Early portable builds may lack a version manifest.
+        return False
+
+
+def probe_runtime(exe, cache, *, timeout=30):
     for path in (exe, exe.with_name('a12_sqlite3.dll')):
         if not path.is_file():
             raise StartupError('LOGIN-FILE-MISSING', '缺少 %s/%s，请完整解压游戏包。' % (path.parent.name, path.name))
     try:
         result = subprocess.run([str(exe), '--runtime-info'], cwd=str(exe.parent),
-                                capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+                                env=backend_environment(cache), capture_output=True, timeout=timeout,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
         raise StartupError('LOGIN-RUNTIME-TIMEOUT', '登录运行库检查超时。') from None
     except OSError as error:
         raise StartupError('LOGIN-RUNTIME', 'Windows 无法加载登录服务（系统错误 %s）。' % getattr(error, 'winerror', error.errno)) from None
     if result.returncode:
+        check_bundle_exit(result.returncode)
         raise StartupError('LOGIN-RUNTIME', '登录运行库提前退出（0x%08X）。' % (result.returncode & 0xffffffff))
     try:
         runtime = json.loads(result.stdout)
@@ -82,18 +120,34 @@ def probe_runtime(exe):
     return runtime
 
 
-def select_backend(root):
+def select_backend(root, caches=None):
     standard, compatible = executables(root)
     # Use the CET-compatible host on systems with the required APC API. The
     # older-system hosts are also x64 and do not opt in to CET at startup.
     candidates = (standard, compatible) if supports_native_apc() and standard.is_file() else (compatible,)
+    caches = bundle_cache_locations(root) if caches is None else caches
     failures = []
     for exe in candidates:
-        try:
-            runtime = probe_runtime(exe)
-            return exe, dict(backend=exe.parent.name, runtime=runtime, previousAttempts=failures)
-        except StartupError as error:
-            failures.append(dict(backend=exe.parent.name, code=error.code, message=str(error)))
+        deadline = time.monotonic() + 30
+        for kind, cache in caches.items():
+            try:
+                cache.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryFile(dir=cache) as check:
+                    check.write(b'\0')
+                    check.flush()
+            except OSError:
+                failures.append(dict(backend=exe.parent.name, cache=kind, code='LOGIN-BUNDLE-CACHE',
+                                     message='登录运行库缓存目录不可写，请检查目录权限和剩余磁盘空间。'))
+                continue
+            try:
+                runtime = probe_runtime(exe, cache, timeout=max(.1, deadline - time.monotonic()))
+                return exe, dict(backend=exe.parent.name, runtime=runtime, bundleCache=kind, previousAttempts=failures)
+            except StartupError as error:
+                if error.code == 'LOGIN-BUNDLE-EXTRACT' and backend_file_changed(exe):
+                    error = StartupError('LOGIN-FILE-DAMAGED', '登录服务文件校验失败，请重新下载并完整解压游戏包。')
+                failures.append(dict(backend=exe.parent.name, cache=kind, code=error.code, message=str(error)))
+                if error.code != 'LOGIN-BUNDLE-EXTRACT':
+                    break
     details = ' '.join('%s：%s' % (failure['backend'], failure['message']) for failure in failures)
     raise StartupError(failures[-1]['code'], details)
 
@@ -230,6 +284,7 @@ def await_ready(child, root, login, management, pin, stderr_file, *, timeout=90)
     tls_checked = False
     while time.monotonic() < deadline:
         if child.poll() is not None:
+            check_bundle_exit(child.returncode)
             stderr_file.seek(0)
             error = stderr_file.read(16384).decode('utf-8', errors='replace').lower()
             if 'sqlite' in error or '数据库' in error:
@@ -287,7 +342,8 @@ def ensure(root):
             save_json(client, dict(pins, Port=previous['loginPort']))
         save_json(root/'logs/login-ports.json', previous)
         return previous
-    exe, selected = select_backend(root)
+    caches = bundle_cache_locations(root)
+    exe, selected = select_backend(root, caches)
     # Both runtimes use the same settings and the same pinned local identity.
     config_file = images[0].with_name('registration.json')
     if not config_file.is_file():
@@ -315,16 +371,18 @@ def ensure(root):
         management = pick_port(MANAGEMENT_PORTS, management=True)
         session_config = config_file.with_name('registration.session.json')
         save_json(session_config, dict(config, Port=login))
-        env = dict(os.environ, ARAD_LOCAL_MANAGEMENT_PORT=str(management))
+        cache = caches[selected['bundleCache']]
+        env = backend_environment(cache, ARAD_LOCAL_MANAGEMENT_PORT=str(management))
         if management != 8080 and not selected['runtime'].get('ConfigurableManagementPort'):
             raise StartupError('LOGIN-MANAGEMENT-UPDATE', '8080 已被占用，请同时更新随包的登录服务，或释放该端口。')
-        with tempfile.TemporaryFile() as errors:
+        with tempfile.TemporaryFile(dir=cache) as errors:
             child = subprocess.Popen([str(exe), '--config', str(session_config)], cwd=str(exe.parent), env=env,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors,
                                      creationflags=subprocess.CREATE_NO_WINDOW)
             try:
                 await_ready(child, root, login, management, pins['CertificateSha256'], errors)
-                session = dict(pid=child.pid, loginPort=login, managementPort=management, backend=selected['backend'])
+                session = dict(pid=child.pid, loginPort=login, managementPort=management,
+                               backend=selected['backend'], bundleCache=selected['bundleCache'])
                 if pins.get('Port') != login:
                     save_json(client, dict(pins, Port=login))
                 save_json(root/'logs/login-ports.json', session)
@@ -334,8 +392,14 @@ def ensure(root):
                 if child.poll() is None:
                     child.terminate()
                     child.wait(8)
-                if attempt < 2 and isinstance(exc, StartupError) and exc.code == 'LOGIN-BIND-RACE':
-                    continue
+                if attempt < 2 and isinstance(exc, StartupError):
+                    if exc.code == 'LOGIN-BIND-RACE':
+                        continue
+                    if exc.code == 'LOGIN-BUNDLE-EXTRACT':
+                        del caches[selected['bundleCache']]
+                        if caches:
+                            exe, selected = select_backend(root, caches)
+                            continue
                 raise
 
 

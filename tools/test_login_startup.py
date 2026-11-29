@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -22,6 +23,7 @@ class LoginStartupTests(unittest.TestCase):
         self.primary = self.standard.parent/'private'
         self.mirror = self.legacy_x86.parent/'private'
         self.client = self.root/'DNF60_ACT12/ACT12/config/registration.json'
+        self.cache = self.root/'runtime'/'login-cache'
 
     def test_recover_verified_mirror_after_interrupted_setup(self):
         first_run.ensure_identity(self.root)
@@ -65,10 +67,10 @@ class LoginStartupTests(unittest.TestCase):
     def test_windows_without_special_apc_probes_compatible_x64_directly(self):
         with patch.object(service, 'supports_native_apc', return_value=False), \
              patch.object(service, 'probe_runtime', return_value={'Bitness': 64}) as probe:
-            image, info = service.select_backend(self.root)
+            image, info = service.select_backend(self.root, {'portable':self.cache})
         self.assertEqual(image, self.compatible)
         self.assertEqual(info['runtime']['Bitness'], 64)
-        probe.assert_called_once_with(self.compatible)
+        self.assertEqual(probe.call_args.args, (self.compatible, self.cache))
 
     def test_standard_runtime_failure_uses_compatible_x64(self):
         self.standard.parent.mkdir(parents=True)
@@ -76,10 +78,10 @@ class LoginStartupTests(unittest.TestCase):
         failures = [service.StartupError('LOGIN-RUNTIME', 'x64 initialization failure'), {'Bitness': 64}]
         with patch.object(service, 'supports_native_apc', return_value=True), \
              patch.object(service, 'probe_runtime', side_effect=failures) as probe:
-            image, info = service.select_backend(self.root)
+            image, info = service.select_backend(self.root, {'portable':self.cache})
         self.assertEqual(image, self.compatible)
         self.assertEqual(info['previousAttempts'][0]['code'], 'LOGIN-RUNTIME')
-        self.assertEqual([call.args for call in probe.call_args_list], [(self.standard,), (self.compatible,)])
+        self.assertEqual([call.args for call in probe.call_args_list], [(self.standard,self.cache), (self.compatible,self.cache)])
 
     def test_compatible_x64_session_is_reused_only_from_this_installation(self):
         session = dict(pid=12, loginPort=9999, managementPort=8080)
@@ -108,7 +110,47 @@ class LoginStartupTests(unittest.TestCase):
         result = subprocess.CompletedProcess([], 0, b'{"Bitness":32}')
         with patch.object(service.subprocess, 'run', return_value=result):
             with self.assertRaisesRegex(service.StartupError, '64 位'):
-                service.probe_runtime(self.compatible)
+                service.probe_runtime(self.compatible, self.cache)
+
+    def test_probe_uses_selected_cache_and_classifies_bundle_exit(self):
+        self.compatible.parent.mkdir(parents=True)
+        self.compatible.touch()
+        self.compatible.with_name('a12_sqlite3.dll').touch()
+        for code in (0x8000809F, 0x800080A0):
+            result = subprocess.CompletedProcess([], code - (1 << 32), b'', b'')
+            with patch.dict(os.environ, DOTNET_BUNDLE_EXTRACT_BASE_DIR='invalid'), \
+                 patch.object(service.subprocess, 'run', return_value=result) as run:
+                with self.assertRaises(service.StartupError) as failure:
+                    service.probe_runtime(self.compatible, self.cache)
+                self.assertEqual(failure.exception.code, 'LOGIN-BUNDLE-EXTRACT')
+                self.assertIn('%08X' % code, str(failure.exception))
+                self.assertEqual(run.call_args.kwargs['env']['DOTNET_BUNDLE_EXTRACT_BASE_DIR'], str(self.cache))
+                self.assertEqual(os.environ['DOTNET_BUNDLE_EXTRACT_BASE_DIR'], 'invalid')
+
+    def test_bundle_error_retries_the_same_backend_in_the_portable_cache(self):
+        broken = service.StartupError('LOGIN-BUNDLE-EXTRACT', 'cache extraction failed')
+        caches = {'local-user':self.root/'local', 'portable':self.cache}
+        with patch.object(service, 'supports_native_apc', return_value=False), \
+             patch.object(service, 'probe_runtime', side_effect=[broken, {'Bitness':64}]) as probe:
+            image, info = service.select_backend(self.root, caches)
+        self.assertEqual(image, self.compatible)
+        self.assertEqual(info['bundleCache'], 'portable')
+        self.assertEqual(info['previousAttempts'][0]['code'], 'LOGIN-BUNDLE-EXTRACT')
+        self.assertEqual([call.args for call in probe.call_args_list],
+                         [(self.compatible,caches['local-user']), (self.compatible,self.cache)])
+
+    def test_changed_bundle_prompts_to_extract_again(self):
+        self.compatible.parent.mkdir(parents=True)
+        self.compatible.write_bytes(b'changed executable')
+        service.save_json(self.compatible.parent.parent/'login_version_manifest.json',
+                          {'x64-compat':{self.compatible.name:'0'*64}})
+        error = service.StartupError('LOGIN-BUNDLE-EXTRACT', 'cache extraction failed')
+        with patch.object(service, 'supports_native_apc', return_value=False), \
+             patch.object(service, 'probe_runtime', side_effect=error) as probe, \
+             self.assertRaises(service.StartupError) as failure:
+            service.select_backend(self.root, {'local-user':self.root/'local', 'portable':self.cache})
+        self.assertEqual(failure.exception.code, 'LOGIN-FILE-DAMAGED')
+        probe.assert_called_once()
 
     def test_slow_login_can_be_ready_after_twelve_seconds(self):
         child = Mock(pid=77)

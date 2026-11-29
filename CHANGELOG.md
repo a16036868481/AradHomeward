@@ -1,5 +1,14 @@
 # Changes
 
+## v2.6.0-preview.48 — 2026-11-29
+
+- Fix login runtime extraction failures `0x8000809F` and `0x800080A0` by using a per-user cache and retrying in the game folder when needed. Both login backends remain 64-bit.
+- Add **Manage saves** to the launcher. Export accounts and progress, including LAN guest saves, as a SQLite file. Import checks the file and backs up the current save before replacing it.
+- Split large GM item grants into attachments that fit the mail limit. An order for 10,000 Clear Cube Fragments arrives as 9,999 plus 1, and unclaimed attachments stay in the mailbox when the material inventory is full.
+- 修复登录运行库解包报错 `0x8000809F` 和 `0x800080A0`。64 位登录服务使用独立缓存，必要时切换到游戏目录内的备用缓存。
+- 启动器新增「存档管理」。可导出账号、角色及联机来宾进度。导入前验证文件并备份当前存档。
+- GM 工具按邮件附件上限拆分大批量发放。发放 10,000 个无色小晶块会分为 9,999 和 1，材料栏满时未领取的附件留在邮箱。
+
 ## v2.6.0-preview.47 — 2026-11-29
 
 - Restore inventory opening for 178 fixed gift packages and 136 reward boxes, including supported packages already claimed from mail.

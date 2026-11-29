@@ -245,10 +245,21 @@ internal static partial class Dnf60Control
             AccountStage("native-account-ui-opening","正在打开本机账号选择窗口。");
             GameWindow.TrySetDpiContext(new IntPtr(-1));
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new LocalAccountWindow(IntPtr.Zero,0,ProfileRequest,StartProfileSession,
+            Application.Run(new LocalAccountWindow(IntPtr.Zero,0,LauncherProfileRequest,StartProfileSession,
                 ()=>{AccountStage("native-account-pane-visible","账号选择窗口已显示。");ready.Set();}));
         }
         AccountStage("native-account-pane-closed","账号选择窗口已关闭。");
+    }
+
+    private static Dictionary<string,object> LauncherProfileRequest(Dictionary<string,object> request)
+    {
+        using (ControlLocks.Shared.Operation())
+        {
+            if (Convert.ToString(request["operation"]) == "save-import"
+                && (HasGameClient() || LanGuestRunning() || Owned(Server).Length > 0))
+                throw new InvalidOperationException("save_game_running");
+            return ProfileRequest(request);
+        }
     }
 
     private static Dictionary<string,object> ProfileRequest(Dictionary<string,object> request)
@@ -291,7 +302,7 @@ internal static partial class Dnf60Control
             if(HasGameClient()){if(LanGuestRunning())ForegroundGame();else Launch(TrainerExecutable,"--profile-selected",Root,false);PostMessage(parent,0x0010,IntPtr.Zero,IntPtr.Zero);return;}
             GameWindow.TrySetDpiContext(new IntPtr(-1));
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new LocalAccountWindow(parent,pid,ProfileRequest,StartProfileSession,()=>{AccountStage("account-pane-visible","账号选择窗口已显示。");ready.Set();}));
+            Application.Run(new LocalAccountWindow(parent,pid,LauncherProfileRequest,StartProfileSession,()=>{AccountStage("account-pane-visible","账号选择窗口已显示。");ready.Set();}));
         }
         AccountStage("account-pane-closed","账号选择窗口已关闭。");
     }
@@ -730,7 +741,7 @@ internal static partial class Dnf60Control
     private static void CheckPortableFiles()
     {
         string pythonBase=Path.Combine("runtime","python",InstallPrograms.PythonTag);
-        string[] required={InstallPrograms.Trainer,"trainer\\server.py","trainer\\local_profiles.py","trainer\\catalog.json","trainer\\growth.json",pythonBase+"._pth",pythonBase+".zip",pythonBase+".dll","DNF60_ACT12\\ACT12\\"+InstallPrograms.LegacyLauncher,"DNF60_ACT12\\ACT12\\a12_profiles.dll","DNF60_ACT12\\ACT12_Server\\a12_server.exe","DNF60_ACT12\\ACT12_Server\\a12_compat_launcher.exe","DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite"};
+        string[] required={InstallPrograms.Trainer,"trainer\\server.py","trainer\\local_profiles.py","trainer\\save_transfer.py","trainer\\catalog.json","trainer\\growth.json",pythonBase+"._pth",pythonBase+".zip",pythonBase+".dll","DNF60_ACT12\\ACT12\\"+InstallPrograms.LegacyLauncher,"DNF60_ACT12\\ACT12\\a12_profiles.dll","DNF60_ACT12\\ACT12_Server\\a12_server.exe","DNF60_ACT12\\ACT12_Server\\a12_compat_launcher.exe","DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite"};
         var missing=required.Concat(InstallPrograms.RequiredLoginFiles).Where(p=>!File.Exists(Path.Combine(Root,p))).ToArray();
         string python=PythonRuntime();
         var report=new Dictionary<string,object>{{"root",Root},{"python",python},{"bundledPython",String.Equals(python,Path.Combine(Root,"runtime","python","pythonw.exe"),StringComparison.OrdinalIgnoreCase)},{"missing",missing},{"is64BitWindows",Environment.Is64BitOperatingSystem},{"version",typeof(Dnf60Control).Assembly.GetName().Version.ToString()}};

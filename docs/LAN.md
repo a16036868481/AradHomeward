@@ -12,9 +12,9 @@
 
 ## 升级并保留存档
 
-房主和来宾都把新版完整解压到各自的新文件夹。房主正常退出旧版游戏并等备份完成后，从旧版的 `backups/` 找到本次退出备份，将其中的 `dnf_a12.sqlite` 复制到新版的 `DNF60_ACT12/ACT12_Server/`，替换空存档。
+房主和来宾都把新版完整解压到各自的新文件夹。退出游戏并等待本机服务关闭，在旧目录用 **存档管理 → 导出存档**，再到新目录选择 **存档管理 → 导入存档**。房主的存档包含来宾角色和进度。来宾自己的导出文件包含用于找回进度的玩家身份。导入后，用原玩家名和房主的新邀请加入。
 
-来宾在自己的电脑上，从旧目录把 `setup/private/lan-player.key` 复制到新版对应位置。用原玩家名和房主的新邀请加入，即可继续原角色。
+旧版没有存档管理时，房主可从 `backups/` 选一份退出备份中的 `dnf_a12.sqlite` 导入。来宾可从自己的旧目录将 `setup/private/lan-player.key` 复制到全新安装的对应位置。
 
 # LAN rooms
 
@@ -30,6 +30,6 @@ After a disconnect, **Rejoin room** remembers the last invitation and player nam
 
 ## Upgrade and keep saves
 
-Both players extract the new version to a new folder. On the host, exit the old game normally and let it finish the backup. Copy `dnf_a12.sqlite` from the old installation's exit backup in `backups/` to `DNF60_ACT12/ACT12_Server/` in the new installation, replacing its blank save.
+Both players extract the new version to a new folder. Exit the game and let its local services close. Use **Manage saves → Export save** in the old installation, then **Manage saves → Import save** in the new one. The host's save carries guest characters and progress. A guest's own export carries the player identity used to load that progress. After importing, reuse the same player name with the host's new invitation.
 
-On the guest PC, copy `setup/private/lan-player.key` from the guest's old folder to the corresponding place in their new folder. Reuse the same player name with the host's new invitation to load the existing character.
+For releases without **Manage saves**, the host can import `dnf_a12.sqlite` from an exit backup under `backups/`. The guest can copy `setup/private/lan-player.key` from their old folder to the corresponding path in a fresh installation.

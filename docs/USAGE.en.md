@@ -77,9 +77,9 @@ Character sections save separately. A class change reconfigures skills. Full att
 
 Choose **End Game inside the game**. The session manager closes the related trainer and background services and creates a save backup. Normally there is no need to run `StopAll.exe`; it is a fallback for an interrupted session. Allow shutdown to finish before copying or replacing files.
 
-The primary save is `DNF60_ACT12/ACT12_Server/dnf_a12.sqlite`. Automatic backups are stored under `backups/`. Accounts and the local login certificate belong to this extracted installation. Each PC keeps its own saves.
+On the launcher's first screen, open **Manage saves → Export save** and choose where to save the `.sqlite` file. It includes accounts, characters, inventory, quests, mail, hosted guests' progress and the LAN guest identity established on this PC. Keep the exported file private.
 
-To move your progress, exit normally on both PCs and copy the **entire extracted folder**. This keeps the save, account secrets, certificate and settings together. Before updating or restoring, keep a separate copy of your current installation. Do not replace an existing save with the empty save from a new public download.
+To move or restore your progress, exit the game and local services. In the destination launcher, choose **Manage saves → Import save**. You can also pick `dnf_a12.sqlite` from an older automatic backup. Check the account and character counts before confirming. Import replaces that installation's save and first copies the current save to `backups/accounts/`. Return to **Single-player** to select the imported account. The destination uses its own local login certificate.
 
 To keep the movement speed when upgrading into a new folder, copy `setup/gameplay.ini` to the corresponding location. If you have already saved a speed in the trainer, also copy `setup/town-speed.txt`.
 
@@ -90,6 +90,7 @@ To keep the movement speed when upgrading into a new folder, copy `setup/gamepla
 | Missing files, no window, or instant exit | Extract the entire ZIP again to a short writable path and check the archive hash. Keep all folders together. |
 | The mode selection window does not appear | Run `AradHomeward.exe` from the extraction folder. For troubleshooting use `CheckStartup.exe` and collect `logs/startup-check.json` and `logs/startup-state.json` if present. |
 | Game service fails to start | Run **CheckStartup.exe** and inspect its report and `DNF60_ACT12/ACT12_Server/server_log.txt`. The relay preflight can select a free local port when 5555 is unavailable. |
+| Login runtime extraction fails (`0x8000809F` or `0x800080A0`) | The launcher uses a per-user cache and can retry in the extracted game directory. If both fail, check disk space and write access. If the backend file fails verification, download the complete package again and extract it to a new folder. |
 | A different program uses 8080 or 9999 | The launcher selects a free local management or login port. Check `loginPortOwners` in `logs/startup-check.json` for the programs listening on the defaults and `logs/login-startup.json` for the selected ports or startup error code. |
 | Login identity is incomplete or mismatched | Restore the complete installation from its backup. Do not copy certificates from another unrelated installation or disable certificate validation. |
 | Some text is still in the original language | Exit, choose the language again and relaunch. Report the language, screen and an image; some original resources remain in this preview. |

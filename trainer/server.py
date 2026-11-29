@@ -13,7 +13,7 @@ from lan_room import RoomHost
 from display_locale import names as locale_names, matches as locale_matches, public_page as locale_public_page
 from runtime_compat import to_thread
 from login_service import management_request
-from item_grants import ELIXIR_ITEM, load_grant_rules, restore_elixir_attachments
+from item_grants import ELIXIR_ITEM, MAIL_ATTACHMENT_LIMIT, load_grant_rules, mail_attachment_amounts, restore_elixir_attachments
 
 HERE=Path(__file__).resolve().parent
 PORT=8787
@@ -309,7 +309,7 @@ async def give_items(body):
         level,type,value=item_options(entry)
         if item.get('stackable'):
             if count>item.get('stackLimit',1000000):raise ValueError(item['name']+'的数量超过单组上限')
-            requests.append((item,count,0,0,0))
+            requests.extend((item, amount, 0, 0, 0) for amount in mail_attachment_amounts(count))
         else:
             if count>32:raise ValueError('同种装备每批最多 32 件')
             requests.extend((item,1,level,type,value) for _ in range(count))
@@ -544,7 +544,16 @@ class Handler(BaseHTTPRequestHandler):
                     field = 'mailItem' if path == '/api/schedules/mail' else 'item'
                     value = str(payload.get(field, ''))
                     if value.isdecimal() and int(value) >= 3:
-                        payload[field] = grant_item(int(value))['id']
+                        item = grant_item(int(value))
+                        payload[field] = item['id']
+                        if path == '/api/mail/send' and item.get('stackable'):
+                            count = payload.get('count')
+                            if isinstance(count, str) and count.strip().isdecimal():
+                                count = int(count)
+                            if isinstance(count, int) and count > MAIL_ATTACHMENT_LIMIT:
+                                total = integer(count, '数量', 1, min(1000000, item.get('stackLimit', 1000000)))
+                                amounts = tuple(mail_attachment_amounts(total))
+                                return self.send(200, ADMIN.post(path, payload, attachment_amounts=amounts))
                 return self.send(200,ADMIN.post(path,payload))
             routes={'/api/profile':profile,'/api/give':give_items,'/api/inventory':edit_inventory,
                     '/api/lan/status':room_status,'/api/lan/open':ROOM.open,'/api/lan/close':ROOM.close}

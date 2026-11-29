@@ -62,7 +62,7 @@ class AdminService:
     def get(self,path):
         return self.gm_api(checked_path(path,'GET'))
 
-    def post(self,path,body):
+    def post(self,path,body,*,attachment_amounts=None):
         checked_path(path,'POST')
         if not isinstance(body,dict):raise ValueError('管理参数必须是对象')
         if path=='/api/mail/preview-all':return self.gm_api(path,body)
@@ -70,15 +70,44 @@ class AdminService:
         # idempotency, protected config keys and restore cooldown requirements.
         with MUTATION_LOCK:
             backup='' if path=='/api/backups/create' else safety_backup(path)
-            try:result=self.gm_api(path,body)
+            try:
+                if attachment_amounts is None:
+                    result = self.gm_api(path, body)
+                else:
+                    result = self._send_mail_parts(body, attachment_amounts)
             except Exception:
                 self.record('管理操作未完成',0,'请先刷新确认结果，再决定是否重试',backup,{'path':path})
                 raise
             role_id=body.get('id',0) if path not in ('/api/account/gm','/api/account/password') else 0
-            event=self.record('服务管理',role_id,'已保存：'+path,backup,{'path':path})
+            details = {'path': path}
+            message = '已保存：' + path
+            if attachment_amounts is not None:
+                message = result['message']
+                details.update(sent=result['sent'], sentQuantity=result['sentQuantity'],
+                               requestedQuantity=sum(attachment_amounts), partial=result['partial'])
+            self.record('服务管理', role_id, message, backup, details)
             # Do not echo or log passwords, mail bodies, restore contents, or tokens.
             if isinstance(result,dict):result=dict(result,managementBackup=backup)
             return result
+
+    def _send_mail_parts(self, body, amounts):
+        sent = quantity = 0
+        failure = ''
+        for amount in amounts:
+            payload = dict(body, count=amount)
+            if sent:
+                payload['gold'] = 0
+            try:
+                self.gm_api('/api/mail/send', payload)
+            except Exception as error:
+                if not sent:
+                    raise
+                failure = f'；发放中断：{error}。已确认发出 {sent} 个附件，请先核对邮箱再补发剩余物品'
+                break
+            sent += 1
+            quantity += amount
+        message = f'已发放 {sent} 个附件，进入角色后从邮箱领取' + failure
+        return {'ok': True, 'message': message, 'sent': sent, 'sentQuantity': quantity, 'partial': bool(failure)}
 
     def download(self,name):
         if not isinstance(name,str) or not name or Path(name).name!=name or '/' in name or '\\' in name:

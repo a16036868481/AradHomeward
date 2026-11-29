@@ -12,9 +12,17 @@ from unicodedata import normalize
 ELIXIR_NAME = '远古精灵的秘药'
 ELIXIR_ITEM = 7440
 RETIRED_ELIXIR_ITEM = 7377
+TOWER_CUBE = 6515
+MAIL_ATTACHMENT_LIMIT = 9999
 RULES_PATH = Path(__file__).with_name('item-grant-rules.json')
 DISPLAY_TAGS = {b'[name]', b'[name2]', b'[explain]', b'[flavor text]'}
 SCRIPT_TOKEN = re.compile(rb'`[^`]*`|/\*.*?\*/|//[^\r\n]*|\[[^\]\r\n]*\]|[^\x00-\x20`\[]+', re.S)
+
+
+def mail_attachment_amounts(quantity):
+    """Split a validated quantity at the management mail attachment limit."""
+    for remaining in range(quantity, 0, -MAIL_ATTACHMENT_LIMIT):
+        yield min(remaining, MAIL_ATTACHMENT_LIMIT)
 
 
 def script_rules(script):
@@ -99,8 +107,10 @@ def audit_grants(catalog, client, server, now):
 
 def load_grant_rules():
     rules = json.loads(RULES_PATH.read_text(encoding='utf-8'))
+    # The game creates this temporary cube for Tower runs and clears it on character login.
+    blocked = frozenset(rules['disabled']).union(rules.get('unopenablePackages', ()), (TOWER_CUBE,))
     return ({int(item): replacement for item, replacement in rules['replacements'].items()},
-            frozenset(rules['disabled']).union(rules.get('unopenablePackages', ())),
+            blocked,
             {int(item): expiry for item, expiry in rules['expiry'].items()})
 
 
