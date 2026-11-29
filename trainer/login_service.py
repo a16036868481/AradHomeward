@@ -368,7 +368,7 @@ def ensure(root):
         raise StartupError('LOGIN-CONFIG-DATABASE', '登录服务和游戏指向不同的存档，请检查 registration.json 的 Database 设置。')
     for attempt in range(3):
         login = pick_port(LOGIN_PORTS)
-        management = pick_port(MANAGEMENT_PORTS, management=True)
+        management = pick_port(MANAGEMENT_PORTS, management=not selected['runtime'].get('DesktopManagementOnly'))
         session_config = config_file.with_name('registration.session.json')
         save_json(session_config, dict(config, Port=login))
         cache = caches[selected['bundleCache']]

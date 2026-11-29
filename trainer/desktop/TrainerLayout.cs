@@ -26,7 +26,7 @@ namespace Dnf60Desktop
             new[]{new WorkspaceRoute("概览","查看当前角色，快速进入常用功能。",6)},
             new[]{new WorkspaceRoute("常用属性","金币、点券、等级和 SP，按需修改并单独保存。",2),new WorkspaceRoute("职业与觉醒","选择当前版本支持的职业与觉醒阶段。",3),new WorkspaceRoute("完整属性","编辑经验、四维、副职业等完整数据，需要角色离线。",5,2)},
             new[]{new WorkspaceRoute("物品发放","搜索物品、加入清单，统一设置后批量发放。",0),new WorkspaceRoute("背包与装备","勾选已有物品，调整数量、强化或增幅。",1),new WorkspaceRoute("时装发送","挑选时装和原版属性，通过游戏邮件发送。",5,4),new WorkspaceRoute("背包清理","按名称与位置筛选物品，删除需要角色离线。",5,5)},
-            new[]{new WorkspaceRoute("邮件管理","个人邮件、附件和全员邮件，发送前可预览。",5,3),new WorkspaceRoute("任务管理","查看任务条件与奖励，多选后完成任务。",5,6),new WorkspaceRoute("契约与副本","管理账号契约和副本难度权限。",5,7),new WorkspaceRoute("泡点与奖励","分别设置在线泡点、初始资源和定时邮件。",5,8),new WorkspaceRoute("活动管理","设置常用活动、自定义参数和生效时间。",5,9)},
+            new[]{new WorkspaceRoute("邮件管理","个人邮件、附件和全员邮件，发送前可预览。",5,3),new WorkspaceRoute("任务管理","查看任务条件与奖励，多选后完成任务。",5,6),new WorkspaceRoute("契约与副本","管理账号契约和副本难度权限。",5,7),new WorkspaceRoute("泡点与奖励","分别设置在线泡点、初始资源和定时邮件。",5,8),new WorkspaceRoute("活动管理","选择活动效果并安排开启时间。",5,9)},
             new[]{new WorkspaceRoute("运行与日志","统一启动、停止游戏服务，查看实时日志。",5,0),new WorkspaceRoute("频道管理","选择开放频道，保存后约 1 秒生效。",5,1),new WorkspaceRoute("假人与玩法","调整常用玩法、假人人数及详细配置。",5,10),new WorkspaceRoute("怪物难度","选择新进入副本时采用的怪物模式。",5,11)},
             new[]{new WorkspaceRoute("存档备份","创建、导出和恢复数据库备份。",5,12),new WorkspaceRoute("修改记录","查看操作结果和修改前的角色快照。",4)}
         };
@@ -100,7 +100,23 @@ namespace Dnf60Desktop
             var bottom=new Panel {Dock=DockStyle.Bottom,Height=48};var select=Theme.Button("使用所选角色",(s,e)=>{if(roles.SelectedItem!=null)SelectRole(J.N(((RoleEntry)roles.SelectedItem).Data,"character_id"));},true);select.Dock=DockStyle.Right;bottom.Controls.Add(select);
             rolePicker.Controls.Add(roles);rolePicker.Controls.Add(top);rolePicker.Controls.Add(bottom);rolePicker.FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;if(!busy)rolePicker.Hide();}};
         }
-        private async void ShowRolePicker(){if(busy)return;if(tabs.SelectedIndex==5&&!admin.AllowLeave())return;int previous=selected==null?0:RequireRole();TrainerDisplay.ShowDialog(rolePicker,this);if(selected!=null&&RequireRole()!=previous&&CurrentRoute.Admin>=0&&loaded)await admin.NavigateTo(CurrentRoute.Admin,true);}
+        private async void ShowRolePicker()
+        {
+            if (busy || rolePicker.Modal || rolePicker.Visible) return;
+            try
+            {
+                if (tabs.SelectedIndex==5 && !admin.AllowLeave()) return;
+                int previous = selected==null ? 0 : RequireRole();
+                TrainerDisplay.ShowDialog(rolePicker, this);
+                if (selected!=null && RequireRole()!=previous && CurrentRoute.Admin>=0 && loaded)
+                    await admin.NavigateTo(CurrentRoute.Admin, true);
+            }
+            catch (Exception error)
+            {
+                Log(error, "select role");
+                SetStatus(error.Message, true);
+            }
+        }
         private void SetNavigationEnabled(bool enabled){foreach(var b in navButtons)if(b!=null)b.Enabled=enabled;if(refreshPage!=null)refreshPage.Enabled=enabled;subNavigation.Enabled=enabled;activity.Visible=!enabled;}
         private void BuildSubNavigation()
         {
@@ -109,11 +125,20 @@ namespace Dnf60Desktop
         }
         private async void NavigateSection(int group,int sub)
         {
-            if(busy)return;itemHover.Hide();var target=routes[group][sub];bool same=activeSection==group&&selectedSubpages[group]==sub;
-            if(tabs.SelectedIndex==5&&!same&&!admin.AllowLeave())return;
-            activeSection=group;selectedSubpages[group]=sub;foreach(var b in navButtons){b.Active=b.Kind==group;b.Invalidate();}BuildSubNavigation();
-            breadcrumb.Text=TrainerLanguage.F("工作台 / {0}",TrainerLanguage.T(sectionNames[group]));workspaceTitle.Text=target.Name;workspaceDescription.Text=target.Description;tabs.SelectedIndex=target.Page;
-            if(target.Admin>=0&&loaded)await admin.NavigateTo(target.Admin,false);else if(target.Page==6)UpdateDashboard();
+            if(busy)return;
+            try
+            {
+                itemHover.Hide();var target=routes[group][sub];bool same=activeSection==group&&selectedSubpages[group]==sub;
+                if(tabs.SelectedIndex==5&&!same&&!admin.AllowLeave())return;
+                activeSection=group;selectedSubpages[group]=sub;foreach(var b in navButtons){b.Active=b.Kind==group;b.Invalidate();}BuildSubNavigation();
+                breadcrumb.Text=TrainerLanguage.F("工作台 / {0}",TrainerLanguage.T(sectionNames[group]));workspaceTitle.Text=target.Name;workspaceDescription.Text=target.Description;tabs.SelectedIndex=target.Page;
+                if(target.Admin>=0&&loaded)await admin.NavigateTo(target.Admin,false);else if(target.Page==6)UpdateDashboard();
+            }
+            catch (Exception error)
+            {
+                Log(error, "navigate workspace");
+                SetStatus(error.Message, true);
+            }
         }
         private async Task RefreshWorkspace()
         {
@@ -227,7 +252,14 @@ namespace Dnf60Desktop
         private void UpdateDashboard()
         {
             if(dashboardValues.Count==0)return;
-            if(selected!=null){dashboardValues["level"].Text="Lv. "+J.S(selected,"level");dashboardValues["gold"].Text=J.N(selected,"gold").ToString("N0");dashboardValues["cera"].Text=J.N(selected,"cera").ToString("N0");dashboardValues["sp"].Text=J.S(selected,"skill_points")+" / "+J.S(selected,"skill_points2");tips.SetToolTip(meta,meta.Text);}
+            if (selected!=null)
+            {
+                dashboardValues["level"].Text = "Lv. " + J.S(selected, "level");
+                dashboardValues["gold"].Text = AdminUi.Dec(selected, "gold").ToString("N0");
+                dashboardValues["cera"].Text = AdminUi.Dec(selected, "cera").ToString("N0");
+                dashboardValues["sp"].Text = J.S(selected, "skill_points") + " / " + J.S(selected, "skill_points2");
+                if (tips.GetToolTip(meta)!=meta.Text) tips.SetToolTip(meta, meta.Text);
+            }
             if(dashboardHint!=null)dashboardHint.Text=serviceState.Text+"    "+roleState.Text+Environment.NewLine+notice.Text+Environment.NewLine+TrainerLanguage.T("游戏内点击“结束游戏”后，自动保存并关闭修改器与后台服务。");
         }
     }

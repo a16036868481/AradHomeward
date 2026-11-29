@@ -1,5 +1,14 @@
 # Changes
 
+## v2.6.0-preview.50 — 2026-11-30
+
+- Choose effects for 11 events in the desktop trainer. Drop and clear XP use multipliers, party XP uses a bonus percentage and paid clear cards use a chance of double rewards. Existing settings show their effective values.
+- Fix GM workbench crashes and refresh character progression after a level edit. Restore town access for characters whose access depended on GM commands.
+- Improve game and chat clarity at scaled window sizes. Run services in the background and manage them through the desktop trainer.
+- GM 工具的 11 项活动可直接选择效果。掉落和通关经验选倍率，组队经验选额外百分比，金币翻牌选双倍奖励概率。已有配置按实际效果回显。
+- 修复 GM 工作台闪退，修改等级后重算角色成长属性。修复关闭 GM 权限后无法从赛丽亚房间进入城镇的问题。
+- 改善窗口放大后游戏与聊天框的清晰度。服务在后台运行，管理功能集中到桌面 GM 工具。
+
 ## v2.6.0-preview.49 — 2026-11-29
 
 - Fix garbled names and descriptions for 50 graded cube materials in the Simplified Chinese client, including Grade 3 Clear Cube Fragments (item 2002). Existing stacks display the corrected tooltips after restarting the game.

@@ -85,6 +85,10 @@ class AdminService:
                 message = result['message']
                 details.update(sent=result['sent'], sentQuantity=result['sentQuantity'],
                                requestedQuantity=sum(attachment_amounts), partial=result['partial'])
+            if path == '/api/account/gm' and body.get('enabled') is False:
+                message = 'GM 指令已关闭。若卡在赛丽亚房间，请重新选择角色。'
+                if isinstance(result, dict):
+                    result = dict(result, message=message)
             self.record('服务管理', role_id, message, backup, details)
             # Do not echo or log passwords, mail bodies, restore contents, or tokens.
             if isinstance(result,dict):result=dict(result,managementBackup=backup)

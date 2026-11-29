@@ -58,6 +58,11 @@ namespace Dnf60Desktop
                 }
             }
 #endif
+            AppDomain.CurrentDomain.UnhandledException += (sender, eventArgs) =>
+            {
+                var error = eventArgs.ExceptionObject as Exception;
+                if (error != null) NativeLogs.WriteError("unhandled", error);
+            };
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             TrainerLanguage.Initialize();
@@ -240,6 +245,7 @@ namespace Dnf60Desktop
         private Dictionary<string,object> selected;
         private bool binding,busy,statusBusy,loaded,closeAfterGameExit;
         private int page=1,pages=1,searchVersion,roleVersion,lastCatalogTotal;
+        private string statusRefreshFailure;
 
         internal TrainerWindow(bool openManagement=false)
         {
@@ -400,11 +406,11 @@ namespace Dnf60Desktop
         }
         private void DrawRole(object sender,DrawItemEventArgs e)
         {
-            if(e.Index<0)return;var r=(RoleEntry)roles.Items[e.Index];bool pick=(e.State&DrawItemState.Selected)!=0;
+            if(e.Index<0||e.Index>=roles.Items.Count)return;var r=(RoleEntry)roles.Items[e.Index];bool pick=(e.State&DrawItemState.Selected)!=0;
             using(var b=new SolidBrush(pick?Theme.Selected:Theme.Field))e.Graphics.FillRectangle(b,e.Bounds);
             if(pick)using(var p=new Pen(Theme.Gold))e.Graphics.DrawRectangle(p,e.Bounds.X,e.Bounds.Y,e.Bounds.Width-1,e.Bounds.Height-1);
             using(var nameFont=new Font(Font.FontFamily,10,FontStyle.Bold))TextRenderer.DrawText(e.Graphics,J.S(r.Data,"name"),nameFont,new Point(e.Bounds.X+10,e.Bounds.Y+9),Theme.Text);
-            TextRenderer.DrawText(e.Graphics,"Lv."+J.N(r.Data,"level")+" "+TrainerLanguage.Content(r.Career)+"\n"+TrainerLanguage.F("账号 {0}",J.S(r.Data,"profile_name")),Font,new Point(e.Bounds.X+10,e.Bounds.Y+31),Theme.Muted);
+            TextRenderer.DrawText(e.Graphics,"Lv."+J.S(r.Data,"level")+" "+TrainerLanguage.Content(r.Career)+"\n"+TrainerLanguage.F("账号 {0}",J.S(r.Data,"profile_name")),Font,new Point(e.Bounds.X+10,e.Bounds.Y+31),Theme.Muted);
             if(J.B(r.Data,"online"))using(var b=new SolidBrush(Theme.Green))e.Graphics.FillEllipse(b,e.Bounds.Right-15,e.Bounds.Y+15,6,6);
         }
         private async Task Initialize()
@@ -438,7 +444,7 @@ namespace Dnf60Desktop
             finally{busy=false;if(!IsDisposed){work.Enabled=true;roles.Enabled=true;roleSearch.Enabled=true;SetNavigationEnabled(true);if(cartDialog!=null)cartDialog.Enabled=true;if(closeAfterGameExit)BeginInvoke((Action)Close);else if(loaded&&accountSwitchPending)BeginInvoke((Action)FollowSelectedAccount);}}
         }
         private void SetStatus(string text,bool error){if(IsDisposed)return;status.Text=(error?TrainerLanguage.T("操作未完成  ·  "):"")+TrainerLanguage.T(text);status.ForeColor=error?Theme.Red:Theme.Muted;}
-        private static void Log(Exception ex){try{File.AppendAllText(Path.Combine(Program.Root,"logs","native-trainer.log"),DateTime.Now.ToString("s")+" "+ex+Environment.NewLine,Encoding.UTF8);}catch { }}
+        private static void Log(Exception ex, string phase = "operation"){NativeLogs.WriteError(phase, ex);}
         private int RequireRole(){if(selected==null)throw new InvalidOperationException(TrainerLanguage.T("请先点击右上角选择角色。"));return J.N(selected,"character_id");}
         private string CareerName(Dictionary<string,object> r)
         {var c=careers.FirstOrDefault(x=>J.N(x,"job")==J.N(r,"job")&&J.N(x,"grow")==J.N(r,"grow_type")&&J.N(x,"awakening")==J.N(r,"awakening_type"));return c==null?"未知职业":J.S(c,"name");}
@@ -463,24 +469,54 @@ namespace Dnf60Desktop
         {
             string query=roleSearch.Text.Trim();int old=selected==null?0:J.N(selected,"character_id");
             var rows=J.Rows(await Task.Run(()=>api.Get("/api/roles?q="+Uri.EscapeDataString(query)+(onlineOnly?"&online=1":""))));
-            binding=true;roles.BeginUpdate();roles.Items.Clear();foreach(var r in rows)roles.Items.Add(new RoleEntry {Data=r,Career=CareerName(r)});
-            int index=rows.FindIndex(x=>J.N(x,"character_id")==old);if(index<0&&rows.Count>0)index=0;roles.SelectedIndex=index;roles.EndUpdate();binding=false;
+            if (IsDisposed || Disposing) return;
+            int index=rows.FindIndex(x=>J.N(x,"character_id")==old);if(index<0&&rows.Count>0)index=0;
+            binding = true;
+            roles.BeginUpdate();
+            try
+            {
+                roles.Items.Clear();
+                foreach (var r in rows) roles.Items.Add(new RoleEntry { Data=r, Career=CareerName(r) });
+                roles.SelectedIndex = index;
+            }
+            finally { roles.EndUpdate(); binding=false; }
             if(index>=0&&chooseFirst)await FetchRole(J.N(rows[index],"character_id"));else if(index<0)SetStatus(TrainerLanguage.T("没有找到匹配的角色。"),false);
         }
         private async void SelectRole(int id){if(busy)return;await RunActionTask(async()=>await FetchRole(id),TrainerLanguage.T("正在载入角色…"));if(rolePicker!=null&&rolePicker.Visible)rolePicker.Hide();}
         private async Task FetchRole(int id)
         {
-            int version=++roleVersion;var r=J.O(await Task.Run(()=>api.Get("/api/role?id="+id)));if(version!=roleVersion||IsDisposed)return;
+            int version=++roleVersion;
+            var r=J.O(await Task.Run(()=>api.Get("/api/role?id="+id)));
+            if (version!=roleVersion || IsDisposed || Disposing) return;
+            // Saves keep wide integer balances. The editor still follows the
+            // server's write limits, so clamp only when binding its inputs.
+            var roleGold = AdminUi.Dec(r, "gold");
+            var roleCera = AdminUi.Dec(r, "cera");
+            var roleLevel = AdminUi.Dec(r, "level");
+            var attributes = characterFields.Select(field => new KeyValuePair<NumericUpDown,decimal>(field.Value,
+                field.Key == "fatigue_remaining"
+                    ? Math.Max(0, AdminUi.Dec(r, "max_fatigue") - AdminUi.Dec(r, "used_fatigue"))
+                    : AdminUi.Dec(r, field.Key))).ToArray();
+            var items=J.Rows(r["inventory"]);
+            await PreloadIcons(items.Select(i=>J.N(i,"item_key")));
+            if (version!=roleVersion || IsDisposed || Disposing) return;
+
             bool changed=selected!=null&&J.N(selected,"character_id")!=id;if(changed){cart.Clear();BindCart();SyncChecks();}
-            selected=r;title.Text=J.S(r,"name");meta.Text=TrainerLanguage.F("账号 {0}  ·  {1}  ·  Lv.{2}  ·  角色 {3}",J.S(r,"profile_name"),TrainerLanguage.Content(CareerName(r)),J.N(r,"level"),id);
+            selected=r;title.Text=J.S(r,"name");meta.Text=TrainerLanguage.F("账号 {0}  ·  {1}  ·  Lv.{2}  ·  角色 {3}",J.S(r,"profile_name"),TrainerLanguage.Content(CareerName(r)),roleLevel,id);
             foreach(RoleEntry entry in roles.Items)if(J.N(entry.Data,"character_id")==id){entry.Data=r;entry.Career=CareerName(r);break;}roles.Invalidate();
-            gold.Value=Math.Max(gold.Minimum,Math.Min(gold.Maximum,J.N(r,"gold")));cera.Value=Math.Max(cera.Minimum,Math.Min(cera.Maximum,J.N(r,"cera")));level.Value=Math.Max(1,Math.Min(60,J.N(r,"level")));
-            foreach(var field in characterFields){int value=field.Key=="fatigue_remaining"?Math.Max(0,J.N(r,"max_fatigue")-J.N(r,"used_fatigue")):J.N(r,field.Key);field.Value.Value=Math.Max(field.Value.Minimum,Math.Min(field.Value.Maximum,value));}
+            SetEditorValue(gold, roleGold);
+            SetEditorValue(cera, roleCera);
+            SetEditorValue(level, roleLevel);
+            foreach (var field in attributes) SetEditorValue(field.Key, field.Value);
             UpdateRoleState(J.B(r,"online"),J.B(r,"attached"));
-            binding=true;for(int i=0;i<job.Items.Count;i++)if(((Choice)job.Items[i]).Id==J.N(r,"job"))job.SelectedIndex=i;
-            int choice=careers.FindIndex(c=>J.N(c,"job")==J.N(r,"job")&&J.N(c,"grow")==J.N(r,"grow_type")&&J.N(c,"awakening")==J.N(r,"awakening_type"));LoadCareerChoices(choice);binding=false;
-            var items=J.Rows(r["inventory"]);await PreloadIcons(items.Select(i=>J.N(i,"item_key")));
-            if(id!=RequireRole()||IsDisposed)return;
+            binding = true;
+            try
+            {
+                for(int i=0;i<job.Items.Count;i++)if(((Choice)job.Items[i]).Id==J.N(r,"job"))job.SelectedIndex=i;
+                int choice=careers.FindIndex(c=>J.N(c,"job")==J.N(r,"job")&&J.N(c,"grow")==J.N(r,"grow_type")&&J.N(c,"awakening")==J.N(r,"awakening_type"));
+                LoadCareerChoices(choice);
+            }
+            finally { binding=false; }
             bag.Rows.Clear();string[] areas={"背包","时装","仓库","穿戴","其他","其他","其他","宠物"};
             foreach(var i in items)
             {
@@ -489,20 +525,47 @@ namespace Dnf60Desktop
             inventoryInfo.Text=TrainerLanguage.F("{0} 件物品 · {1}",items.Count,J.S(r,"name"));give.Text=TrainerLanguage.F("发放到 {0}",J.S(r,"name"));
             if(admin!=null)admin.RoleChanged();UpdateDashboard();
         }
+        private static void SetEditorValue(NumericUpDown editor, decimal value)
+        {
+            editor.Value = Math.Max(editor.Minimum, Math.Min(editor.Maximum, value));
+        }
         private void UpdateRoleState(bool online,bool attached)
         {roleState.Text=attached?TrainerLanguage.T("● 在线 · 已接入"):online?TrainerLanguage.T("● 在线 · 待接入"):TrainerLanguage.T("● 角色离线");roleState.ForeColor=attached?Theme.Green:Theme.Muted;notice.Text=attached?TrainerLanguage.T("在线城镇可即时修改。所有修改前均保存角色快照。"):online?TrainerLanguage.T("请关闭客户端，再通过桌面“一键开始”重新进入，以接入在线修改服务。"):TrainerLanguage.T("离线角色可保存数据与发放邮件，进入角色后生效。");}
         private async Task RefreshStatus()
         {
-            if(statusBusy||IsDisposed)return;statusBusy=true;
+            if(statusBusy||IsDisposed||Disposing)return;statusBusy=true;
             try
             {
-                var data=J.O(await Task.Run(()=>api.Get("/api/status")));if(IsDisposed)return;var bridge=J.O(data["bridge"]);
+                Dictionary<string,object> data;
+                try { data=J.O(await Task.Run(()=>api.Get("/api/status"))); }
+                catch (InvalidOperationException error)
+                {
+                    var requestError = error.InnerException as WebException;
+                    if (requestError == null || requestError.Status == WebExceptionStatus.ProtocolError) throw;
+                    if (IsDisposed || Disposing) return;
+                    serviceState.Text=TrainerLanguage.T("● 游戏服务已停止");
+                    serviceState.ForeColor=Theme.Muted;
+                    UpdateDashboard();
+                    return;
+                }
+
+                if(IsDisposed||Disposing)return;var bridge=J.O(data["bridge"]);
                 bool ready=J.B(bridge,"ready");serviceState.Text=ready?TrainerLanguage.T("● 本机服务就绪"):TrainerLanguage.T("● 等待服务启动");serviceState.ForeColor=ready?Theme.Green:Theme.Muted;
                 if(selected!=null){int id=RequireRole();bool on=((IEnumerable)data["online"]).Cast<object>().Any(x=>Convert.ToInt32(x)==id),attached=((IEnumerable)bridge["characters"]).Cast<object>().Any(x=>Convert.ToInt32(x)==id);UpdateRoleState(on,attached);}
-                else if(loaded&&!busy&&((IEnumerable)data["online"]).Cast<object>().Any())await LoadRoles();
+                else if(loaded&&!busy&&!rolePicker.Visible&&((IEnumerable)data["online"]).Cast<object>().Any())await LoadRoles();
+                if (!IsDisposed && !Disposing) UpdateDashboard();
+                statusRefreshFailure = null;
             }
-            catch{if(!IsDisposed){serviceState.Text=TrainerLanguage.T("● 游戏服务已停止");serviceState.ForeColor=Theme.Muted;}}
-            finally{statusBusy=false;if(!IsDisposed)UpdateDashboard();}
+            catch (Exception error)
+            {
+                if (IsDisposed || Disposing) return;
+                string failure = error.GetType().FullName + ": " + error.Message;
+                if (failure == statusRefreshFailure) return;
+                statusRefreshFailure = failure;
+                Log(error, "refresh role status");
+                if (!busy) SetStatus(error.Message, true);
+            }
+            finally { statusBusy=false; }
         }
         private async Task PreloadIcons(IEnumerable<int> keys)
         {
@@ -601,7 +664,7 @@ namespace Dnf60Desktop
         {
             if(IsDisposed)return;itemHover.Hide();
             foreach(var b in navButtons)if(b!=null)b.Invalidate();roles.Invalidate();catalog.Invalidate();bag.Invalidate();cartGrid.Invalidate();history.Invalidate();
-            if(selected!=null){title.Text=J.S(selected,"name");meta.Text=TrainerLanguage.F("账号 {0}  ·  {1}  ·  Lv.{2}  ·  角色 {3}",J.S(selected,"profile_name"),TrainerLanguage.Content(CareerName(selected)),J.N(selected,"level"),J.N(selected,"character_id"));give.Text=TrainerLanguage.F("发放到 {0}",J.S(selected,"name"));inventoryInfo.Text=TrainerLanguage.F("{0} 件物品 · {1}",bag.Rows.Count,J.S(selected,"name"));UpdateRoleState(J.B(selected,"online"),J.B(selected,"attached"));}
+            if(selected!=null){title.Text=J.S(selected,"name");meta.Text=TrainerLanguage.F("账号 {0}  ·  {1}  ·  Lv.{2}  ·  角色 {3}",J.S(selected,"profile_name"),TrainerLanguage.Content(CareerName(selected)),J.S(selected,"level"),J.N(selected,"character_id"));give.Text=TrainerLanguage.F("发放到 {0}",J.S(selected,"name"));inventoryInfo.Text=TrainerLanguage.F("{0} 件物品 · {1}",bag.Rows.Count,J.S(selected,"name"));UpdateRoleState(J.B(selected,"online"),J.B(selected,"attached"));}
             else{title.Text=TrainerLanguage.T("选择要管理的角色");meta.Text=TrainerLanguage.T("账号、职业与等级");inventoryInfo.Text=TrainerLanguage.T("请选择角色");give.Text=TrainerLanguage.T("发放所选物品");}
             cartCount.Text=TrainerLanguage.F("已选物品  {0}",cart.Count);if(catalogSelectionSummary!=null)catalogSelectionSummary.Text=TrainerLanguage.F("已选 {0} 种物品",cart.Count);
             if(loaded)pageInfo.Text=TrainerLanguage.F("共 {0:N0} 项     第 {1} / {2} 页",lastCatalogTotal,page,pages);

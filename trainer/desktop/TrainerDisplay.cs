@@ -48,7 +48,11 @@ namespace Dnf60Desktop
             TrainerLanguage.LocalizeGrid(grid,null,columns);
         }
         internal static DialogResult ShowDialog(Form form,IWin32Window owner)
-        {TrainerLanguage.Attach(form);return form.ShowDialog(owner);}
+        {
+            if (form.Modal || form.Visible) return DialogResult.None;
+            TrainerLanguage.Attach(form);
+            return form.ShowDialog(owner);
+        }
         internal static DialogResult ShowDialog(CommonDialog dialog,IWin32Window owner)
         {return dialog.ShowDialog(owner);}
         internal static string HelpText()

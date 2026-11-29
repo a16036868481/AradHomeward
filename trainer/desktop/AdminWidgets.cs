@@ -13,6 +13,7 @@ namespace Dnf60Desktop
     internal sealed class FormSheet : TableLayoutPanel
     {
         internal readonly Dictionary<string,Control> Fields=new Dictionary<string,Control>();
+        private readonly Dictionary<string,Label> labels=new Dictionary<string,Label>();
         private readonly Dictionary<string,object> original=new Dictionary<string,object>();
         internal FormSheet()
         {
@@ -25,7 +26,7 @@ namespace Dnf60Desktop
             int row=RowCount++;RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var l=Theme.Label(label,9,Theme.Muted);l.Margin=new Padding(3,9,8,5);l.MaximumSize=new Size(174,0);
             control.Name=key;control.AccessibleName=label;control.Margin=new Padding(3,6,8,6);control.Anchor=AnchorStyles.Left|AnchorStyles.Right;
-            Controls.Add(l,0,row);Controls.Add(control,1,row);Fields[key]=control;original[key]=Read(control);return control;
+            Controls.Add(l,0,row);Controls.Add(control,1,row);Fields[key]=control;labels[key]=l;original[key]=Read(control);return control;
         }
         internal TextBox TextField(string key,string label,string value,int max,bool multi)
         {var t=Theme.TextBox(label,value);t.MaxLength=max;if(multi){t.Multiline=true;t.Height=86;t.ScrollBars=ScrollBars.Vertical;t.AcceptsReturn=true;}Add(key,label,t);return t;}
@@ -35,6 +36,11 @@ namespace Dnf60Desktop
         {var c=new CheckBox {Checked=value,Text=TrainerLanguage.T("启用"),AutoSize=true,ForeColor=Theme.Text};Add(key,label,c);return c;}
         internal ComboBox ChoiceField(string key,string label,IEnumerable<Choice> choices,int value)
         {var c=Theme.Combo(label,300);foreach(var v in choices)c.Items.Add(v);if(c.Items.Count>0)c.SelectedIndex=0;foreach(Choice v in c.Items)if(v.Id==value)c.SelectedItem=v;Add(key,label,c);return c;}
+        internal void SetFieldVisible(string key, bool visible)
+        {
+            labels[key].Visible = visible;
+            Fields[key].Visible = visible;
+        }
         internal void Set(string key,object value)
         {
             Control c=Fields[key];var n=c as NumericUpDown;var t=c as TextBox;var cb=c as CheckBox;var co=c as ComboBox;

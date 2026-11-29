@@ -56,6 +56,61 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                 session.reader = reader
                 await session.from_client()
 
+    async def test_town_recovery_uses_authenticated_selected_role_and_respects_progress(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'test.sqlite'
+            with closing(sqlite3.connect(path)) as db, db:
+                db.executescript('''
+                    CREATE TABLE accounts (account_id INTEGER PRIMARY KEY, gm_enabled INTEGER);
+                    CREATE TABLE characters (
+                        character_id INTEGER PRIMARY KEY, account_id INTEGER, slot_index INTEGER,
+                        display_order INTEGER, town_id INTEGER, area_id INTEGER,
+                        pos_x INTEGER, pos_y INTEGER, direction INTEGER, tutorial_completed INTEGER
+                    );
+                    CREATE TABLE character_dungeon_permissions (
+                        character_id INTEGER, dungeon_id INTEGER, difficulty INTEGER
+                    );
+                    INSERT INTO accounts VALUES (11,0),(12,0);
+                    INSERT INTO characters VALUES
+                        (21,11,0,1,2,3,100,200,1,1),
+                        (22,11,1,0,4,3,100,200,1,0),
+                        (31,12,0,0,4,3,100,200,1,1);
+                    INSERT INTO character_dungeon_permissions VALUES (21,2,1),(31,26,1);
+                ''')
+            def town_state(character):
+                with bridge.connect_db() as db:
+                    return tuple(db.execute('''
+                        SELECT town_id,area_id,pos_x,pos_y,direction,tutorial_completed
+                        FROM characters WHERE character_id=?
+                        ''', (character,)).fetchone())
+
+            old_state = (4, 3, 100, 200, 1, 0)
+            select = bridge.command(bridge.SELECT_CHARACTER, b'\0', 0)
+            login_reply = b'\x01\x00\x04\x00\x01\x00' + struct.pack('<I', 11) + b'\0' * 20
+            with patch.object(bridge, 'DB', path), \
+                    patch.object(bridge, 'town_access', return_value=({2: 2, 4: 26}, (1, 1, 474, 234))):
+                for editor in (bridge.Bridge(), None):
+                    session = bridge.Session(editor, None, Writer(), 7010)
+                    session.server_writer = Writer()
+                    await self.relay_frames(session, 'client', select)
+                    self.assertEqual(town_state(22), old_state)
+                    session.observe_reply(bridge.LOGIN, login_reply)
+                    other = bridge.Session(None, None, Writer(), 7010)
+                    other.character_id = 22
+                    with patch.object(bridge.Session, '_channel_sessions', {session, other}):
+                        await self.relay_frames(session, 'client', select)
+                    self.assertEqual(town_state(22), old_state)
+                    session.observe_reply(bridge.SELECT_CHARACTER, b'\0\x13')
+                    await self.relay_frames(session, 'client', select)
+                    self.assertEqual(town_state(22), (1, 1, 474, 234, 0, 0))
+                    self.assertEqual(session.pending_character, 22)
+                    session.observe_reply(bridge.SELECT_CHARACTER, b'\0\x13')
+                    await self.relay_frames(session, 'client', bridge.command(bridge.SELECT_CHARACTER, b'\x01', 1))
+                    self.assertEqual(town_state(21), (2, 3, 100, 200, 1, 1))
+                    self.assertEqual(town_state(31), (4, 3, 100, 200, 1, 1))
+                    with bridge.connect_db() as db:
+                        db.execute('UPDATE characters SET town_id=4,area_id=3,pos_x=100,pos_y=200,direction=1 WHERE character_id=22')
+
     async def test_dead_player_cannot_transfer_rooms_until_their_revival(self):
         for upstream in (bridge.Bridge(), None):
             with self.subTest(relay='local' if upstream else 'LAN guest'):
@@ -130,7 +185,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             await session.barrier()
         session.observe_reply(38, b'\0\0')
         session.require_town()
-        session.observe_command(7, b'')
+        session.observe_reply(bridge.RETURN_SELECT_CHARACTER, b'\x01\x00')
         with self.assertRaises(ConnectionError):
             session.require_town()
 

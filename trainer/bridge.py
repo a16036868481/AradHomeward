@@ -12,6 +12,8 @@ from assets import GAME, u32
 from pet_evolution import EVOLUTIONS
 from relay_config import relay_tcp_port
 from input_scene import InputScene
+from runtime_compat import to_thread
+from town_access import STARTER_TOWN, restore_saved_town, town_access
 
 DB = GAME/'ACT12_Server'/'dnf_a12.sqlite'
 KEY = b'7:;:78675;51;385'
@@ -20,6 +22,9 @@ DEC = bytes((((v<<6)|(v>>2))&255)^0xb5 for v in range(256))
 LOG = logging.getLogger('dnf60.bridge')
 REPLY_TIMEOUT_SECONDS = 8
 DISCONNECTED = (asyncio.IncompleteReadError, ConnectionError, asyncio.CancelledError)
+LOGIN = 1
+SELECT_CHARACTER = 4
+RETURN_SELECT_CHARACTER = 7
 FINISH_LOADING_NOTICE = 30
 CHANGE_CHARAC_LIVE = 32
 FINISH_QUEST = 36
@@ -135,6 +140,9 @@ async def forward_until_closed(client_to_server, server_to_client):
 
 
 class Session:
+    # Includes LAN guest tunnels, which do not belong to the online editor.
+    _channel_sessions = set()
+
     def __init__(self,bridge,reader,writer,port,scene_changed=None):
         self.bridge,self.reader,self.writer,self.port=bridge,reader,writer,port
         self.server_reader=self.server_writer=None
@@ -206,9 +214,11 @@ class Session:
 
     async def relay_channel(self, reader, writer):
         self.server_reader, self.server_writer = reader, writer
+        self._channel_sessions.add(self)
         try:
             await forward_until_closed(self.from_client(), self.from_server())
         finally:
+            self._channel_sessions.discard(self)
             if self.scene_changed:
                 self.scene_changed('')
 
@@ -232,9 +242,10 @@ class Session:
                     h = h[:11] + struct.pack('<H', sequence)
                     self.seq = (self.seq + 1) & 65535
                 packet = h + encrypted
-                if id in (1,4,7):
-                    body=aes(encrypted) if encrypted else b''
-                    self.observe_command(id,body)
+                if frame_type == 1 and id == SELECT_CHARACTER and len(encrypted) == 16:
+                    body = aes(encrypted)
+                    if body[0] < 16 and not any(body[1:]):
+                        await self.prepare_character_selection(body[0])
                 elif (frame_type == 1 and id == DIE_CHARACTER and self.in_dungeon
                       and self.death_state is None and len(encrypted) == 16
                       and not any(aes(encrypted)[4:])):
@@ -249,23 +260,38 @@ class Session:
                             packet = command(id, struct.pack('<4H', operation, quest, choice, 1) + body[8:], sequence)
                 self.server_writer.write(packet); await self.server_writer.drain()
 
-    def observe_command(self,id,body):
-        if id==1 and len(body)>=4:
-            n=u32(body)
-            if not 0<n<=64 or len(body)<4+n: return
-            # Only the account identifier is inspected; the password is ignored.
-            account=body[4:4+n].decode('ascii','ignore')
+    async def prepare_character_selection(self, index):
+        if not self.account_id or self.character_id or self.pending_character:
+            return
+        try:
             with connect_db() as db:
-                row=db.execute('select account_id from accounts where account_name=?',(account,)).fetchone()
-            if row: self.account_id=row[0]
-        elif id==4 and body:
+                candidate = db.execute('''
+                    SELECT character_id,town_id,gm_enabled
+                    FROM characters JOIN accounts USING(account_id) WHERE account_id=?
+                    ORDER BY CASE WHEN display_order<0 THEN slot_index ELSE display_order END,slot_index
+                    LIMIT 1 OFFSET ?
+                    ''', (self.account_id, index)).fetchone()
+            if not candidate:
+                return
+            character, saved_town, gm_enabled = candidate
+            if gm_enabled or saved_town == STARTER_TOWN:
+                self.pending_character = character
+                return
+            requirements, spawn = await to_thread(town_access, GAME/'ACT12_Server'/'Script.pvf')
+            required = requirements.get(saved_town)
+            occupied = any(
+                character in (peer.character_id, peer.pending_character)
+                for peer in self._channel_sessions if peer is not self
+            )
+            self.pending_character = character
+            if not required or occupied:
+                return
             with connect_db() as db:
-                rows=db.execute('select character_id from characters where account_id=? order by case when display_order<0 then slot_index else display_order end,slot_index limit 16',(self.account_id,)).fetchall()
-            if body[0]<len(rows): self.pending_character=rows[body[0]][0]
-        elif id==7:
-            self.character_id=0; self.in_dungeon=False; self.pet_refresh=b''
-            self.death_state = None
-            self.publish_scene()
+                moved = restore_saved_town(db, self.account_id, character, saved_town, required, spawn)
+            if moved:
+                LOG.info('restored reachable town character=%s from=%s to=%s', character, saved_town, spawn[0])
+        except (OSError, ValueError, KeyError, sqlite3.Error, struct.error):
+            LOG.exception('could not check saved town during character selection')
 
     async def from_server(self):
         while True:
@@ -324,13 +350,28 @@ class Session:
         return None
 
     def observe_reply(self, opcode, body):
-        if opcode == 4 and len(body) >= 11 and body[0] == 1:
+        if opcode == LOGIN:
+            # The native server returns the authenticated account in LOGIN OK.
+            # Account names from client commands cannot authorize save repairs.
+            if len(body) >= 30 and body[:3] == b'\x01\x00\x04' and body[4:6] == b'\x01\x00':
+                self.account_id = u32(body, 6)
+            return
+        if opcode == SELECT_CHARACTER:
+            self.pending_character = 0
+            if len(body) < 11 or body[0] != 1:
+                return
             self.character_id = u32(body, 1)
             self.actor_id = struct.unpack_from('<H', body, 9)[0]
             self.in_dungeon = False
             self.death_state = None
             self.pet_refresh = b''
             LOG.info('local online character=%s account=%s', self.character_id, self.account_id)
+            self.publish_scene()
+        elif opcode == RETURN_SELECT_CHARACTER and body[:2] == b'\x01\x00':
+            self.character_id = self.actor_id = self.pending_character = 0
+            self.in_dungeon = False
+            self.death_state = None
+            self.pet_refresh = b''
             self.publish_scene()
         elif opcode == 38 and body[:2] == b'\0\0':
             # The native server acknowledges area changes only after leaving a dungeon.
@@ -402,6 +443,11 @@ class Session:
 
     async def barrier(self):
         self.require_town()
+        if self.account_id:
+            with connect_db() as db:
+                account = db.execute('SELECT gm_enabled FROM accounts WHERE account_id=?', (self.account_id,)).fetchone()
+            if account is not None and not account['gm_enabled']:
+                raise RuntimeError('此账号已关闭 GM 指令。请返回角色选择后再修改。')
         await self.gm(b'\0')
         # A previously submitted dungeon load can arrive before this reply.
         self.require_town()

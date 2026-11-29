@@ -26,11 +26,175 @@ namespace Dnf60Desktop
         }
         private async Task BuildEvents()
         {
-            var rows=J.Rows(await Get("/api/events"));var grid=AdminUi.Grid("活动列表","活动编号","参数1","开始时间","结束时间");foreach(var r in rows)grid.Rows.Add(J.V(r,"event_type"),J.V(r,"parameter1"),AdminUi.Time(r["start_time"]),AdminUi.Time(r["end_time"]));
-            var form=new FormSheet();var common=form.ChoiceField("common",TrainerLanguage.T("常用活动"),new[]{new Choice(1,"无限疲劳"),new Choice(3,"通关经验加成"),new Choice(7,"掉落倍率"),new Choice(15,"燃烧疲劳"),new Choice(36,"活动怪物"),new Choice(54,"女枪手组队加成"),new Choice(66,"成长礼物"),new Choice(74,"翻牌加成"),new Choice(75,"情侣经验"),new Choice(76,"赛丽亚装饰")},1);form.Number("eventId","活动编号（可自定义）",1,65535,1,0);common.SelectedIndexChanged+=(a,b)=>form.Set("eventId",((Choice)common.SelectedItem).Id);form.Number("parameter1","活动参数1（-1 为默认）",-2147483648m,2147483647,-1,0);form.Number("parameter2","活动参数2",-2147483648m,2147483647,0,0);
-            foreach(string k in new[]{"start","end"}){var date=new DateTimePicker {Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd HH:mm:ss",ShowCheckBox=true,Checked=false,Width=260};form.Add(k,k=="start"?"开始时间（不勾选为不限）":"结束时间（不勾选为不限）",date);}
-            grid.CellClick+=(s,e)=>{if(e.RowIndex<0)return;var r=rows[e.RowIndex];form.Set("eventId",r["event_type"]);form.Set("parameter1",r["parameter1"]);form.Set("parameter2",J.V(r,"parameter2")??0);foreach(var key in new[]{"start","end"}){long seconds=Convert.ToInt64(r[key+"_time"]);var date=(DateTimePicker)form.Fields[key];date.Checked=seconds!=0;if(seconds!=0)date.Value=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(seconds).ToLocalTime();}form.Accept();};
-            var bottom=new Panel {Dock=DockStyle.Bottom,Height=350,AutoScroll=true};AdminUi.Stack(bottom,form,AdminUi.Bar(Button("保存并开启活动",async()=>{var p=form.Values();p.Remove("common");p["enabled"]=true;await Post("/api/events/set",p);await LoadPage(9);},true),Button("关闭此活动",async()=>{if(!Confirm(TrainerLanguage.T("关闭活动 ")+form.Value("eventId")+"？"))return;var p=form.Values();p.Remove("common");p["enabled"]=false;await Post("/api/events/set",p);await LoadPage(9);},false)));content.Controls.Add(grid);content.Controls.Add(bottom);content.Controls.Add(AdminUi.Note(TrainerLanguage.T("选择现有活动可编辑，也可输入活动编号创建。时间不勾选表示不限。")));isDirty=()=>form.Dirty;
+            var activities = ActivityEffect.Common.Select(activity => new Choice(activity.Id, activity.Name))
+                .Concat(new[] { new Choice(0, "按活动编号配置…") });
+            var grid = AdminUi.Grid("活动列表", "活动", "配置效果", "开始时间", "结束时间");
+            grid.Columns[0].Width = 190;
+            grid.Columns[1].Width = 250;
+            var records = new Dictionary<int,Dictionary<string,object>>();
+            Action renderList = () =>
+            {
+                grid.Rows.Clear();
+                foreach (var entry in records.OrderBy(record => record.Key))
+                {
+                    var activity = ActivityEffect.For(entry.Key);
+                    var record = entry.Value;
+                    int row = grid.Rows.Add(activity.Title, activity.Summary(J.N(record, "parameter1")),
+                        AdminUi.Time(record["start_time"]), AdminUi.Time(record["end_time"]));
+                    grid.Rows[row].Tag = entry.Key;
+                }
+                grid.ClearSelection();
+            };
+            Func<Task> reload = async () =>
+            {
+                var rows = J.Rows(await Get("/api/events"));
+                records.Clear();
+                foreach (var row in rows) records[J.N(row, "event_type")] = row;
+                renderList();
+            };
+            await reload();
+
+            var form = new FormSheet();
+            var common = form.ChoiceField("common", "常用活动", activities, 1);
+            var eventId = form.Number("eventId", "活动编号（可自定义）", 1, 65535, 1, 0);
+            var preset = form.ChoiceField("effect", "活动效果", new Choice[0], 0);
+            var multiplier = form.Number("effectMultiplier", "自定义倍率（倍）", 0, UInt16.MaxValue, 1, 2);
+            var percentage = form.Number("effectPercentage", "自定义百分比（%）", 0, UInt16.MaxValue, 0, 2);
+            foreach (string key in new[] { "start", "end" })
+            {
+                var date = new DateTimePicker { Format=DateTimePickerFormat.Custom, CustomFormat="yyyy-MM-dd HH:mm:ss", ShowCheckBox=true, Checked=false, Width=260 };
+                form.Add(key, key == "start" ? "开始时间（不勾选为不限）" : "结束时间（当前版本请留空）", date);
+            }
+
+            var effect = ActivityEffect.For(1);
+            int storedSetting = ActivityEffect.DefaultSetting, storedSecondSetting = 0;
+            bool bindingEvent = false;
+            var preview = AdminUi.Note("");
+            Button enableButton = null, disableButton = null;
+            Func<NumericUpDown> customAmount = () => effect.UsesMultiplier ? multiplier : percentage;
+            Func<int?> selectedEffect = () =>
+            {
+                if (!effect.HasOptions) return effect.DefaultValue;
+                var choice = preset.SelectedItem as Choice;
+                if (choice == null) return null;
+                return choice.Id == ActivityEffect.CustomOption ? effect.ValueFromAmount(customAmount().Value) : choice.Id;
+            };
+            Action<int?> loadOptions = selection =>
+            {
+                preset.BeginUpdate();
+                try
+                {
+                    preset.Items.Clear();
+                    foreach (int value in effect.Presets)
+                        preset.Items.Add(new Choice(value, effect.OptionCaption(value)));
+                    if (effect.HasOptions)
+                        preset.Items.Add(new Choice(ActivityEffect.CustomOption, effect.UsesMultiplier ? "自定义倍率…" : "自定义百分比…"));
+                    if (selection.HasValue) form.Set("effect", selection.Value);
+                }
+                finally { preset.EndUpdate(); }
+            };
+            Action updateEditor = () =>
+            {
+                var choice = common.SelectedItem as Choice;
+                var selectedOption = preset.SelectedItem as Choice;
+                bool custom = selectedOption != null && selectedOption.Id == ActivityEffect.CustomOption;
+                form.SuspendLayout();
+                form.SetFieldVisible("eventId", choice != null && choice.Id == 0);
+                form.SetFieldVisible("effect", effect.HasOptions);
+                form.SetFieldVisible("effectMultiplier", custom && effect.UsesMultiplier);
+                form.SetFieldVisible("effectPercentage", custom && !effect.UsesMultiplier);
+                form.ResumeLayout(true);
+                var value = selectedEffect();
+                preview.Text = effect.Describe(value);
+                enableButton.Enabled = effect.CanEnable && value.HasValue;
+                disableButton.Enabled = records.ContainsKey(effect.Id);
+            };
+            Action<int,bool> selectEvent = (id, syncChoice) =>
+            {
+                effect = ActivityEffect.For(id);
+                bindingEvent = true;
+                try
+                {
+                    eventId.Value = id;
+                    if (syncChoice) form.Set("common", ActivityEffect.Common.Any(activity => activity.Id == id) ? id : 0);
+                    Dictionary<string,object> saved;
+                    records.TryGetValue(id, out saved);
+                    storedSetting = saved == null ? ActivityEffect.DefaultSetting : J.N(saved, "parameter1");
+                    storedSecondSetting = saved == null ? 0 : J.N(saved, "parameter2");
+                    int value = effect.EffectiveValue(storedSetting);
+                    bool valid = effect.IsValid(value);
+                    if (effect.HasOptions)
+                    {
+                        var amount = customAmount();
+                        amount.Minimum = effect.DisplayAmount(0);
+                        amount.Maximum = effect.DisplayAmount(effect.Maximum);
+                        amount.DecimalPlaces = effect.DecimalPlaces;
+                        amount.Increment = effect.DecimalPlaces == 0 ? 1m : 0.01m;
+                        amount.Value = effect.DisplayAmount(valid ? value : effect.DefaultValue);
+                    }
+                    loadOptions(valid && effect.HasOptions
+                        ? (int?)(effect.Presets.Contains(value) ? value : ActivityEffect.CustomOption)
+                        : null);
+                    foreach (string key in new[] { "start", "end" })
+                    {
+                        long seconds = saved == null ? 0 : Convert.ToInt64(saved[key + "_time"], CultureInfo.InvariantCulture);
+                        var date = (DateTimePicker)form.Fields[key];
+                        date.Value = seconds == 0 ? DateTime.Now : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds).ToLocalTime();
+                        date.Checked = seconds != 0;
+                    }
+                }
+                finally { bindingEvent = false; }
+                updateEditor();
+                form.Accept();
+            };
+
+            Func<bool,Task> save = async enabled =>
+            {
+                int id = effect.Id;
+                var value = selectedEffect();
+                if (enabled && (!effect.CanEnable || !value.HasValue)) return;
+                if (!enabled && !Confirm(TrainerLanguage.F("关闭活动「{0}」？", effect.Title))) return;
+                var payload = J.D("eventId", id, "enabled", enabled);
+                if (enabled)
+                {
+                    payload["parameter1"] = effect.ValueForSave(storedSetting, value.Value);
+                    payload["parameter2"] = storedSecondSetting;
+                    payload["start"] = form.Value("start");
+                    payload["end"] = form.Value("end");
+                }
+                await Post("/api/events/set", payload);
+                await reload();
+                selectEvent(id, false);
+            };
+            enableButton = Button("保存并开启活动", () => save(true), true);
+            disableButton = Button("关闭此活动", () => save(false), false);
+            common.SelectedIndexChanged += (s,e) =>
+            {
+                var choice = common.SelectedItem as Choice;
+                if (bindingEvent || choice == null) return;
+                if (choice.Id == 0 || choice.Id == effect.Id) updateEditor();
+                else selectEvent(choice.Id, false);
+            };
+            eventId.ValueChanged += (s,e) => { if (!bindingEvent) selectEvent((int)eventId.Value, false); };
+            preset.SelectedIndexChanged += (s,e) => { if (!bindingEvent) updateEditor(); };
+            multiplier.ValueChanged += (s,e) => { if (!bindingEvent) updateEditor(); };
+            percentage.ValueChanged += (s,e) => { if (!bindingEvent) updateEditor(); };
+            grid.CellClick += (s,e) => { if (e.RowIndex >= 0) selectEvent((int)grid.Rows[e.RowIndex].Tag, true); };
+            TrainerDisplay.FollowLanguage(form, () =>
+            {
+                var choice = preset.SelectedItem as Choice;
+                bindingEvent = true;
+                try { loadOptions(choice == null ? (int?)null : choice.Id); }
+                finally { bindingEvent = false; }
+                renderList();
+                updateEditor();
+            });
+            var bottom = new Panel { Dock=DockStyle.Bottom, Height=350, AutoScroll=true };
+            AdminUi.Stack(bottom, form, preview, AdminUi.Bar(enableButton, disableButton));
+            content.Controls.Add(grid);
+            content.Controls.Add(bottom);
+            selectEvent(1, true);
+            isDirty = () => form.Dirty;
         }
         private async Task BuildDifficulty()
         {

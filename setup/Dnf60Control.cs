@@ -2,7 +2,6 @@
 // Custom contributions; see the project LICENSE.txt and retained third-party notices.
 using System;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -29,6 +28,7 @@ internal static partial class Dnf60Control
     internal static readonly string Server = Path.Combine(Game, "ACT12_Server");
     internal static readonly string Client = Path.Combine(Game, "ACT12");
     private static readonly string LogDir = Path.Combine(Root, "logs");
+    private static readonly string GameServerStopRequest = Path.Combine(LogDir, "game-server.stop");
     private static readonly string TrainerExecutable = Path.Combine(Root, InstallPrograms.Trainer);
     private static readonly string LauncherExecutable = Path.Combine(Client, InstallPrograms.LegacyLauncher);
     private static readonly string LauncherProcessName = Path.GetFileNameWithoutExtension(InstallPrograms.LegacyLauncher).ToLowerInvariant();
@@ -475,7 +475,7 @@ internal static partial class Dnf60Control
         {
             Thread.Sleep(1500);
             if (!Open(7001))
-                foreach (var p in servers) Graceful(p, 15000, "请先关闭未启动的服务端窗口。");
+                foreach (var p in servers) Graceful(p, 15000, "后台游戏服务仍未就绪，请运行 " + InstallPrograms.Diagnostics + " 检查。");
         }
         bool startGameServer=!Owned(Server).Any(p => SafeName(p) == "a12_server");
         if(startGameServer && Open(7001))throw new InvalidOperationException("[GAME-PORT-7001] 7001 端口已被其他程序占用，请关闭占用程序后重试。");
@@ -483,7 +483,10 @@ internal static partial class Dnf60Control
         if (startGameServer)
         {
             RelayPortPreflight.Ensure(Root);
-            using(var gameServer=Launch(Path.Combine(Server, "a12_server.exe"), "--native-panel", Server, true))
+            Directory.CreateDirectory(LogDir);
+            File.Delete(GameServerStopRequest);
+            using(var gameServer=Launch(Path.Combine(Server, "a12_server.exe"),
+                "--serve --stop-file \"" + GameServerStopRequest + "\"", Server, true))
             {
                 var watch=Stopwatch.StartNew();
                 while(watch.ElapsedMilliseconds<100000 && !BackendReady())
@@ -634,12 +637,10 @@ internal static partial class Dnf60Control
     private static void EnsureBackgroundHost()
     {
         using(var quit=new EventWaitHandle(false,EventResetMode.ManualReset,"Local\\AradReturn_Background_Quit_Local"))quit.Reset();
-        bool existing;
-        using(var probe=new Mutex(false,"Local\\AradReturn_Background_Local",out existing))
-        {if(!existing){ServerBackgroundContext.HideInstalledWindows();return;}}
+        bool created;
+        using(var probe=new Mutex(false,"Local\\AradReturn_Background_Local",out created))
+        {if(!created)return;}
         Launch(Application.ExecutablePath,"--background-host",Root,true);
-        Thread.Sleep(200);
-        ServerBackgroundContext.HideInstalledWindows();
     }
 
     private static void StopGameOnly()
@@ -741,7 +742,7 @@ internal static partial class Dnf60Control
     private static void CheckPortableFiles()
     {
         string pythonBase=Path.Combine("runtime","python",InstallPrograms.PythonTag);
-        string[] required={InstallPrograms.Trainer,"trainer\\server.py","trainer\\local_profiles.py","trainer\\save_transfer.py","trainer\\catalog.json","trainer\\growth.json",pythonBase+"._pth",pythonBase+".zip",pythonBase+".dll","DNF60_ACT12\\ACT12\\"+InstallPrograms.LegacyLauncher,"DNF60_ACT12\\ACT12\\a12_profiles.dll","DNF60_ACT12\\ACT12_Server\\a12_server.exe","DNF60_ACT12\\ACT12_Server\\a12_compat_launcher.exe","DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite"};
+        string[] required={InstallPrograms.Trainer,"trainer\\server.py","trainer\\local_profiles.py","trainer\\save_transfer.py","trainer\\catalog.json","trainer\\growth.json",pythonBase+"._pth",pythonBase+".zip",pythonBase+".dll","DNF60_ACT12\\ACT12\\"+InstallPrograms.LegacyLauncher,"DNF60_ACT12\\ACT12\\a12_profiles.dll","DNF60_ACT12\\ACT12_Server\\a12_server.exe","DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite"};
         var missing=required.Concat(InstallPrograms.RequiredLoginFiles).Where(p=>!File.Exists(Path.Combine(Root,p))).ToArray();
         string python=PythonRuntime();
         var report=new Dictionary<string,object>{{"root",Root},{"python",python},{"bundledPython",String.Equals(python,Path.Combine(Root,"runtime","python","pythonw.exe"),StringComparison.OrdinalIgnoreCase)},{"missing",missing},{"is64BitWindows",Environment.Is64BitOperatingSystem},{"version",typeof(Dnf60Control).Assembly.GetName().Version.ToString()}};
@@ -778,17 +779,23 @@ internal static partial class Dnf60Control
             if (process.HasExited) return;
             bool server=SafeName(process)=="a12_server"&&IsInside(process,Server);
             bool trainer=String.Equals(process.MainModule.FileName,TrainerExecutable,StringComparison.OrdinalIgnoreCase);
+            if (server)
+            {
+                Directory.CreateDirectory(LogDir);
+                File.WriteAllText(GameServerStopRequest, String.Empty);
+            }
             var watch=Stopwatch.StartNew();
             // A newly started trainer can have helper windows before its main form exists.
             while(!process.HasExited && watch.ElapsedMilliseconds<waitMs)
             {
-                if(server)ServerBackgroundContext.CloseInstalledServer(process.Id);
+                if(server)ServerBackgroundContext.CloseLegacyServerPanel(process.Id);
                 else if(trainer)ServerBackgroundContext.CloseInstalledTrainer(process.Id);
                 else {process.Refresh();process.CloseMainWindow();}
                 int remaining=waitMs-(int)watch.ElapsedMilliseconds;
-                if(remaining>0 && process.WaitForExit(Math.Min(remaining,750)))return;
+                if(remaining>0 && process.WaitForExit(Math.Min(remaining,750)))break;
             }
             if(!process.HasExited)throw new InvalidOperationException(message);
+            if(server)File.Delete(GameServerStopRequest);
         }
         catch (InvalidOperationException) { if (!process.HasExited) throw; }
     }
@@ -882,41 +889,30 @@ internal static partial class Dnf60Control
     }
 }
 
-// The original game server explicitly shows its window twice. Manage that
-// exact product window for its full lifetime; never hide the client or dialogs.
 internal sealed class ServerBackgroundContext : ApplicationContext
 {
     private delegate bool EnumWindow(IntPtr h,IntPtr data);
-    private delegate void WinEvent(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint thread,uint time);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindow fn,IntPtr data);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr h,StringBuilder s,int count);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint id);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h,int state);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
-    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint first,uint last,IntPtr module,WinEvent fn,uint pid,uint thread,uint flags);
-    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr h);
     private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer {Interval=700};
-    private readonly WinEvent callback;
     private readonly EventWaitHandle quit=new EventWaitHandle(false,EventResetMode.ManualReset,"Local\\AradReturn_Background_Quit_Local");
     private readonly EventWaitHandle keepManagement=new EventWaitHandle(false,EventResetMode.ManualReset,Dnf60Control.KeepManagementEvent);
     private readonly ClientExitMonitor session=new ClientExitMonitor();
     private string lastSessionState;
     private int cleanupRunning;
     private DateTime retryAfter=DateTime.MinValue;
-    private IntPtr hook;
     private DateTime lastRunning=DateTime.UtcNow;
     internal ServerBackgroundContext()
     {
-        callback=(handle,evt,h,obj,child,thread,time)=>{if(obj==0&&child==0&&Installed(h,0))ShowWindow(h,0);};
-        hook=SetWinEventHook(0x8002,0x8002,IntPtr.Zero,callback,0,0,0);
-        quit.Reset();HideInstalledWindows();timer.Tick+=(s,e)=>Tick();timer.Start();
+        quit.Reset();timer.Tick+=(s,e)=>Tick();timer.Start();
         Tick();
     }
     private void Tick()
     {
         if(quit.WaitOne(0)){if(Interlocked.CompareExchange(ref cleanupRunning,0,0)==0)ExitThread();return;}
-        HideInstalledWindows();
         bool shouldClose=session.Observe(Dnf60Control.HasGameClient(),keepManagement.WaitOne(0),DateTime.UtcNow);
         if(Interlocked.CompareExchange(ref cleanupRunning,0,0)==0&&session.State!=lastSessionState)
         {lastSessionState=session.State;Dnf60Control.WriteSessionState(session.State,session.State=="armed"?"游戏退出后将自动保存并关闭全部关联组件。":session.State=="management-mode"?"当前保留离线管理，下一次启动游戏服务后恢复自动退出。":"等待本机游戏会话。");}
@@ -943,11 +939,14 @@ internal sealed class ServerBackgroundContext : ApplicationContext
         var c=new StringBuilder(128);GetClassName(h,c,128);
         string serverClass=c.ToString();
         if(serverClass!="DNFServerUI" && serverClass!="A12Win7NativeServerPanel")return false;
-        uint pid;GetWindowThreadProcessId(h,out pid);if(expectedPid!=0&&pid!=expectedPid)return false;
+        uint pid;GetWindowThreadProcessId(h,out pid);if(pid!=expectedPid)return false;
         try{using(var p=Process.GetProcessById((int)pid))return String.Equals(p.MainModule.FileName,Path.Combine(Dnf60Control.Server,"a12_server.exe"),StringComparison.OrdinalIgnoreCase);}catch{return false;}
     }
-    internal static void HideInstalledWindows(){EnumWindows((h,data)=>{if(IsWindowVisible(h)&&Installed(h,0))ShowWindow(h,0);return true;},IntPtr.Zero);}
-    internal static bool CloseInstalledServer(int pid){bool sent=false;EnumWindows((h,data)=>{if(Installed(h,pid)){sent=PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero)||sent;}return true;},IntPtr.Zero);return sent;}
+    // An older copy can still be running its native panel when the user stops it.
+    internal static void CloseLegacyServerPanel(int pid)
+    {
+        EnumWindows((h,data)=>{if(Installed(h,pid))PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);return true;},IntPtr.Zero);
+    }
     internal static bool CloseInstalledTrainer(int pid)
     {
         bool sent=false;
@@ -968,56 +967,5 @@ internal sealed class ServerBackgroundContext : ApplicationContext
         },IntPtr.Zero);
         return sent;
     }
-    protected override void ExitThreadCore(){timer.Stop();timer.Dispose();quit.Dispose();keepManagement.Dispose();if(hook!=IntPtr.Zero)UnhookWinEvent(hook);base.ExitThreadCore();}
-}
-
-internal sealed class ControlWindow : Form
-{
-    private readonly Label status = new Label();
-    private readonly Button[] controls = new Button[4];
-    internal ControlWindow()
-    {
-        Text = "阿拉德·归途 · 管理";
-        ClientSize = new Size(510, 302);
-        Font = new Font("Microsoft YaHei UI", 10);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(23, 31, 44);
-        ForeColor = Color.WhiteSmoke;
-        var title = new Label { Text = "DNF · 60级怀旧", Location = new Point(26, 21), Size = new Size(450, 34), Font = new Font(Font.FontFamily, 19, FontStyle.Bold) };
-        Controls.Add(title);
-        status.SetBounds(28, 65, 450, 26); Controls.Add(status);
-        string[] captions = { "启动游戏", "关闭游戏并备份", "打开桌面修改器", "打开游戏目录" };
-        string[] actions = { "start", "stop", "gm", "folder" };
-        for (int i = 0; i < controls.Length; i++)
-        {
-            int index = i;
-            var button = new Button { Text = captions[i], FlatStyle = FlatStyle.Flat, BackColor = i == 0 ? Color.FromArgb(36, 111, 191) : Color.FromArgb(45, 57, 75), ForeColor = Color.White, Cursor = Cursors.Hand };
-            button.SetBounds(28 + (i % 2) * 235, 107 + (i / 2) * 63, 222, 49);
-            button.Click += delegate { Execute(actions[index]); };
-            controls[i] = button; Controls.Add(button);
-        }
-        Controls.Add(new Label { Text = "选择保存的账号即可登录，新建账号只需名称。", Location = new Point(28, 245), Size = new Size(460, 28), ForeColor = Color.FromArgb(183, 201, 225) });
-        var icon = Path.Combine(Dnf60Control.Client, "DNF.ico");
-        if (File.Exists(icon)) Icon = new Icon(icon);
-        Shown += delegate { status.Text = Dnf60Control.Status(); };
-    }
-    private void Execute(string action)
-    {
-        foreach (var button in controls) button.Enabled = false;
-        status.Text = action == "stop" ? "正在保存并关闭，请稍候…" : "正在准备，请稍候…";
-        ThreadPool.QueueUserWorkItem(delegate
-        {
-            string error = null;
-            try { Dnf60Control.Run(action); } catch (Exception ex) { error = ex.Message; }
-            if (IsDisposed) return;
-            BeginInvoke((Action)delegate
-            {
-                foreach (var button in controls) button.Enabled = true;
-                status.Text = Dnf60Control.Status();
-                if (error != null) MessageBox.Show(this, error, "阿拉德·归途", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            });
-        });
-    }
+    protected override void ExitThreadCore(){timer.Stop();timer.Dispose();quit.Dispose();keepManagement.Dispose();base.ExitThreadCore();}
 }

@@ -19,38 +19,55 @@ $taskCommon=@('/nologo','/target:winexe','/platform:anycpu',$taskDefine,"/win32i
 $taskPortable=Join-Path $PSScriptRoot 'setup\portable'
 $taskProgramPaths=Join-Path $taskPortable 'InstallPrograms.cs'
 $taskServer=Join-Path $taskInstall 'DNF60_ACT12\ACT12_Server'
-$taskServiceEntry=Join-Path $taskServer 'a12_compat_launcher.exe'
-$taskVendorEntry=Join-Path $taskServer 'a12_compat_vendor.exe'
-if(!(Test-Path -LiteralPath $taskVendorEntry)){
-    if((Get-Item -LiteralPath $taskServiceEntry).VersionInfo.FileDescription -eq 'Arad Homeward service entry'){throw 'Missing original diagnostic launcher.'}
-    Copy-Item -LiteralPath $taskServiceEntry -Destination $taskVendorEntry
-}
-& $taskCompiler @taskCommon "/out:$taskServiceEntry" (Join-Path $taskPortable 'LegacyServiceEntry.cs')
-if($LASTEXITCODE-ne 0){throw 'Service entry compilation failed.'}
 foreach($taskCheck in @('win10_compat_check.ps1','login_version_check.ps1')){
     $script=[IO.File]::ReadAllText((Join-Path $taskPortable $taskCheck))
     [IO.File]::WriteAllText((Join-Path $taskServer $taskCheck),$script,[Text.UTF8Encoding]::new($true))
 }
-if($LoginBackends){
-    $loginHashes=@{}
-    $variants=if($Windows7Runtime){@('x64-compat')}else{@('x64','x64-compat')}
-    foreach($variant in $variants){
-        $folder=if($variant -eq 'x64'){'login_service'}else{'login_service_x64_compat'}
-        $loginDir=Join-Path $taskServer $folder
+$loginHashes=@{}
+$variants=if($Windows7Runtime){@('x64-compat')}else{@('x64','x64-compat')}
+foreach($variant in $variants){
+    $folder=if($variant -eq 'x64'){'login_service'}else{'login_service_x64_compat'}
+    $loginDir=Join-Path $taskServer $folder
+    if($LoginBackends){
         $backendExe=Join-Path $LoginBackends "$variant\a12_registration_server.exe"
         if(Test-Path -LiteralPath $backendExe -PathType Leaf){
             [IO.Directory]::CreateDirectory($loginDir) | Out-Null
             Copy-Item -LiteralPath $backendExe -Destination $loginDir
         }
-        $sqlite=Join-Path $loginDir 'a12_sqlite3.dll'
-        if(!(Test-Path -LiteralPath $sqlite -PathType Leaf) -and $variant -eq 'x64-compat'){
-            Copy-Item -LiteralPath (Join-Path $taskServer 'login_service\a12_sqlite3.dll') -Destination $sqlite
-        }
-        $hashes=@{}
-        foreach($file in @('a12_registration_server.exe','a12_sqlite3.dll')){$hashes[$file]=(Get-FileHash -LiteralPath (Join-Path $loginDir $file) -Algorithm SHA256).Hash}
-        $loginHashes[$variant]=$hashes
     }
-    [IO.File]::WriteAllText((Join-Path $taskServer 'login_version_manifest.json'),($loginHashes | ConvertTo-Json -Depth 3),[Text.UTF8Encoding]::new($false))
+    $sqlite=Join-Path $loginDir 'a12_sqlite3.dll'
+    if(!(Test-Path -LiteralPath $sqlite -PathType Leaf) -and $variant -eq 'x64-compat'){
+        Copy-Item -LiteralPath (Join-Path $taskServer 'login_service\a12_sqlite3.dll') -Destination $sqlite
+    }
+    $loginExe=Join-Path $loginDir 'a12_registration_server.exe'
+    $runtimeInfo=& $loginExe --runtime-info
+    if($LASTEXITCODE -ne 0){throw "Could not inspect the login backend for $variant."}
+    $runtime=($runtimeInfo -join [Environment]::NewLine) | ConvertFrom-Json
+    if($runtime.Bitness -ne 64 -or $runtime.DesktopManagementOnly -ne $true){
+        throw "Rebuild the desktop-only login backend for $variant with setup/portable/build-login-backend.ps1 and pass -LoginBackends."
+    }
+    $hashes=@{}
+    foreach($file in @('a12_registration_server.exe','a12_sqlite3.dll')){$hashes[$file]=(Get-FileHash -LiteralPath (Join-Path $loginDir $file) -Algorithm SHA256).Hash}
+    $loginHashes[$variant]=$hashes
+}
+[IO.File]::WriteAllText((Join-Path $taskServer 'login_version_manifest.json'),($loginHashes | ConvertTo-Json -Depth 3),[Text.UTF8Encoding]::new($false))
+$taskLegacyUi=@(
+    'trainer/index.html','trainer/app.js','trainer/style.css',
+    'DNF60_ACT12/ACT12_Server/网页GM使用说明.txt',
+    'DNF60_ACT12/ACT12_Server/打开网页GM.cmd',
+    'DNF60_ACT12/ACT12_Server/启动游戏服务.cmd',
+    'DNF60_ACT12/ACT12_Server/启动登录服务.cmd',
+    'DNF60_ACT12/ACT12_Server/Win7兼容检查.cmd',
+    'DNF60_ACT12/ACT12_Server/旧版Win10兼容检查.cmd',
+    'DNF60_ACT12/ACT12_Server/a12_compat_launcher.exe',
+    'DNF60_ACT12/ACT12_Server/a12_compat_vendor.exe',
+    'DNF60_ACT12/ACT12_Server/a12_account_editor.exe',
+    'DNF60_ACT12/ACT12_Server/login_service_x86/a12_registration_server.exe'
+)
+if($Windows7Runtime){$taskLegacyUi+='DNF60_ACT12/ACT12_Server/login_service/a12_registration_server.exe'}
+foreach($taskFile in $taskLegacyUi){
+    $candidate=Join-Path $taskInstall $taskFile
+    if(Test-Path -LiteralPath $candidate -PathType Leaf){Remove-Item -LiteralPath $candidate}
 }
 $taskSources=@('Dnf60Control.cs','ClientExitMonitor.cs','LocalAccountWindow.cs','ControlLocks.cs','LauncherStartupMonitor.cs','LauncherMode.cs','LanguageSupport.cs','LanSession.cs','LanRoomWindow.cs','LanRoomText.cs','GameVolume.cs','GamePlaySettings.cs','GamePreferencesBridge.cs','GamepadInput.cs','GameWindow.cs') | ForEach-Object {Join-Path $PSScriptRoot "setup\$_"}
 $taskSources+=Join-Path $taskPortable 'RelayPortPreflight.cs'
@@ -79,7 +96,7 @@ if($ClientRuntime){
     $taskPack=Join-Path $taskInstall 'localization\packs\zh-Hans.arlp'
     $taskData.packHashes.'zh-Hans'=(Get-FileHash -LiteralPath $taskPack -Algorithm SHA256).Hash.ToLowerInvariant()
 }
-foreach($taskFile in @('阿拉德·归途.exe','备用关闭.exe','归途修改器.exe','DNF60控制台.exe','启动检查.exe','DNF60_ACT12/ACT12/开始游戏.exe')){
+foreach($taskFile in (@('阿拉德·归途.exe','备用关闭.exe','归途修改器.exe','DNF60控制台.exe','启动检查.exe','DNF60_ACT12/ACT12/开始游戏.exe') + $taskLegacyUi)){
     $taskData.runtimeHashes.PSObject.Properties.Remove($taskFile)
 }
 foreach($taskFile in @('AradHomeward.exe','AradTrainer.exe','CheckStartup.exe','StopAll.exe','DNF60_ACT12/ACT12/LegacyLauncher.exe','trainer/lan_room.py','trainer/lan_guest.py','trainer/lan_network.py','trainer/runtime_compat.py','trainer/login_service.py','trainer/input_scene.py','trainer/item_grants.py','trainer/item-grant-rules.json')){

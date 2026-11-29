@@ -1,11 +1,12 @@
 # Copyright (c) 2026 eirros. All rights reserved.
 # Custom contributions; see the project LICENSE.txt and retained third-party notices.
 """Local ACT12 manager: real resource icons, batch items and online native sync."""
-import asyncio, base64, concurrent.futures, hashlib, json, logging, mimetypes, os, secrets, sqlite3, struct, threading, time, uuid
+import asyncio, base64, concurrent.futures, hashlib, json, logging, os, secrets, sqlite3, struct, threading, time, uuid
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from assets import ROOT, GAME, Npk
+from assets import ROOT, GAME, Npk, Pvf
 from bridge import Bridge, connect_db
 from admin import AdminService, checked_path
 from local_profiles import ProfileStore
@@ -14,6 +15,7 @@ from display_locale import names as locale_names, matches as locale_matches, pub
 from runtime_compat import to_thread
 from login_service import management_request
 from item_grants import ELIXIR_ITEM, MAIL_ATTACHMENT_LIMIT, load_grant_rules, mail_attachment_amounts, restore_elixir_attachments
+from skill_progression import earned_skill_points, parse_skill_point_gains
 
 HERE=Path(__file__).resolve().parent
 PORT=8787
@@ -40,6 +42,7 @@ CAREERS=json.loads((GAME/'ACT12_Server'/'gm_careers.json').read_text(encoding='u
 GROWTH=json.loads((HERE/'growth.json').read_text(encoding='utf-8'))
 NPK=Npk(GAME/'ACT12'/'ImagePacks2')
 ICON_LOCK=threading.Lock()
+CHARACTER_EDIT_LOCK=threading.Lock()
 HISTORY=[]
 try:
     history_path=ROOT/'logs'/'trainer-operations.jsonl'
@@ -58,6 +61,10 @@ ATTRIBUTE_FIELDS={
 }
 
 def gm_api(path,body=None):
+    if path == '/api/character/edit' and body is not None:
+        # Both offline trainer pages use the same atomic management write.
+        with CHARACTER_EDIT_LOCK:
+            return management_request(ROOT, path, offline_growth_edit(body))
     return management_request(ROOT,path,body)
 
 def online_ids():
@@ -120,19 +127,103 @@ def require_session(character_id):
         raise ValueError('此角色尚未连接在线修改服务。请退出客户端后，通过桌面“一键开始”重新进入游戏。')
     return session
 
-def ensure_gm(account_id):
-    with connect_db() as db:
-        query = 'UPDATE accounts SET gm_enabled=1 WHERE account_id=?'
-        # The room signs guests in as ordinary players, including after a host edits their save.
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dnf60_lan_guests'").fetchone():
-            query += ' AND NOT EXISTS (SELECT 1 FROM dnf60_lan_guests WHERE account_id=accounts.account_id)'
-        db.execute(query, (account_id,))
-
 def baseline(job,grow,level):
     data=GROWTH['jobs'][str(job)]
     career_levels=max(0,level-data['start'][str(grow)]) if grow else 0
     base_levels=level-1-career_levels
     return [a+b*base_levels+c*career_levels for a,b,c in zip(data['initial'],data['rates']['0'],data['rates'][str(grow)])]
+
+
+def saved_growth_level(character):
+    saved = [character[key] for key in GROWTH['columns']]
+    # Older offline edits could leave an exact lower-level growth profile.
+    # Identify that case without replacing custom stat values.
+    job, grow, level = (character[k] for k in ('job', 'grow_type', 'level'))
+    return next((prior for prior in range(level, 0, -1)
+                 if saved == baseline(job, grow, prior)), level)
+
+
+def growth_delta(character, job, grow, level, old_level):
+    columns = GROWTH['columns']
+    previous = baseline(character['job'], character['grow_type'], old_level)
+    target = baseline(job, grow, level)
+    return {key: new - old for key, old, new in zip(columns, previous, target) if old != new}
+
+
+@lru_cache(maxsize=1)
+def skill_point_gains():
+    directory = GAME / 'ACT12_Server'
+    try:
+        pvf = Pvf(directory / 'Script.pvf')
+        text = pvf.text('etc/sptable.etc') if 'etc/sptable.etc' in pvf.entries else ''
+        if not text:
+            text = (directory / 'sp_table.etc').read_text(encoding='utf-8-sig')
+        return parse_skill_point_gains(text)
+    except (OSError, ValueError, struct.error) as error:
+        LOG.warning('Skill point progression unavailable: %s', error)
+        return ()
+
+
+def starting_experience(level, progression):
+    return progression['thresholds'][level - 2] if level > 1 else 0
+
+
+def level_skill_points(experience, progression):
+    thresholds = progression['thresholds'][:progression['levelLimit'] - 1]
+    return earned_skill_points(experience, thresholds, skill_point_gains())
+
+
+def skill_point_changes(character, previous_exp, next_exp, progression):
+    delta = level_skill_points(next_exp, progression) - level_skill_points(previous_exp, progression)
+    if delta:
+        return {key: max(0, min(65535, character[key] + delta)) for key in SKILL_POINT_FIELDS}
+    return {}
+
+
+def recover_level_skill_points(character, old_level):
+    progression = gm_api('/api/character/editor')['progression']
+    return skill_point_changes(character, starting_experience(old_level, progression),
+                               character['exp'], progression)
+
+
+def offline_growth_edit(body):
+    values = body.get('values')
+    if not isinstance(values, dict) or not {'level', 'exp', 'job', 'grow_type'}.intersection(values):
+        return body
+    character = role(integer(body.get('id'), '角色编号', 1, 2147483647))
+    level = integer(values.get('level', character['level']), '等级', 1, 60)
+    job = integer(values.get('job', character['job']), '职业', 0, len(GROWTH['jobs']) - 1)
+    grow = integer(values.get('grow_type', character['grow_type']), '转职', 0, 4)
+    old_level = saved_growth_level(character)
+    schema = gm_api('/api/character/editor')
+    progression = schema['progression']
+    updates = {key: character[key] + delta
+               for key, delta in growth_delta(character, job, grow, level, old_level).items()}
+    if not SKILL_POINT_FIELDS <= values.keys():
+        previous_exp = character['exp'] if old_level == character['level'] else starting_experience(old_level, progression)
+        default_exp = character['exp'] if level == character['level'] else starting_experience(level, progression)
+        next_exp = integer(values.get('exp', default_exp), '经验', 0, 4294967295)
+        if (job, grow) != (character['job'], character['grow_type']):
+            # The editor rebuilds both skill trees on an actual class change.
+            if skill_point_gains():
+                with connect_db() as db:
+                    permanent = db.execute('''SELECT COALESCE(SUM(amount * used_count), 0)
+                        FROM character_permanent_items WHERE character_id=? AND effect=0''',
+                                           (character['character_id'],)).fetchone()[0]
+                updates.update(dict.fromkeys(SKILL_POINT_FIELDS, level_skill_points(next_exp, progression) + permanent))
+        elif next_exp != previous_exp:
+            updates.update(skill_point_changes(character, previous_exp, next_exp, progression))
+    fields = {field['key']: field for field in schema['fields']}
+    merged = dict(values)
+    for key, value in updates.items():
+        if key in values:
+            continue
+        field = fields[key]
+        bounded = max(field['minimum'], min(field['maximum'], value))
+        scale = field['scale']
+        merged[key] = bounded if scale == 1 else bounded / scale
+    return dict(body, values=merged)
+
 
 def inventory_body(space,rows,capacity=8):
     out=bytearray(struct.pack('<B',space))
@@ -199,27 +290,38 @@ async def profile(body):
         values.update(job_change)
         if not values and not extra:
             return {'message':'没有未保存的角色修改。','role':r}
-        ensure_gm(r['account_id'])
         backup=snapshot(id,'profile',include_skill_costs=bool(job_change))
-        if values:await to_thread(gm_api,'/api/character/edit',{'id':id,'values':values})
-        if extra:
-            if id in {x['character_id'] for x in (await to_thread(gm_api,'/api/characters/online')).get('items',[])}:
-                raise ValueError('角色刚刚上线，请刷新后再修改')
-            with connect_db() as db:
-                db.execute('begin immediate');update_attributes(db,id,attribute_values(body,role(id)))
-        event=record('角色修改',id,'离线数据已保存，下次进入角色生效',backup['path'],values|extra)
+        offline_values = dict(values, **{key: value for key, value in extra.items() if key != 'used_fatigue'})
+        if 'used_fatigue' in extra:
+            offline_values['remaining_fatigue'] = extra.get('max_fatigue', r['max_fatigue']) - extra['used_fatigue']
+        await to_thread(gm_api, '/api/character/edit', {'id': id, 'values': offline_values})
+        event=record('角色修改',id,'离线数据已保存，下次进入角色生效',backup['path'],{**values, **extra})
         return {'message':event['message'],'event':event,'role':role(id)}
     async with s.operation_lock,s.lock:
-        ensure_gm(r['account_id'])
         await s.barrier()
         before=role(id)
         job_change=career_changes(career,before)
         extra=attribute_values(body,before)
-        if not values and not extra and not job_change:
+        growth_fields = {}
+        if job_change or 'level' in values:
+            target = dict(before, **job_change)
+            # Synchronize any stale base stats at the current level. The
+            # native GM command will apply the new level's growth itself.
+            old_level = saved_growth_level(before)
+            deltas = growth_delta(before, target['job'], target['grow_type'], before['level'], old_level)
+            growth_fields = {key: before[key] + delta for key, delta in deltas.items()}
+            if 'level' in values and not job_change and old_level != before['level']:
+                growth_fields.update(await to_thread(recover_level_skill_points, before, old_level))
+            growth_fields.update(job_change)
+        # Saving the current level can repair legacy stats without resetting
+        # this level's earned XP or SP through the native level-change command.
+        if values.get('level') == before['level']:
+            del values['level']
+        if not values and not extra and not growth_fields:
             return {'message':'没有未保存的角色修改。','role':before}
         backup=snapshot(id,'profile',include_skill_costs=bool(job_change))
-        edit_skill_points = not SKILL_POINT_FIELDS.isdisjoint(extra)
-        only_skill_points = not values and not job_change and extra.keys() <= SKILL_POINT_FIELDS
+        edit_skill_points = not SKILL_POINT_FIELDS.isdisjoint(extra.keys() | growth_fields.keys())
+        only_skill_points = not values and not growth_fields and extra.keys() <= SKILL_POINT_FIELDS
         changed=set()
         try:
             with connect_db() as db:
@@ -227,12 +329,9 @@ async def profile(body):
                 if 'gold' in values:
                     db.execute('update characters set gold=? where character_id=?',(values['gold'],id));changed.add('gold')
                 if 'cera' in values:db.execute('update accounts set cera=? where account_id=?',(values['cera'],r['account_id']))
-                if job_change:
-                    old=baseline(before['job'],before['grow_type'],before['level'])
-                    new=baseline(job_change['job'],job_change['grow_type'],before['level'])
-                    fields={k:before[k]+n-o for k,n,o in zip(GROWTH['columns'],new,old)}
-                    fields.update(job_change)
-                    for k,v in fields.items():db.execute('update characters set '+k+'=? where character_id=?',(v,id));changed.add(k)
+                if growth_fields:
+                    changed.update(growth_fields)
+                    update_attributes(db,id,growth_fields)
             if job_change:
                 changed.update(('skill_points','skill_points2'))
                 await s.gm(bytes((3,1,job_change['grow_type'])))
@@ -273,7 +372,7 @@ async def profile(body):
             except Exception:
                 pass
             raise
-        event=record('角色修改',id,'在线修改已同步到游戏',backup['path'],values|job_change|extra)
+        event=record('角色修改',id,'在线修改已同步到游戏',backup['path'],{**values, **job_change, **extra})
         return {'message':event['message'],'event':event,'role':current}
 
 def item_options(body):
@@ -300,6 +399,7 @@ def grant_item(item_id):
 
 async def give_items(body):
     id=integer(body.get('id'),'角色编号',1,2147483647);r=role(id);s=require_session(id)
+    auto_receive = s is not None and bool(r['gm_enabled'])
     requested=body.get('items')
     if not isinstance(requested,list) or not 1<=len(requested)<=64:raise ValueError('每批请选择 1～64 种物品')
     requests=[]
@@ -343,8 +443,7 @@ async def give_items(body):
             else:
                 cleanup_pending.append(mail)
     try:
-        if s:
-            ensure_gm(r['account_id'])
+        if auto_receive:
             async with s.operation_lock:
                 async with s.lock:await s.barrier()
                 for i,(item,count,level,type,value) in enumerate(requests):
@@ -369,7 +468,15 @@ async def give_items(body):
     except Exception as e:
         if not sent:raise
         failure=f'；发放中断：{e}。已确认发出 {len(sent)} 个附件，请先核对邮箱再补发剩余物品'
-    message=((f'已发放到背包 {len(received)} 组物品' + (f'；{len(pending)} 个未自动领取的附件保存在邮箱' if pending else '')) if s else f'已发放 {len(sent)} 个附件，进入角色后从邮箱领取')+failure
+    if auto_receive:
+        message = f'已发放到背包 {len(received)} 组物品'
+        if pending:
+            message += f'；{len(pending)} 个未自动领取的附件保存在邮箱'
+    elif s:
+        message = f'已发放 {len(sent)} 个附件，请从游戏邮箱领取'
+    else:
+        message = f'已发放 {len(sent)} 个附件，进入角色后从邮箱领取'
+    message += failure
     if cleanup_pending:message+=f'；{len(cleanup_pending)} 封已领取邮件暂未清理，物品已到账，请勿重复发放'
     event=record('批量发物品',id,message,backup['path'],{'mails':sent,'received':received,'pending':pending,'cleaned':cleaned,'cleanupPending':cleanup_pending,'requested':[{'id':r[0]['id'],'count':r[1]} for r in requests],'error':failure})
     return {'message':message,'event':event,'sent':len(sent),'received':len(received),'pending':len(pending),'cleaned':len(cleaned),'cleanupPending':len(cleanup_pending),'partial':bool(failure or cleanup_pending)}
@@ -481,9 +588,6 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():return
         try:
             parsed=urlparse(self.path);q={k:v[0] for k,v in parse_qs(parsed.query).items()};p=parsed.path
-            if p in ('/','/app.js','/style.css'):
-                editor = 'AradTrainer.exe' if (ROOT / 'AradTrainer.exe').is_file() else '归途修改器.exe'
-                return self.send(410,f'请打开游戏目录中的 {editor}。','text/plain; charset=utf-8')
             if p=='/api/bootstrap':return self.send(200,{'token':TOKEN,'apiVersion':4,'helperVersion':HELPER_VERSION,'management':True,'selectedProfile':PROFILES.selected(),'profileFields':['level',*ATTRIBUTE_FIELDS,'fatigue_remaining'],'careers':[{k:v for k,v in c.items() if k!='skills'} for c in CAREERS],'items':len(CATALOG),'bridge':BRIDGE.status(),'root':str(ROOT)})
             if p=='/api/admin':return self.send(200,admin_read(q['path'],q.get('lang','zh-Hans')))
             if p=='/api/admin/runtime':return self.send(200,ADMIN.runtime())

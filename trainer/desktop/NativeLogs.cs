@@ -13,6 +13,19 @@ namespace Dnf60Desktop
     // as evidence that the whole UTF-8 log is a legacy-encoded file.
     public static class NativeLogs
     {
+        internal static void WriteError(string phase, Exception error)
+        {
+            try
+            {
+                string logs = Directory.CreateDirectory(Path.Combine(Program.Root, "logs")).FullName;
+                File.AppendAllText(Path.Combine(logs, "native-trainer.log"),
+                    DateTime.Now.ToString("s") + " [" + phase + "] " + error + Environment.NewLine,
+                    new UTF8Encoding(false));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         public static string Read(string root,string name)
         {
             var paths=new Dictionary<string,string>{

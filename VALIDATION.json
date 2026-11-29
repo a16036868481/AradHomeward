@@ -1,8 +1,22 @@
 {
-  "version": "2.6.0-preview.49",
+  "version": "2.6.0-preview.50",
   "checkedOn": "2026-11-29, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.49",
-  "automatedTestsPassed": 47,
+  "automatedTestsCheckedIn": "2.6.0-preview.50",
+  "automatedTestsPassed": 50,
+  "preview50Checks": {
+    "bundledPythonTestsPassed": { "standard": 50, "win7Test": 50 },
+    "startupComponentChecksPassed": { "standard": 8, "win7Test": 8 },
+    "activityWorkbench": {
+      "activitySettingsSavedAndReadBack": 11,
+      "existingSettingsPreserved": true,
+      "legacyClientEventSaved": true,
+      "unsupportedEventDisabled": true,
+      "dropEffectDisplayLocales": ["zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"],
+      "testedOnIsolatedWindows11Install": true
+    },
+    "gameAndChatPresentationSizePairsPassed": 15,
+    "targetWindows7MachineTested": false
+  },
   "gradedCubeItemText": {
     "checkedIn": "2.6.0-preview.49",
     "nativeClientTestHostWindowsBuild": 26300,

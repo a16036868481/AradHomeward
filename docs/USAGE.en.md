@@ -52,6 +52,8 @@ Both PCs use the same build and share a LAN or a virtual LAN such as Radmin VPN.
 
 Create or choose a character in the game. The native trainer opens with the game. You can make supported online edits in town or in Seria's room. Choose your character at the top right of the trainer.
 
+The game service runs in the background. Use the desktop trainer to manage channels, gameplay settings and service status.
+
 Under **Overview → Town movement speed**, enter a whole number from 0 to 100 and select **Save** or press **Enter**. Return to the game to use the new speed. At 0%, town movement stops. At 100%, your character moves at the usual speed for their current equipment.
 
 On first use of an output device, the game sets its default mixer volume to one quarter of that device's current Windows volume. For example, 40% in Windows sets the game to 10%. Adjustments in Windows Volume Mixer are used on later starts.
@@ -63,8 +65,8 @@ On first use of an output device, the game sets its default mixer volume to one 
 | Overview | Character status, town movement speed and shortcuts |
 | Character | Gold, Cera, level, SP, class and attributes |
 | Items | Search, multi-select, quantities, reinforcement, amplification, inventory and avatars |
-| Gameplay | Mail, quests, contracts and rewards |
-| Service settings | Channels, rules, events and local service status |
+| Gameplay | Mail, quests, contracts, rewards and events |
+| Service settings | Channels, rules and local service status |
 | Backups and history | Save snapshots and previous operations |
 
 For items, search by selected-language name, original name or ID. Check the desired items, open **Review list and grant**, set quantities and equipment options, review the target character, then confirm the grant. Reinforcement/amplification levels range from **0–31**; amplification stat values range from **0–65535**. Availability and offline requirements are shown by each operation.
@@ -72,6 +74,8 @@ For items, search by selected-language name, original name or ID. Check the desi
 Hover over the icon or name for details. Double-click the item name or press **Alt + Enter** for full details. Items delivered directly to inventory do not leave an empty attachment mail; unclaimed attachments remain in the mailbox.
 
 Character sections save separately. A class change reconfigures skills. Full attribute edits and inventory deletion require the character to be offline. Read the prompt shown for an operation before applying it.
+
+Open **Gameplay → Event management** to choose an event and see its effect. For example, a 2× drop multiplier changes an affected base chance of 10% to 20%. Paid clear cards use a percentage chance to award double items and gold. Select **Save and enable event** to apply your choice.
 
 ## 6. Exit and keep saves
 

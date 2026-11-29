@@ -41,7 +41,7 @@ internal static class StartupDiagnostics
         "DNF60_ACT12\\ACT12\\DNF.exe", "DNF60_ACT12\\ACT12\\" + InstallPrograms.LegacyLauncher, "DNF60_ACT12\\ACT12\\netapi32.dll", "DNF60_ACT12\\ACT12\\a12_profiles.dll", "DNF60_ACT12\\ACT12\\a12_account_fix.dll",
         "DNF60_ACT12\\ACT12\\version.dll", "DNF60_ACT12\\ACT12\\Tenio\\TenBase.dll", "DNF60_ACT12\\ACT12\\Tenio\\TenFact.dll",
         "DNF60_ACT12\\ACT12\\Script.pvf", "DNF60_ACT12\\ACT12\\ui\\layout\\QQLogin.xml",
-        "DNF60_ACT12\\ACT12_Server\\a12_server.exe", "DNF60_ACT12\\ACT12_Server\\a12_compat_launcher.exe", "DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite",
+        "DNF60_ACT12\\ACT12_Server\\a12_server.exe", "DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite",
         "DNF60_ACT12\\ACT12_Server\\login_service\\private\\registration.pfx", "DNF60_ACT12\\ACT12_Server\\login_service\\private\\certificate-password.txt"};
 
     [STAThread]
@@ -168,7 +168,7 @@ internal static class StartupDiagnostics
                     if(item.TimeGenerated<DateTime.Now.AddHours(-6))break;
                     if((item.InstanceId&0xffff)!=1000)continue;
                     string message=item.Message;
-                    if(!new[]{"DNF.exe",InstallPrograms.LegacyLauncher,InstallPrograms.Controller,"a12_server.exe","a12_registration_server.exe","python.exe","pythonw.exe"}.Any(name=>message.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0))continue;
+                    if(!new[]{"DNF.exe",InstallPrograms.LegacyLauncher,InstallPrograms.Controller,InstallPrograms.Trainer,"a12_server.exe","a12_registration_server.exe","python.exe","pythonw.exe"}.Any(name=>message.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0))continue;
                     // Application Error 1000 contains image/module paths and exception codes,
                     // unlike arbitrary application logs that may contain request data.
                     errors.Add(new {time=item.TimeGenerated.ToString("o"),source=item.Source,eventId=1000,message=message});

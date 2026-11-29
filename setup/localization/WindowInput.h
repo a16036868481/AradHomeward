@@ -92,9 +92,14 @@ namespace AradWindowInput
             // The back buffer contains a fixed canvas for each pane. Scale it
             // to the current client area even while a resize is in flight.
             const RECT canvas = { 0, 0, nativeWidth, gameHeight };
-            if (pixelPresentationAvailable && !dirty && !EqualRect(&canvas, &client) &&
-                AradPixelPresentation::PresentScaled(device, window, canvas, client, window == chatWindow))
-                return S_OK;
+            if (pixelPresentationAvailable)
+            {
+                const bool isChat = window == chatWindow;
+                if (EqualRect(&canvas, &client))
+                    AradPixelPresentation::CloseWindow(isChat);
+                else if (!dirty && AradPixelPresentation::PresentScaled(device, window, canvas, client, isChat))
+                    return S_OK;
+            }
             const HRESULT result = present(device, &canvas, &client, target, dirty);
             if (result != invalidCall) return result;
         }
