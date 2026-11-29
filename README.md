@@ -6,7 +6,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **[Windows download](https://github.com/a16036868481/AradHomeward/releases)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-`AradHomeward-v2.6.0-preview.48-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.49-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Extract into a new folder to try the release while preserving any existing installation and saves. Open `AradHomeward.exe` in the top-level folder.
 
@@ -36,7 +36,9 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 
 ## Current release status
 
-**v2.6.0-preview.48** fixes login runtime extraction failures (`0x8000809F` and `0x800080A0`). The launcher selects a writable cache for the 64-bit login service and retries in the game folder if needed.
+**v2.6.0-preview.49** fixes garbled names and descriptions for 50 graded cube materials in Simplified Chinese, including existing inventory stacks.
+
+The launcher selects a writable cache for the 64-bit login service to handle extraction failures (`0x8000809F` and `0x800080A0`) and retries in the game folder if needed.
 
 Open **Manage saves** on the first launcher screen to export or import accounts, characters, inventory, quests, mail and LAN guest progress. Import backs up the current save before replacing it. Large GM grants are split at the mail attachment limit, so a single grant can deliver 10,000 Clear Cube Fragments.
 

@@ -36,8 +36,8 @@ def tidy(text):
     return text.replace('%%', '%').replace('\\n', '\n').replace('\r', '').strip()
 
 
-def literal(raw):
-    """Use reviewed Korean translations; otherwise retain this client's GBK.
+def reviewed_korean_literal(raw):
+    """Return a reviewed translation when a literal matches the original Korean.
 
     A valid CP949 decode alone proves nothing: GBK '复活币' also decodes into
     Hangul. Never infer the encoding merely from the number of Hangul letters.
@@ -78,7 +78,11 @@ def literal(raw):
     weapons = {'둔기':'钝器','광검':'光剑','글러브':'拳套','브러시':'扫把'}
     if recipe and recipe[1] in weapons:
         return '第二期勇者装备'+weapons[recipe[1]]+'设计图（'+recipe[2]+'）'
-    return raw.decode('gb18030', 'replace')
+    return None
+
+
+def literal(raw):
+    return reviewed_korean_literal(raw) or raw.decode('gb18030', 'replace')
 
 
 def decimal(value):

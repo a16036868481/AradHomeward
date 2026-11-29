@@ -1,8 +1,30 @@
 {
-  "version": "2.6.0-preview.48",
+  "version": "2.6.0-preview.49",
   "checkedOn": "2026-11-29, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.48",
-  "automatedTestsPassed": 46,
+  "automatedTestsCheckedIn": "2.6.0-preview.49",
+  "automatedTestsPassed": 47,
+  "gradedCubeItemText": {
+    "checkedIn": "2.6.0-preview.49",
+    "nativeClientTestHostWindowsBuild": 26300,
+    "locale": "zh-Hans",
+    "affectedItemIdRange": [2000, 2049],
+    "gradedItemNamesAndDescriptionsVerified": 50,
+    "exactTextMappings": 172,
+    "garbledNameAndDescriptionReproducedBeforeFix": true,
+    "nativeHoverVerifiedAfterRestart": [
+      {"itemId": 2002, "quantity": 4999},
+      {"itemId": 2049, "quantity": 1},
+      {"itemId": 3037, "quantity": 10000}
+    ],
+    "sourceGameAndServerPvfMatchPreview48": true,
+    "otherLanguagePacksMatchPreview48": true,
+    "nativeRuntimeSha256": "fbf9fa228b078700555238cf68d6d2897da76dfe2ab1d8f9ebfcce55d796cdf7",
+    "simplifiedChinesePackSha256": "87efcd042921604519f1da342b8aab3cc0a46c729631d5b68a1255511857b520",
+    "newWindowsApiImports": 0,
+    "cleanPayloadCheckedInBothVariants": true,
+    "automatedTestsPassedPerBundledRuntime": {"standard": 47, "win7Test": 47},
+    "targetWindows7MachineTested": false
+  },
   "startupDiagnosticChecksPassed": 8,
   "languagePackHashesVerified": [
     "zh-Hans",

@@ -70,9 +70,15 @@ if($LASTEXITCODE-ne 0){throw 'ACT12 gift package repair failed.'}
 if($LASTEXITCODE-ne 0){throw 'Diagnostics compilation failed.'}
 if($ClientRuntime){
     Copy-Item -LiteralPath $ClientRuntime -Destination (Join-Path $taskInstall 'DNF60_ACT12\ACT12\a12_live_score.dll')
+    & (Join-Path $taskInstall 'runtime\python\python.exe') -I -B (Join-Path $PSScriptRoot 'setup\localization\build_zh_hans_item_repairs.py') $taskInstall
+    if($LASTEXITCODE-ne 0){throw 'Simplified Chinese item repair pack build failed.'}
 }
 $taskManifestPath=Join-Path $taskInstall 'localization\manifest.json'
 $taskData=Get-Content -LiteralPath $taskManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if($ClientRuntime){
+    $taskPack=Join-Path $taskInstall 'localization\packs\zh-Hans.arlp'
+    $taskData.packHashes.'zh-Hans'=(Get-FileHash -LiteralPath $taskPack -Algorithm SHA256).Hash.ToLowerInvariant()
+}
 foreach($taskFile in @('阿拉德·归途.exe','备用关闭.exe','归途修改器.exe','DNF60控制台.exe','启动检查.exe','DNF60_ACT12/ACT12/开始游戏.exe')){
     $taskData.runtimeHashes.PSObject.Properties.Remove($taskFile)
 }

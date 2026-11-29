@@ -1,5 +1,10 @@
 # Changes
 
+## v2.6.0-preview.49 — 2026-11-29
+
+- Fix garbled names and descriptions for 50 graded cube materials in the Simplified Chinese client, including Grade 3 Clear Cube Fragments (item 2002). Existing stacks display the corrected tooltips after restarting the game.
+- 修复简中客户端 50 种分级晶块的名称和说明乱码，包括 3 级无色小晶块（编号 2002）。重新启动游戏后，背包里已有的晶块也会显示正确的提示。
+
 ## v2.6.0-preview.48 — 2026-11-29
 
 - Fix login runtime extraction failures `0x8000809F` and `0x800080A0` by using a per-user cache and retrying in the game folder when needed. Both login backends remain 64-bit.

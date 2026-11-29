@@ -82,7 +82,7 @@ static void Log(const char* state)
 }
 static DWORD WINAPI AuditWorker(void*)
 {
-    const char* state = locale == L"zh-Hans" ? "offline-news" : "enabled";
+    const char* state = locale == L"zh-Hans" && translations.Count() == 0 ? "offline-news" : "enabled";
     for (int i = 0; i < 24; ++i) { Sleep(5000); Log(state); }
     return 0;
 }
@@ -340,8 +340,10 @@ static DWORD WINAPI Initialize(void*)
     if (!InstallSeriaQuestVisibilityHook(image)) Log("seria-quest-visibility-hook-unavailable");
     if (!AradTownOwl::Install(image)) Log("town-owl-unavailable");
     localNews = OfflineNewsUrl(installation, locale);
-    // Use the local welcome page with the original Chinese text and font path.
-    if (locale == L"zh-Hans")
+    const bool simplified = locale == L"zh-Hans";
+    if(!translations.Load(installation+L"\\localization\\packs\\"+locale+L".arlp")&&!simplified){Log("invalid-pack");return 0;}
+    // Older Simplified Chinese installations shipped an empty pack.
+    if (simplified && translations.Count() == 0)
     {
         if (MH_CreateHook(newsTarget, reinterpret_cast<void*>(&Navigate), reinterpret_cast<void**>(&originalNavigate)) != MH_OK ||
             MH_EnableHook(newsTarget) != MH_OK)
@@ -354,7 +356,6 @@ static DWORD WINAPI Initialize(void*)
     else if(locale==L"ko-KR")face=L"Noto Sans CJK KR";
     GetPrivateProfileStringW(L"Localization",L"Font",face,configuredFace,LF_FACESIZE,settings.c_str());
     face=configuredFace;
-    if(!translations.Load(installation+L"\\localization\\packs\\"+locale+L".arlp")){Log("invalid-pack");return 0;}
     const std::wstring names=installation+L"\\localization\\protected-names.arnm";
     if(PathFileExistsW(names.c_str())&&!translations.LoadProtectedNames(names)){Log("invalid-name-protection");return 0;}
     BYTE* target=image+0x82B360;
@@ -370,18 +371,18 @@ static DWORD WINAPI Initialize(void*)
        memcmp(rawA,rawSignature,sizeof(rawSignature))||memcmp(rawB,rawSignature,sizeof(rawSignature)))
     {Log("unsupported-client");return 0;}
     std::wstring font=installation+L"\\localization\\fonts\\NotoSansCJK-Regular.ttc";
-    if(!AddFontResourceExW(font.c_str(),FR_PRIVATE,nullptr)){Log("font-unavailable");return 0;}
+    if(!simplified&&!AddFontResourceExW(font.c_str(),FR_PRIVATE,nullptr)){Log("font-unavailable");return 0;}
     if(MH_CreateHook(target,reinterpret_cast<void*>(&Decode),reinterpret_cast<void**>(&originalDecode))!=MH_OK||
        MH_CreateHook(uiTarget,reinterpret_cast<void*>(&UiText),reinterpret_cast<void**>(&originalUiText))!=MH_OK||
        MH_CreateHook(rawA,reinterpret_cast<void*>(&RawA),reinterpret_cast<void**>(&originalRawA))!=MH_OK||
        MH_CreateHook(rawB,reinterpret_cast<void*>(&RawB),reinterpret_cast<void**>(&originalRawB))!=MH_OK||
        MH_CreateHook(newsTarget,reinterpret_cast<void*>(&Navigate),reinterpret_cast<void**>(&originalNavigate))!=MH_OK)
     {Log("hook-creation-failed");return 0;}
-    if(!InstallFontImport(image)||!InstallWideDecodeImports(image)||MH_QueueEnableHook(target)!=MH_OK||MH_QueueEnableHook(uiTarget)!=MH_OK||
+    if((!simplified&&!InstallFontImport(image))||!InstallWideDecodeImports(image)||MH_QueueEnableHook(target)!=MH_OK||MH_QueueEnableHook(uiTarget)!=MH_OK||
        MH_QueueEnableHook(rawA)!=MH_OK||MH_QueueEnableHook(rawB)!=MH_OK||
        MH_QueueEnableHook(newsTarget)!=MH_OK||MH_ApplyQueued()!=MH_OK)
     {Log("hook-installation-failed");return 0;}
-    LocalizeSkillPlanButtons();
+    if(!simplified)LocalizeSkillPlanButtons();
     StartAudit("enabled");
     return 0;
 }
