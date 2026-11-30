@@ -1,5 +1,10 @@
 # Changes
 
+## v2.6.0-preview.54 · 2026-12-01
+
+- Choose in-game, left or right chat in the original game settings. The external chat pane follows the game window when it resizes. The selected layout is restored after restarting and entering a character.
+- 游戏设置新增「聊天窗口」，可选游戏内、左侧或右侧。侧边聊天窗跟随游戏窗口缩放，重新启动并进入角色后恢复已保存的位置。
+
 ## v2.6.0-preview.53 — 2026-12-01
 
 - Center the five bottom toolbar icons in all three button states.

@@ -6,7 +6,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **[Windows download](https://github.com/a16036868481/AradHomeward/releases)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-`AradHomeward-v2.6.0-preview.53-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.54-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Extract into a new folder to try the release while preserving any existing installation and saves. Open `AradHomeward.exe` in the top-level folder.
 
@@ -35,6 +35,8 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 ![Native item manager example](docs/images/trainer-items-en-US.png)
 
 ## Current release status
+
+**v2.6.0-preview.54** adds **Chat** to the in-game settings. Choose **Inside**, **Left** or **Right**, then select **Save**. The game restores your choice when you enter a character. [Validation](VALIDATION.json)
 
 **v2.6.0-preview.53** centers the five bottom toolbar icons and keeps their positions fixed on hover and press. Characters on the same account can share a vault, including bound equipment. Guests can use the desktop trainer to grant items to their own character in a room. [Validation](VALIDATION.json)
 

@@ -13,7 +13,9 @@ internal sealed class GamePreferencesBridge : ApplicationContext
     private const string EndpointProperty = "AradHomeward.GamePreferences";
     private const string RepeatProperty = "AradHomeward.HoldRepeat";
     private const string TownProperty = "AradHomeward.TownSpeedPercent";
-    private const int CopyDataMessage = 0x004a, Packet = 0x41524832, FirstBinding = 3, DefaultBinding = 0x100;
+    private const string ChatPreference = "AradHomeward.PreferredChatPlacement";
+    private const int CopyDataMessage = 0x004a, Packet = 0x41524832, ChatPacket = 0x41524843;
+    private const int FirstBinding = 3, DefaultBinding = 0x100;
     private static readonly int ReadMessage = RegisterWindowMessage("AradHomeward.GamePreferences.v1");
     private readonly Process game;
     private readonly string root;
@@ -76,6 +78,7 @@ internal sealed class GamePreferencesBridge : ApplicationContext
         {
             RemoveProp(viewport, RepeatProperty);
             RemoveProp(viewport, TownProperty);
+            RemoveProp(viewport, ChatPreference);
             RemoveProp(viewport, EndpointProperty);
         }
         viewport = IntPtr.Zero;
@@ -84,11 +87,14 @@ internal sealed class GamePreferencesBridge : ApplicationContext
     private void PublishInput()
     {
         bool dungeon = InScene("dungeon");
+        bool town = !dungeon && InScene("town");
         SetInputValue(RepeatProperty, dungeon && current.RepeatEnabled ? (current.RepeatRate << 8) | (int)current.RepeatKey : 0);
-        int percent = !dungeon && InScene("town") ? GamePlaySettings.LoadTownSpeed(root, current.LegacyTownSpeed) :
+        int percent = town ? GamePlaySettings.LoadTownSpeed(root, current.LegacyTownSpeed) :
             GamePlaySettings.FullTownSpeed;
         // Reserve zero for an absent property so a setting of 0% remains distinct.
         SetInputValue(TownProperty, percent < GamePlaySettings.FullTownSpeed ? percent + 1 : 0);
+        // The native client reloads its own chat layout when entering a character.
+        SetInputValue(ChatPreference, town || dungeon ? ((int?)current.ChatPlacement ?? -1) + 1 : 0);
     }
 
     private bool InScene(string name)
@@ -119,6 +125,7 @@ internal sealed class GamePreferencesBridge : ApplicationContext
         if (field == travel + 2) return (int)current.RepeatKey + 1;
         if (field == travel + 3) return current.RepeatEnabled ? 2 : 1;
         if (field == travel + 4) return current.RepeatRate + 1;
+        if (field == travel + 5) return ((int?)current.ChatPlacement ?? -1) + 2;
         if (field >= DefaultBinding && field < DefaultBinding + defaults.Bindings.Length)
             return (int)defaults.Bindings[field - DefaultBinding] + 1;
         return 0;
@@ -128,11 +135,15 @@ internal sealed class GamePreferencesBridge : ApplicationContext
     {
         if (message == IntPtr.Zero) return false;
         var data = (CopyData)Marshal.PtrToStructure(message, typeof(CopyData));
+        if (data.Data == IntPtr.Zero) return false;
+        if (data.Tag == new IntPtr(ChatPacket))
+            return data.Length == sizeof(int) && SaveChatPlacement(Marshal.ReadInt32(data.Data));
         var next = new GamePlaySettings();
         int travel = FirstBinding + next.Bindings.Length;
-        bool hasRepeatSwitch = data.Length == (travel + 4) * sizeof(int);
+        bool hasChat = data.Length == (travel + 5) * sizeof(int);
+        bool hasRepeatSwitch = hasChat || data.Length == (travel + 4) * sizeof(int);
         bool extended = hasRepeatSwitch || data.Length == (travel + 3) * sizeof(int);
-        if (data.Tag != new IntPtr(Packet) || (!extended && data.Length != travel * sizeof(int)) || data.Data == IntPtr.Zero)
+        if (data.Tag != new IntPtr(Packet) || (!extended && data.Length != travel * sizeof(int)))
             return false;
         int length = data.Length / sizeof(int);
         var values = new int[length];
@@ -142,6 +153,9 @@ internal sealed class GamePreferencesBridge : ApplicationContext
         next.DisplayMode = (GameDisplayMode)values[0];
         next.WindowScale = values[1];
         next.GamepadEnabled = values[2] != 0;
+        int placement = hasChat ? values[travel + 4] : -1;
+        if (placement != -1 && !Enum.IsDefined(typeof(GameChatPlacement), placement)) return false;
+        next.ChatPlacement = placement == -1 ? current.ChatPlacement : (GameChatPlacement)placement;
         int rate = extended ? values[travel + 1] : 0;
         int enabled = hasRepeatSwitch ? values[travel + 3] : (rate == 0 ? 0 : 1);
         if (enabled < 0 || enabled > 1) return false;
@@ -158,16 +172,38 @@ internal sealed class GamePreferencesBridge : ApplicationContext
             next.Bindings[i] = key;
         }
         if (current.DisplayMode == next.DisplayMode && current.WindowScale == next.WindowScale &&
+            current.ChatPlacement == next.ChatPlacement &&
             current.RepeatEnabled == next.RepeatEnabled &&
             current.RepeatRate == next.RepeatRate && current.RepeatKey == next.RepeatKey &&
             current.GamepadEnabled == next.GamepadEnabled && current.Bindings.SequenceEqual(next.Bindings)) return true;
-        try { next.Save(root); }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        if (!WritePreferences(next)) return false;
         current = next;
         PublishInput();
         apply(next);
         return true;
+    }
+
+    private bool SaveChatPlacement(int placement)
+    {
+        if (!Enum.IsDefined(typeof(GameChatPlacement), placement)) return false;
+        var previous = current.ChatPlacement;
+        var next = (GameChatPlacement)placement;
+        if (previous == next) return true;
+        current.ChatPlacement = next;
+        if (!WritePreferences(current))
+        {
+            current.ChatPlacement = previous;
+            return false;
+        }
+        PublishInput();
+        return true;
+    }
+
+    private bool WritePreferences(GamePlaySettings settings)
+    {
+        try { settings.Save(root); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     protected override void Dispose(bool disposing)

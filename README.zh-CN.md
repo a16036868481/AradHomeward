@@ -6,7 +6,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-`AradHomeward-v2.6.0-preview.53-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.54-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
 
 解压到新文件夹即可试用，原安装目录里的存档可继续保留。双击解压目录最外层的 `AradHomeward.exe` 启动。
 
@@ -35,6 +35,8 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 ![原生物品管理示例](docs/images/trainer-items-zh-Hans.png)
 
 ## 当前版本说明
+
+**v2.6.0-preview.54** 可在游戏设置的「聊天窗口」选择「游戏内」「左侧」或「右侧」。保存后会在下次进入角色时恢复。 [验证记录](VALIDATION.json)
 
 **v2.6.0-preview.53** 把底栏五个图标居中，悬停和按下时图标位置固定。同一账号的角色可以通过账号仓库存取绑定装备。来宾在房间内可以用 GM 工具给自己的角色发放物品。 [验证记录](VALIDATION.json)
 

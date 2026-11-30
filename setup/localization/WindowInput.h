@@ -87,6 +87,7 @@ namespace AradWindowInput
         const auto present = (*static_cast<DevicePresent**>(device))[presentSlot];
         const HWND window = target ? target : gameWindow;
         const LONG nativeWidth = CanvasWidth(window);
+        if (window == gameWindow) AradGameSettings::SynchronizeChatPlacement();
         if (pixelPresentationAvailable)
             AradPixelPresentation::ClearDetachedWindows(gameWindow, chatWindow);
 

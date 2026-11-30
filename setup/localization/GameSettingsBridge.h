@@ -11,12 +11,18 @@ namespace AradGameSettings
 {
     constexpr wchar_t endpointProperty[] = L"AradHomeward.GamePreferences";
     constexpr wchar_t screenModeProperty[] = L"AradHomeward.NativeScreenMode";
+    constexpr wchar_t chatPlacementProperty[] = L"AradHomeward.NativeChatPlacement";
+    constexpr wchar_t chatPreferenceProperty[] = L"AradHomeward.PreferredChatPlacement";
     constexpr wchar_t townSpeedProperty[] = L"AradHomeward.TownSpeedPercent";
-    constexpr ULONG_PTR packet = 0x41524832;
+    constexpr ULONG_PTR packet = 0x41524832, chatPacket = 0x41524843;
     constexpr UINT sendFlags = SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT;
     constexpr int windowed = 0, maximized = 1, fullScreen = 2, nativeScreenOption = 4;
     constexpr int gameSettingsTab = 1, bindingCount = 22, defaultBinding = 0x100;
     constexpr int baseFields = bindingCount + 3, actionFields = baseFields + 3;
+    constexpr int chatFields = actionFields + 2;
+    constexpr int chatInside = 0, chatRight = 2, chatUnavailable = 3;
+    constexpr int chatRow = 350, sizeRowWithChat = 373;
+    constexpr int chatFirstButton = 57, chatButtonStep = 55;
     constexpr int repeatRow = 44, frequencyRow = 76, keyRow = 108, padRow = 172;
     constexpr int repeatRates[] = {4, 8, 12};
     constexpr int legacyRepeatRates[] = {0, 4, 8, 12};
@@ -26,9 +32,10 @@ namespace AradGameSettings
     struct Preferences
     {
         int display, scale, padEnabled, keys[bindingCount], legacyTownSpeed, repeatRate, repeatKey, repeatEnabled;
+        int chatPlacement;
     };
 
-    static_assert(sizeof(Preferences) == (actionFields + 1) * sizeof(int), "Game preferences packet");
+    static_assert(sizeof(Preferences) == chatFields * sizeof(int), "Game preferences packet");
 
     struct Labels
     {
@@ -64,6 +71,14 @@ namespace AradGameSettings
         {L"操作", L"キャラ操作", L"長押し連射", L"連射頻度", L"連射キー", L"英字か数字キーを押してください"},
         {L"조작", L"캐릭터 조작", L"누르고 연타", L"연타 빈도", L"연타 키", L"영문 또는 숫자 키를 누르세요"}
     };
+    struct ChatLabels { const wchar_t* name; const wchar_t* placements[3]; };
+    constexpr ChatLabels chatLabels[] = {
+        {L"聊天窗口", {L"游戏内", L"左侧", L"右侧"}},
+        {L"聊天視窗", {L"遊戲內", L"左側", L"右側"}},
+        {L"Chat", {L"Inside", L"Left", L"Right"}},
+        {L"チャット", {L"画面内", L"左側", L"右側"}},
+        {L"채팅 창", {L"게임 안", L"왼쪽", L"오른쪽"}}
+    };
     enum class Page { Game, Actions, Pad };
 
     using OpenWindow = bool (__thiscall*)(void*, int, int);
@@ -76,6 +91,7 @@ namespace AradGameSettings
     using ReadOption = int (__thiscall*)(void*, int);
     using WriteOption = bool (__thiscall*)(void*, int, int);
     using NativeUpdateDisplay = void (__cdecl*)(int);
+    using ReadChatPlacement = int (__cdecl*)();
     using SetPosition = void (__thiscall*)(void*, int, int);
     using SetVisibility = void (__thiscall*)(void*, bool);
     using Allocate = void* (__cdecl*)(unsigned);
@@ -102,6 +118,7 @@ namespace AradGameSettings
         void* padPane;
         void* actionPane;
         void* size;
+        void* chatModes[chatRight + 1];
         void* gameTab;
         void* padTab;
         void* enabled;
@@ -109,7 +126,7 @@ namespace AradGameSettings
         void *repeatSwitch, *repeatRate, *repeatKey, *openPad, *backToActions;
         void* bindings[bindingCount];
         Preferences values;
-        bool ready, active, extended, canToggleRepeat, saveError;
+        bool ready, active, extended, canToggleRepeat, canConfigureChat, canPersistChat, saveError;
         Page page;
         int binding;
     };
@@ -117,6 +134,9 @@ namespace AradGameSettings
     static BYTE* image;
     static HWND viewport;
     static UINT readMessage;
+    static bool chatPlacementAvailable;
+    static int publishedChatPlacement = chatUnavailable;
+    static int appliedChatPreference;
     static unsigned capturedScan;
     static UINT queuedBindingKey;
     static unsigned queuedBindingScan;
@@ -124,6 +144,7 @@ namespace AradGameSettings
     static SettingsControls ui;
     static const Labels* text = &localized[0];
     static const ActionLabels& Actions() { return actionLabels[text - localized]; }
+    static const ChatLabels& Chat() { return chatLabels[text - localized]; }
     static HoldRepeat repeat;
     static void SuspendInput() { repeat.Suspend(); }
     static OpenWindow openOriginal;
@@ -163,15 +184,58 @@ namespace AradGameSettings
             SetPropW(viewport, screenModeProperty, ULongToHandle(mode + 1));
     }
 
+    static int NativeChatPlacement()
+    {
+        return chatPlacementAvailable ? Address<ReadChatPlacement>(0xba8670)() : chatUnavailable;
+    }
+
+    static void PublishChatPlacement()
+    {
+        if (!viewport) return;
+        const int mode = NativeChatPlacement();
+        if (mode >= chatInside && mode <= chatRight && mode != publishedChatPlacement &&
+            SetPropW(viewport, chatPlacementProperty, ULongToHandle(mode + 1)))
+            publishedChatPlacement = mode;
+    }
+
+    static void ApplyChatPlacement(int mode)
+    {
+        // Use the client's original placement action so it also switches its
+        // in-game message layer and keeps the chat window's own controls.
+        Address<NativeUpdateDisplay>(0xba8f10)(mode);
+        PublishChatPlacement();
+    }
+
+    static void SynchronizeChatPlacement()
+    {
+        if (!viewport || !chatPlacementAvailable) return;
+        const int preferred = HandleToLong(GetPropW(viewport, chatPreferenceProperty));
+        if (!preferred) appliedChatPreference = 0;
+        else if (preferred > 0 && preferred <= chatRight + 1)
+        {
+            const int mode = NativeChatPlacement();
+            if (mode == chatUnavailable) return;
+            // Entering a character can reset the client mode after the scene starts loading.
+            const bool changed = preferred != appliedChatPreference || mode != publishedChatPlacement;
+            appliedChatPreference = preferred;
+            if (changed && mode != preferred - 1) ApplyChatPlacement(preferred - 1);
+        }
+        PublishChatPlacement();
+    }
+
     static void TrackViewport(HWND window)
     {
         viewport = window;
         PublishScreenMode(Config());
+        PublishChatPlacement();
     }
 
     static void ClearViewport()
     {
         RemovePropW(viewport, screenModeProperty);
+        RemovePropW(viewport, chatPlacementProperty);
+        publishedChatPlacement = chatUnavailable;
+        appliedChatPreference = 0;
         ui.active = false;
         capturedScan = 0;
         queuedBindingKey = 0;
@@ -191,6 +255,15 @@ namespace AradGameSettings
         if (!SendMessageTimeoutW(endpoint, readMessage, reinterpret_cast<WPARAM>(viewport), field, sendFlags, 250, &result))
             return -1;
         return static_cast<int>(result) - 1;
+    }
+
+    static bool WritePreferences(ULONG_PTR tag, void* values, DWORD bytes)
+    {
+        const HWND endpoint = Endpoint();
+        COPYDATASTRUCT data = {tag, bytes, values};
+        DWORD_PTR result = 0;
+        return endpoint && SendMessageTimeoutW(endpoint, WM_COPYDATA, reinterpret_cast<WPARAM>(viewport),
+            reinterpret_cast<LPARAM>(&data), sendFlags, 3000, &result) && result == 1;
     }
 
     static bool ReadPreferences()
@@ -217,6 +290,11 @@ namespace AradGameSettings
             values.repeatRate = ReadPreference(endpoint, ui.canToggleRepeat ? actionFields + 1 : baseFields + 1);
             if (values.repeatRate < 0 || values.repeatKey < 0) return false;
         }
+        const int nativeChat = NativeChatPlacement();
+        ui.canConfigureChat = ui.chatModes[chatInside] && ui.chatModes[chatRight] &&
+            nativeChat >= chatInside && nativeChat <= chatRight;
+        ui.canPersistChat = ui.canToggleRepeat && ReadPreference(endpoint, chatFields) >= 0;
+        values.chatPlacement = -1;
         if (auto config = Config())
         {
             const int mode = ScreenMode(config);
@@ -236,12 +314,15 @@ namespace AradGameSettings
         if (ScreenMode(config) != windowed && !Address<WriteOption>(0xbe4f30)(config, nativeScreenOption, windowed))
             return false;
         PublishScreenMode(config);
-        const int fields = ui.canToggleRepeat ? actionFields + 1 : ui.extended ? actionFields : baseFields;
-        COPYDATASTRUCT data = {packet, static_cast<DWORD>(fields * sizeof(int)), &ui.values};
-        DWORD_PTR result = 0;
-        const HWND endpoint = Endpoint();
-        return endpoint && SendMessageTimeoutW(endpoint, WM_COPYDATA, reinterpret_cast<WPARAM>(viewport),
-            reinterpret_cast<LPARAM>(&data), sendFlags, 3000, &result) && result == 1;
+        const int fields = ui.canPersistChat ? chatFields : ui.canToggleRepeat ? actionFields + 1 :
+            ui.extended ? actionFields : baseFields;
+        if (!WritePreferences(packet, &ui.values, fields * sizeof(int))) return false;
+        if (ui.canConfigureChat && ui.values.chatPlacement >= chatInside)
+        {
+            const int previous = NativeChatPlacement();
+            if (previous != chatUnavailable && previous != ui.values.chatPlacement) ApplyChatPlacement(ui.values.chatPlacement);
+        }
+        return true;
     }
 
     static void Move(void* control, int x, int y)
@@ -460,9 +541,12 @@ namespace AradGameSettings
         Move(ui.gameTab, x + 8, footer);
         Move(ui.padTab, x + 152, footer);
         Move(Field<void*>(ui.window, 0x168), x + 9, y + 331);
-        Move(ui.size, x + 100, y + 365);
+        Move(ui.size, x + 100, y + (ui.canConfigureChat ? sizeRowWithChat : 365));
         // The combo moves up when opened. Anchor its list after the final field placement.
         Move(Field<void*>(ui.size, 0xac), X(ui.size), Y(ui.size) + 2);
+        if (ui.canConfigureChat)
+            for (int mode = chatInside; mode <= chatRight; ++mode)
+                Move(ui.chatModes[mode], x + chatFirstButton + chatButtonStep * mode, y + chatRow);
         Move(ui.padPane, x, y);
         Move(ui.actionPane, x, y);
         Move(ui.repeatSwitch, x + 147, y + repeatRow);
@@ -500,6 +584,18 @@ namespace AradGameSettings
         ui.padPane = NewPane(window, frame, x, y);
         ui.actionPane = NewPane(window, frame, x, y);
         if (!ui.padPane || !ui.actionPane) return false;
+        if (chatPlacementAvailable)
+        {
+            for (int mode = chatInside; mode <= chatRight; ++mode)
+            {
+                auto button = NewButton(ui.originalPane, Chat().placements[mode],
+                    x + chatFirstButton + chatButtonStep * mode, y + chatRow);
+                if (!button) break;
+                ui.chatModes[mode] = button;
+                Visible(button, false);
+            }
+        }
+        // Keep the resolution list above the chat row while the list is open.
         ui.size = NewSizeCombo();
         Visible(ui.size, false);
         ui.gameTab = NewButton(frame, text->game, x + 8, y + 393);
@@ -543,11 +639,24 @@ namespace AradGameSettings
         return choices[0];
     }
 
+    static void SelectChatPlacement(int mode)
+    {
+        for (int choice = chatInside; choice <= chatRight; ++choice)
+        {
+            const auto title = Chat().placements[choice];
+            wchar_t selectedTitle[16];
+            if (choice == mode) swprintf_s(selectedTitle, L"[%ls]", title);
+            Caption(ui.chatModes[choice], choice == mode ? selectedTitle : title, choice == mode ? selectedInk : normalInk);
+        }
+    }
+
     static void ShowPage(Page page)
     {
         ui.page = page;
         SelectBinding(-1);
         Visible(ui.originalPane, page == Page::Game);
+        for (auto button : ui.chatModes)
+            Visible(button, page == Page::Game && ui.canConfigureChat && !ui.saveError);
         Visible(ui.padPane, page == Page::Pad);
         Visible(ui.actionPane, page == Page::Actions);
         Visible(ui.repeatSwitch, page == Page::Actions && ui.canToggleRepeat);
@@ -565,6 +674,7 @@ namespace AradGameSettings
         Visible(ui.gameTab, false);
         Visible(ui.padTab, false);
         Visible(ui.size, false);
+        for (auto button : ui.chatModes) Visible(button, false);
         if (ui.page != Page::Game && Field<int>(ui.window, 0x1ac) == gameSettingsTab) Visible(ui.originalPane, true);
         auto frame = Frame(ui.window);
         Move(Field<void*>(ui.window, 0x168), X(frame) + 9, Y(frame) + 365);
@@ -599,6 +709,7 @@ namespace AradGameSettings
         for (int i = 0; i < ARRAYSIZE(scales); ++i)
             if (ui.values.scale == scales[i]) index = i;
         Address<SelectEntry>(0xc5ec30)(ui.size, index);
+        if (ui.canConfigureChat) SelectChatPlacement(NativeChatPlacement());
         Visible(ui.size, true);
         Visible(ui.gameTab, true);
         Visible(ui.padTab, true);
@@ -623,8 +734,9 @@ namespace AradGameSettings
         const int x = X(Frame(window)), y = Y(Frame(window));
         if (ui.page == Page::Game)
         {
-            Label(renderer, x + 9, y + 368, text->size);
-            if (ui.saveError) Label(renderer, x + 9, y + 347, text->saveError, 0xffffa592);
+            Label(renderer, x + 9, y + (ui.canConfigureChat ? sizeRowWithChat + 3 : 368), text->size);
+            if (ui.saveError) Label(renderer, x + 9, y + chatRow + 3, text->saveError, 0xffffa592);
+            else if (ui.canConfigureChat) Label(renderer, x + 9, y + chatRow + 3, Chat().name);
         }
         else if (ui.page == Page::Pad)
         {
@@ -656,6 +768,16 @@ namespace AradGameSettings
         {
             if (Clicked(ui.gameTab)) ShowPage(Page::Game);
             else if (Clicked(ui.padTab)) ShowPage(ui.extended ? Page::Actions : Page::Pad);
+            else if (ui.page == Page::Game && ui.canConfigureChat && !ui.saveError)
+            {
+                for (int mode = chatInside; mode <= chatRight; ++mode)
+                    if (Clicked(ui.chatModes[mode]))
+                    {
+                        ui.values.chatPlacement = mode;
+                        SelectChatPlacement(mode);
+                        break;
+                    }
+            }
             else if (ui.page == Page::Actions)
             {
                 if (ui.canToggleRepeat && Clicked(ui.repeatSwitch))
@@ -709,6 +831,7 @@ namespace AradGameSettings
         if (ui.active && window == ui.window && _ReturnAddress() == Address<void*>(0xaad1b7) && !SavePreferences())
         {
             ui.saveError = true;
+            for (auto button : ui.chatModes) Visible(button, false);
             return;
         }
         finishOriginal(window);
@@ -729,6 +852,18 @@ namespace AradGameSettings
     static void __cdecl PrepareNativeDisplay(int mode)
     {
         if (!ui.active) Address<NativeUpdateDisplay>(0xba8f10)(mode);
+    }
+
+    static void __cdecl SelectChatFromShortcut(int mode)
+    {
+        if (mode < chatInside || mode > chatRight) return;
+        WritePreferences(chatPacket, &mode, sizeof(mode));
+        ApplyChatPlacement(mode);
+        if (ui.active && ui.canConfigureChat)
+        {
+            ui.values.chatPlacement = mode;
+            SelectChatPlacement(mode);
+        }
     }
 
     static bool __fastcall ChangeScreenMode(void* config, void*, int option, int mode)
@@ -754,6 +889,13 @@ namespace AradGameSettings
     {
         const auto displacement = reinterpret_cast<INT_PTR>(target) - reinterpret_cast<INT_PTR>(site + 5);
         memcpy(site + 1, &displacement, sizeof(displacement));
+    }
+
+    static bool VerifyChatPlacement()
+    {
+        auto reader = Address<BYTE*>(0xba8670);
+        const BYTE readMode[] = {0x85,0xc0,0x75,0x06,0xb8,0x03,0x00,0x00,0x00,0xc3,0x8b,0x40,0x04,0xc3};
+        return *reader == 0xa1 && !memcmp(reader + 5, readMode, sizeof(readMode));
     }
 
     static float __fastcall TownMovementMultiplier(void* multiplier, void*)
@@ -838,6 +980,16 @@ namespace AradGameSettings
         VirtualProtect(poll, sizeof(void*), pollProtection, &ignored);
         VirtualProtect(table, 21 * sizeof(void*), protection, &ignored);
         FlushInstructionCache(GetCurrentProcess(), prepare, codeBytes);
+        chatPlacementAvailable = VerifyChatPlacement();
+        auto chatShortcut = Address<BYTE*>(0xba92a6);
+        DWORD chatProtection;
+        if (chatPlacementAvailable && IsCall(chatShortcut, Address<void*>(0xba8f10)) &&
+            VirtualProtect(chatShortcut, 5, PAGE_EXECUTE_READWRITE, &chatProtection))
+        {
+            ReplaceCall(chatShortcut, reinterpret_cast<void*>(&SelectChatFromShortcut));
+            VirtualProtect(chatShortcut, 5, chatProtection, &ignored);
+            FlushInstructionCache(GetCurrentProcess(), chatShortcut, 5);
+        }
         return true;
     }
 }

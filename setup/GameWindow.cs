@@ -12,6 +12,8 @@ internal static class GameWindow
     private const string ScaleSize = "AradHomeward.WindowScaleSize";
     private const string ChatNativeWidth = "AradHomeward.ChatNativeWidth";
     private const string ChatScaleSize = "AradHomeward.ChatScaleSize";
+    private const string NativeChatPlacement = "AradHomeward.NativeChatPlacement";
+    private const int LeftChatPlacement = (int)GameChatPlacement.Left + 1;
     private const string NativeScreenMode = "AradHomeward.NativeScreenMode";
     private const uint DoNotActivate = 0x0010, DoNotChangeZOrder = 0x0004, DoNotResize = 0x0001;
     private const uint Async = 0x4000;
@@ -86,6 +88,7 @@ internal static class GameWindow
         IntPtr observed = IntPtr.Zero;
         var age = new Stopwatch();
         Size lastReported = Size.Empty, lastReportedChat = Size.Empty;
+        int lastChatPlacement = 0;
         bool missingReported = false;
         while (!game.WaitForExit(300))
         {
@@ -97,6 +100,7 @@ internal static class GameWindow
                 age.Restart();
                 lastReported = Size.Empty;
                 lastReportedChat = Size.Empty;
+                lastChatPlacement = 0;
                 missingReported = false;
             }
             if (window == IntPtr.Zero || IsIconic(window) || age.ElapsedMilliseconds < 850)
@@ -117,8 +121,12 @@ internal static class GameWindow
                 continue;
             }
 
+            int chatPlacement = GetProp(window, NativeChatPlacement).ToInt32();
+            bool chatLayoutChanged = chatPlacement != lastChatPlacement || lastReportedChat.IsEmpty;
             Size applied, appliedChat;
-            if (!TryApply(window, (uint)game.Id, percent, fullscreen, out applied, out appliedChat)) continue;
+            if (!TryApply(window, (uint)game.Id, percent, fullscreen, chatPlacement, chatLayoutChanged,
+                out applied, out appliedChat)) continue;
+            lastChatPlacement = chatPlacement;
             if (applied != lastReported || appliedChat != lastReportedChat)
             {
                 log(String.Format("DISPLAY pid={0} window={1}x{2} requested={3} chat={4}", game.Id,
@@ -130,7 +138,8 @@ internal static class GameWindow
         }
     }
 
-    private static bool TryApply(IntPtr window, uint pid, int percent, bool fullscreen, out Size applied, out Size appliedChat)
+    private static bool TryApply(IntPtr window, uint pid, int percent, bool fullscreen, int chatPlacement,
+        bool chatLayoutChanged, out Size applied, out Size appliedChat)
     {
         applied = appliedChat = Size.Empty;
         if (GetProp(window, NativeScreenMode).ToInt64() > 1 || IsZoomed(window)) return false;
@@ -148,6 +157,7 @@ internal static class GameWindow
             Rect chatFrame = new Rect(), chatClient = new Rect();
             bool hasChat = chat != IntPtr.Zero && GetWindowRect(chat, out chatFrame) && GetClientRect(chat, out chatClient);
             bool visibleChat = hasChat && IsWindowVisible(chat);
+            bool leftChat = visibleChat && chatPlacement == LeftChatPlacement;
             int nativeChatWidth = hasChat ? GetProp(chat, ChatNativeWidth).ToInt32() : 0;
             if (visibleChat && nativeChatWidth == 0)
                 PostMessage(chat, 0, IntPtr.Zero, IntPtr.Zero);
@@ -187,21 +197,22 @@ internal static class GameWindow
             int x = frame.Left, y = frame.Top;
             if (fullscreen)
             {
-                x = area.Left;
+                x = area.Left + (leftChat ? chatWidth : 0);
                 y = area.Top;
             }
-            else if (resizeGame || (visibleChat && resizeChat))
+            else if (resizeGame || (visibleChat && (resizeChat || chatLayoutChanged)))
             {
                 x = Clamp(x + (frame.Width - width) / 2,
-                    area.Left, area.Right - width - (visibleChat ? chatWidth : 0));
+                    area.Left + (leftChat ? chatWidth : 0),
+                    area.Right - width - (visibleChat && !leftChat ? chatWidth : 0));
                 y = Clamp(y + (frame.Height - height) / 2,
                     area.Top, area.Bottom - (visibleChat ? Math.Max(height, chatHeight) : height));
             }
             // A hidden chat can be restored to the native size before it is
             // shown again. Leave its visibility under the client's control.
             bool moveGame = x != frame.Left || y != frame.Top;
-            bool alignChat = fullscreen || percent != 100 || resizeGame || resizeChat;
-            bool moveChat = visibleChat && alignChat && (chatFrame.Left != x + width || chatFrame.Top != y);
+            int chatX = leftChat ? x - chatWidth : x + width;
+            bool moveChat = visibleChat && (chatFrame.Left != chatX || chatFrame.Top != y);
             bool updateGame = resizeGame || moveGame;
             bool updateChat = resizeChat || moveChat;
             uint gameFlags = flags | (resizeGame ? 0 : DoNotResize);
@@ -213,13 +224,13 @@ internal static class GameWindow
                 if (batch != IntPtr.Zero)
                     batch = DeferWindowPos(batch, window, IntPtr.Zero, x, y, width, height, gameFlags);
                 if (batch != IntPtr.Zero)
-                    batch = DeferWindowPos(batch, chat, IntPtr.Zero, x + width, y, chatWidth, chatHeight, chatFlags);
+                    batch = DeferWindowPos(batch, chat, IntPtr.Zero, chatX, y, chatWidth, chatHeight, chatFlags);
                 if (batch != IntPtr.Zero && EndDeferWindowPos(batch)) return false;
             }
             if (updateGame)
                 SetWindowPos(window, IntPtr.Zero, x, y, width, height, gameFlags | Async);
             if (updateChat)
-                SetWindowPos(chat, IntPtr.Zero, x + width, y, chatWidth, chatHeight, chatFlags | Async);
+                SetWindowPos(chat, IntPtr.Zero, chatX, y, chatWidth, chatHeight, chatFlags | Async);
             if (updateGame || updateChat) return false;
 
             applied = desired;

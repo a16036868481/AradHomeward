@@ -1,8 +1,23 @@
 {
-  "version": "2.6.0-preview.53",
+  "version": "2.6.0-preview.54",
   "checkedOn": "2026-12-01, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.53",
+  "automatedTestsCheckedIn": "2.6.0-preview.54",
   "automatedTestsPassed": 59,
+  "preview54Checks": {
+    "bundledPythonTestsPassed": { "standard": 59, "win7Test": 59 },
+    "nativeGameAndChatSizePairsPassed": 16,
+    "chatWindow": {
+      "liveClientWindowSizes": [[640, 480], [1280, 960]],
+      "liveLayouts": ["inside", "left", "right"],
+      "liveInGameChatInput": true,
+      "liveRightChatReopenedFromInside": true,
+      "liveRestartRestoredLeftChat": true,
+      "sidePaneTracksWindowSize": true,
+      "legacyPreferencesPreserved": true,
+      "nativeRuntimeSha256": "3dc307f61f99b2a5d5c1a2d0d3c6eb9132b2208d6512a60e25f67e389c34382b"
+    },
+    "targetWindows7MachineTested": false
+  },
   "preview53Checks": {
     "bundledPythonTestsPassed": { "standard": 59, "win7Test": 59 },
     "nativeGameAndChatSizePairsPassed": 16,
