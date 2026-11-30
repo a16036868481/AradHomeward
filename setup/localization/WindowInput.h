@@ -86,15 +86,24 @@ namespace AradWindowInput
         const auto present = (*static_cast<DevicePresent**>(device))[presentSlot];
         const HWND window = target ? target : gameWindow;
         const LONG nativeWidth = CanvasWidth(window);
-        RECT client;
-        if (nativeWidth && !LegacyFullscreen() && ClientArea(window, client))
+        if (pixelPresentationAvailable)
+            AradPixelPresentation::ClearDetachedWindows(gameWindow, chatWindow);
+
+        if (nativeWidth && !LegacyFullscreen())
         {
             // The back buffer contains a fixed canvas for each pane. Scale it
             // to the current client area even while a resize is in flight.
             const RECT canvas = { 0, 0, nativeWidth, gameHeight };
+            const bool isChat = window == chatWindow;
+            RECT client;
+            if (IsIconic(window) || (isChat && IsIconic(gameWindow)) || !IsWindowVisible(window) ||
+                !ClientArea(window, client))
+            {
+                if (pixelPresentationAvailable) AradPixelPresentation::CloseWindow(isChat);
+                return present(device, source, destination, target, dirty);
+            }
             if (pixelPresentationAvailable)
             {
-                const bool isChat = window == chatWindow;
                 if (EqualRect(&canvas, &client))
                     AradPixelPresentation::CloseWindow(isChat);
                 else if (!dirty && AradPixelPresentation::PresentScaled(device, window, canvas, client, isChat))
@@ -205,7 +214,9 @@ namespace AradWindowInput
         }
         if (message == WM_NCDESTROY)
         {
-            AradPixelPresentation::CloseWindow(isChat);
+            // A window callback can run during a Direct3D call. Let the
+            // renderer release its swap chain on the next frame or reset.
+            RemovePropW(window, AradPixelPresentation::scaleMethodProperty);
             if (isChat)
             {
                 RemovePropW(window, chatNativeWidthProperty);

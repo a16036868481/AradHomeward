@@ -6,7 +6,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-`AradHomeward-v2.6.0-preview.51-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.52-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
 
 解压到新文件夹即可试用，原安装目录里的存档可继续保留。双击解压目录最外层的 `AradHomeward.exe` 启动。
 
@@ -36,7 +36,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 ## 当前版本说明
 
-**v2.6.0-preview.51** 在放大游戏画面和右侧聊天框时使用 GPU 边缘重建，改善角色轮廓、场景线条、图标和文字笔画。测试覆盖 16 组游戏画面与聊天框尺寸，包括适屏和全屏。 [验证记录](VALIDATION.json)
+**v2.6.0-preview.52** 等待 Windows 确认客户端进程退出，再关闭后台服务并备份，日志会记录退出码。右侧聊天框收起和恢复时会重新管理渲染资源，放大窗口仍使用 GPU 边缘重建。 [验证记录](VALIDATION.json)
 
 GM 工具的 11 项活动带有效果说明和预设。掉落、通关经验可直接选倍数，组队经验可选额外百分比，金币翻牌可选双倍奖励概率。固定效果的活动可直接开启或关闭。
 

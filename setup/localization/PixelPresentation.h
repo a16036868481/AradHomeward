@@ -13,7 +13,7 @@ namespace AradPixelPresentation
     // Use the D3D8 slots here with the fixed-function constants shared by both.
     enum DeviceMethod : size_t
     {
-        CreateAdditionalSwapChain = 13, Reset = 14, Present = 15, GetBackBuffer = 16,
+        TestCooperativeLevel = 3, CreateAdditionalSwapChain = 13, Reset = 14, Present = 15, GetBackBuffer = 16,
         CreateTexture = 20, CopyRects = 28, SetRenderTarget = 31, GetRenderTarget = 32,
         GetDepthStencilSurface = 33, BeginScene = 34, EndScene = 35, SetViewport = 40, GetViewport = 41,
         SetRenderState = 50, ApplyStateBlock = 54, DeleteStateBlock = 56, CreateStateBlock = 57,
@@ -120,6 +120,12 @@ namespace AradPixelPresentation
     static void CloseWindow(bool isChat)
     {
         Clear(isChat ? chat : game);
+    }
+
+    static void ClearDetachedWindows(HWND gameWindow, HWND chatWindow)
+    {
+        if (game.window && game.window != gameWindow) Clear(game);
+        if (chat.window && chat.window != chatWindow) Clear(chat);
     }
 
     static void ClearEdges(void* device)
@@ -436,6 +442,8 @@ namespace AradPixelPresentation
 
     static bool PresentScaled(void* device, HWND window, const RECT& canvas, const RECT& client, bool isChat)
     {
+        // Leave device-loss handling to the game's ordinary Present/Reset path.
+        if (FAILED(Call<TestCooperativeLevel>(device))) return false;
         if (renderer && renderer != device) ClearDevice(renderer);
         renderer = device;
         auto& output = isChat ? chat : game;

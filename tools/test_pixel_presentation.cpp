@@ -171,6 +171,79 @@ static bool VerifyNativeViewport(void* device, HWND window)
     return restored && method == ScaleMethod::EdgeReconstruction;
 }
 
+static bool VerifyPaneLifecycle(void* device, HWND window)
+{
+    using namespace AradWindowInput;
+    const auto sidebar = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"ACT12 chat test",
+        WS_POPUP, 0, 0, 664, 960, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!sidebar || !SubclassViewport(sidebar, chatProcedure)) return false;
+    gameWindow = window;
+    chatWindow = sidebar;
+    chatNativeWidth = 332;
+    pixelPresentationAvailable = true;
+    ShowWindow(window, SW_SHOWNOACTIVATE);
+    ShowWindow(sidebar, SW_SHOWNOACTIVATE);
+
+    const auto present = [device](HWND target)
+    {
+        return PresentFullFrame(device, nullptr, nullptr, target, nullptr);
+    };
+    const auto scaled = [](HWND target)
+    {
+        return GetPropW(target, scaleMethodProperty) == ULongToHandle(static_cast<DWORD>(ScaleMethod::EdgeReconstruction));
+    };
+    constexpr SIZE sizes[] = {{1280, 960}, {800, 600}, {1280, 960}};
+    for (const auto size : sizes)
+    {
+        const int chatWidth = (332 * size.cy + 240) / 480;
+        if (!SetWindowPos(window, nullptr, 0, 0, size.cx, size.cy, SWP_NOACTIVATE | SWP_NOZORDER) ||
+            !SetWindowPos(sidebar, nullptr, size.cx, 0, chatWidth, size.cy, SWP_NOACTIVATE | SWP_NOZORDER))
+        {
+            std::printf("Could not resize test panes to %ldx%ld.\n", size.cx, size.cy);
+            return false;
+        }
+        const auto gameResult = present(nullptr), chatResult = present(sidebar);
+        if (FAILED(gameResult) || FAILED(chatResult) || !scaled(window) || !scaled(sidebar))
+        {
+            std::printf("Scaled presentation %ldx%ld. Game HRESULT 0x%08lx, chat HRESULT 0x%08lx.\n",
+                size.cx, size.cy, gameResult, chatResult);
+            return false;
+        }
+    }
+
+    ShowWindow(sidebar, SW_HIDE);
+    present(sidebar);
+    if (chat.chain || scaled(sidebar))
+    {
+        std::puts("Hidden chat kept its scaler swap chain.");
+        return false;
+    }
+    ShowWindow(sidebar, SW_SHOWNOACTIVATE);
+    if (FAILED(present(sidebar)) || !scaled(sidebar)) return false;
+
+    ShowWindow(window, SW_SHOWMINNOACTIVE);
+    present(nullptr);
+    present(sidebar);
+    if (!IsIconic(window) || game.chain || chat.chain)
+    {
+        std::puts("Minimized panes kept their scaler swap chains.");
+        return false;
+    }
+    ShowWindow(window, SW_SHOWNOACTIVATE);
+    if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+    if (FAILED(present(nullptr)) || FAILED(present(sidebar)) || !scaled(window) || !scaled(sidebar))
+        return false;
+
+    // WM_NCDESTROY invalidates the pane. Its graphics resources are released
+    // on the rendering path because destruction can occur inside Present.
+    if (!DestroyWindow(sidebar) || chatWindow || !chat.chain)
+    {
+        std::puts("Chat destruction did not defer swap-chain cleanup.");
+        return false;
+    }
+    return SUCCEEDED(present(nullptr)) && !chat.chain && scaled(window);
+}
+
 int main()
 {
     const auto window = CreateWindowExW(WS_EX_NOACTIVATE, L"STATIC", L"ACT12 presentation test", WS_POPUP,
@@ -219,11 +292,16 @@ int main()
         !VerifySize(device.value, window, source.value, description, canvas, {0,0,800,600}, true, false))
         return 6;
     if (!VerifyNativeViewport(device.value, window)) return 7;
+    if (!VerifyPaneLifecycle(device.value, window))
+    {
+        std::puts("Live game/chat presentation lifecycle failed.");
+        return 9;
+    }
     Release(source.value);
     if (FAILED(ResetDevice(device.value, &parameters)) || texture || textureSurface || renderer ||
-        edges.directions || edges.shader)
+        edges.directions || edges.shader || game.chain || chat.chain)
         return 8;
-    std::puts("Input coordinates, native viewport restoration, and device reset verified.");
+    std::puts("Input coordinates, game/chat hide and restore, viewport restoration, and device reset verified.");
     Release(device.value);
     Release(api.value);
     DestroyWindow(window);

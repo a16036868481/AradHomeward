@@ -585,7 +585,7 @@ internal static partial class Dnf60Control
         using(var operation=ControlLocks.Shared.TryOperation())
         using(var mode=new EventWaitHandle(false,EventResetMode.ManualReset,KeepManagementEvent))
         {
-            if(operation==null||mode.WaitOne(0)||HasGameClient())return false;
+            if(operation==null||mode.WaitOne(0)||!ClientExitMonitor.IsClientDefinitelyAbsent(Client))return false;
             Log("BEGIN client-exit");
             StopAll();
             Log("DONE client-exit");
@@ -867,7 +867,7 @@ internal static partial class Dnf60Control
         catch(IOException){}
         catch(UnauthorizedAccessException){}
     }
-    private static void Log(string message)
+    internal static void Log(string message)
     {
         try
         {
@@ -900,7 +900,7 @@ internal sealed class ServerBackgroundContext : ApplicationContext
     private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer {Interval=700};
     private readonly EventWaitHandle quit=new EventWaitHandle(false,EventResetMode.ManualReset,"Local\\AradReturn_Background_Quit_Local");
     private readonly EventWaitHandle keepManagement=new EventWaitHandle(false,EventResetMode.ManualReset,Dnf60Control.KeepManagementEvent);
-    private readonly ClientExitMonitor session=new ClientExitMonitor();
+    private readonly ClientExitMonitor session=new ClientExitMonitor(Dnf60Control.Client,Dnf60Control.Log);
     private string lastSessionState;
     private int cleanupRunning;
     private DateTime retryAfter=DateTime.MinValue;
@@ -913,9 +913,21 @@ internal sealed class ServerBackgroundContext : ApplicationContext
     private void Tick()
     {
         if(quit.WaitOne(0)){if(Interlocked.CompareExchange(ref cleanupRunning,0,0)==0)ExitThread();return;}
-        bool shouldClose=session.Observe(Dnf60Control.HasGameClient(),keepManagement.WaitOne(0),DateTime.UtcNow);
+        bool shouldClose=session.Observe(keepManagement.WaitOne(0),DateTime.UtcNow);
         if(Interlocked.CompareExchange(ref cleanupRunning,0,0)==0&&session.State!=lastSessionState)
-        {lastSessionState=session.State;Dnf60Control.WriteSessionState(session.State,session.State=="armed"?"游戏退出后将自动保存并关闭全部关联组件。":session.State=="management-mode"?"当前保留离线管理，下一次启动游戏服务后恢复自动退出。":"等待本机游戏会话。");}
+        {
+            lastSessionState=session.State;
+            string message;
+            switch(session.State)
+            {
+                case "armed": message="游戏退出后将自动保存并关闭全部关联组件。"; break;
+                case "management-mode": message="当前保留离线管理，下一次启动游戏服务后恢复自动退出。"; break;
+                case "client-status-unavailable": message="暂时无法确认游戏进程状态，后台服务继续运行。"; break;
+                case "waiting-for-client-exit": message="已确认客户端退出，正在等待是否有新游戏会话。"; break;
+                default: message="等待本机游戏会话。"; break;
+            }
+            Dnf60Control.WriteSessionState(session.State,message);
+        }
         if(shouldClose&&DateTime.UtcNow>=retryAfter&&Interlocked.CompareExchange(ref cleanupRunning,1,0)==0)
         {
             Dnf60Control.WriteSessionState("closing","检测到游戏已退出，正在保存并关闭关联组件。");
@@ -967,5 +979,5 @@ internal sealed class ServerBackgroundContext : ApplicationContext
         },IntPtr.Zero);
         return sent;
     }
-    protected override void ExitThreadCore(){timer.Stop();timer.Dispose();quit.Dispose();keepManagement.Dispose();base.ExitThreadCore();}
+    protected override void ExitThreadCore(){timer.Stop();timer.Dispose();session.Dispose();quit.Dispose();keepManagement.Dispose();base.ExitThreadCore();}
 }

@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.52 — 2026-11-30
+
+- Confirm game process exit before shutting down services and backing up saves. Record the process ID and exit code in the control log.
+- Release chat and game rendering resources on the rendering path when windows are hidden, minimized or destroyed. Resume scaled rendering after recovery.
+- 启动器在确认游戏进程退出后再关闭服务和备份。控制日志记录进程 ID 和退出码。
+- 聊天框和游戏窗口隐藏、最小化或关闭时，在渲染流程中释放资源。窗口恢复后继续渲染放大的画面。
+
 ## v2.6.0-preview.51 — 2026-11-30
 
 - Improve outlines and text at enlarged game and chat sizes with a single GPU pass. Retain the compatibility scaler for devices that cannot run the new shader.
