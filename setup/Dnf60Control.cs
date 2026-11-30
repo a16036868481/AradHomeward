@@ -145,6 +145,12 @@ internal static partial class Dnf60Control
         using (ControlLocks.Shared.Operation())
         {
             Log("BEGIN " + action);
+            if (action == "gm" && LanGuestRunning())
+            {
+                LanguageSupport.Load(Root);
+                ReopenGuestTrainer();
+                return;
+            }
             if (action == "server-only" || action == "gm" || action == "legacy-services") StartServices(action!="legacy-services");
             if (action == "login-only") {EnsureLocalIdentity();LoginCommand("ensure");}
             if (action == "start")

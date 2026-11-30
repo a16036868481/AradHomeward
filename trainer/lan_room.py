@@ -25,6 +25,7 @@ from cryptography.x509.oid import NameOID
 
 from bridge import Session, forward_until_closed, installed_server_endpoints
 from lan_network import MAX_ROOM_ADDRESSES, has_room_route, is_room_address, room_interfaces
+from lan_save import HostedSave, SAVE_TIMEOUT, SaveError, read_save, room_save_id, snapshot_hash, write_save
 from local_profiles import account_name, authenticate_local, password_hash
 from relay_config import endpoints
 from runtime_compat import TLS_STREAM_OPTIONS, file_sha256, timeout, to_thread
@@ -33,10 +34,13 @@ from runtime_compat import TLS_STREAM_OPTIONS, file_sha256, timeout, to_thread
 PROTOCOL = 1
 HELLO_LIMIT = 4096
 HANDSHAKE_TIMEOUT = 8
+TRAINER_TIMEOUT = 150
 HEARTBEAT_INTERVAL = 5
 HEARTBEAT_TIMEOUT = 20
 HEARTBEAT_PING = b'P'
 HEARTBEAT_PONG = b'A'
+SAVE_CLOSE = b'F'
+SAVE_ACK = b'K'
 SCENE_BYTES = {'': b'N', 'town': b'T', 'dungeon': b'D'}
 GAME_PORT = 7001
 LOOPBACK = '127.0.0.1'
@@ -71,8 +75,8 @@ def parse_invitation(value):
     return tuple((address, port) for address in dict.fromkeys(addresses)), invitation, pin
 
 
-async def read_message(reader):
-    async with timeout(HANDSHAKE_TIMEOUT):
+async def read_message(reader, seconds=HANDSHAKE_TIMEOUT):
+    async with timeout(seconds):
         size = struct.unpack('!H', await reader.readexactly(2))[0]
         if not 0 < size <= HELLO_LIMIT:
             raise RoomError('lan_incompatible')
@@ -209,6 +213,14 @@ class RoomGuest:
     def __init__(self, identity):
         self.identity = identity
         self.tunnels = set()
+        self.tunnels_closed = asyncio.Event()
+        self.tunnels_closed.set()
+        self.save_received = asyncio.Event()
+        self.portable = self.control_writer = None
+        self.channel = None
+        self.account_id = None
+        self.trainer_lock = asyncio.Lock()
+        self.finishing = False
         self.scene_writer = self.scene_owner = None
         self.scene = ''
 
@@ -223,10 +235,26 @@ class RoomGuest:
         for writer in self.tunnels:
             writer.close()
 
+    async def finish(self):
+        self.finishing = True
+        async with self.trainer_lock:
+            self.close()
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self.tunnels_closed.wait(), 2)
+
+    def trainer_session(self):
+        channel = self.channel
+        if (self.finishing or channel is None or channel.closed or not channel.character_id
+                or not self.account_id or channel.account_id != self.account_id
+                or self.portable is not None and channel.character_id != self.portable.character):
+            return None
+        return channel
+
 
 class RoomHost:
-    def __init__(self, profiles):
+    def __init__(self, profiles, trainer=None):
         self.profiles = profiles
+        self.trainer = trainer
         self.change = asyncio.Lock()
         self.listeners = {}
         self.interfaces = {}
@@ -234,6 +262,7 @@ class RoomHost:
         self.guests = {}
         self.claimed = set()
         self.connections = {}
+        self.closing = False
 
     def status(self):
         return {'open': bool(self.listeners), 'invite': self.invite, 'guests': len(self.guests)}
@@ -285,17 +314,36 @@ class RoomHost:
 
     async def close(self, _request=None):
         async with self.change:
-            listeners, self.listeners = self.listeners, {}
-            self.interfaces = {}
-            self.invite = self.invitation_key = ''
-            for listener in listeners.values():
-                listener.close()
-            for task, writer in tuple(self.connections.items()):
-                writer.close()
-                task.cancel()
-            await asyncio.gather(*self.connections, return_exceptions=True)
-            await asyncio.gather(*(listener.wait_closed() for listener in listeners.values()))
+            self.closing = True
+            try:
+                await self.save_departing_guests()
+            finally:
+                listeners, self.listeners = self.listeners, {}
+                self.interfaces = {}
+                self.invite = self.invitation_key = ''
+                for listener in listeners.values():
+                    listener.close()
+                for task, writer in tuple(self.connections.items()):
+                    writer.close()
+                    task.cancel()
+                await asyncio.gather(*self.connections, return_exceptions=True)
+                await asyncio.gather(*(listener.wait_closed() for listener in listeners.values()))
+                self.closing = False
             return self.status()
+
+    async def save_departing_guests(self):
+        portable = [guest for guest in self.guests.values()
+                    if guest.portable is not None and not guest.save_received.is_set()
+                    and not guest.control_writer.is_closing()]
+        if not portable:
+            return
+        await asyncio.gather(*(guest.finish() for guest in portable))
+        for guest in portable:
+            if not guest.control_writer.is_closing():
+                with suppress(OSError, RuntimeError):
+                    guest.control_writer.write(SAVE_CLOSE)
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(asyncio.gather(*(guest.save_received.wait() for guest in portable)), 5)
 
     async def accept(self, reader, writer):
         peer = writer.get_extra_info('peername')
@@ -311,11 +359,15 @@ class RoomHost:
             request = await read_message(reader)
             if request.get('v') != PROTOCOL:
                 raise RoomError('lan_incompatible')
-            if request.get('op') == 'join':
+            if request.get('op') in ('join', 'join-save'):
                 await self.join(request, reader, writer)
+            elif request.get('op') == 'save':
+                await self.transfer_save(request, reader, writer)
+            elif request.get('op') == 'trainer':
+                await self.trainer_request(request, writer)
             else:
                 await self.tunnel(request, reader, writer)
-        except RoomError as error:
+        except (RoomError, SaveError) as error:
             with suppress(OSError):
                 await write_message(writer, {'ok': False, 'error': str(error)})
         except (OSError, asyncio.TimeoutError, EOFError, ValueError):
@@ -326,7 +378,8 @@ class RoomHost:
 
     async def join(self, request, reader, writer):
         supplied = request.get('key')
-        if not isinstance(supplied, str) or not supplied.isascii() or not hmac.compare_digest(supplied, self.invitation_key):
+        if (self.closing or not isinstance(supplied, str) or not supplied.isascii()
+                or not hmac.compare_digest(supplied, self.invitation_key)):
             raise RoomError('lan_invite_expired')
         if request.get('build') != self.build:
             raise RoomError('lan_incompatible')
@@ -346,23 +399,51 @@ class RoomHost:
         ticket = secrets.token_urlsafe(32)
         guest = RoomGuest(identity)
         heartbeat = request.get('heartbeat') is True
+        portable = request['op'] == 'join-save'
+        if portable and not heartbeat:
+            self.claimed.discard(identity)
+            raise RoomError('lan_incompatible')
+        guest.control_writer = writer
         if heartbeat and request.get('inputScene') is True:
             guest.scene_writer = writer
         try:
+            if portable:
+                try:
+                    realm = await to_thread(room_save_id, self.profiles)
+                except (ValueError, OSError, sqlite3.Error):
+                    raise SaveError('lan_save_invalid') from None
+                await write_message(writer, {'ok': True, 'saveHost': realm})
+                transfer = await read_save(reader)
+                if self.closing:
+                    raise RoomError('lan_invite_expired')
             try:
                 login, secret = await to_thread(guest_credentials, self.profiles, identity, name)
             except (OSError, RuntimeError, ValueError, sqlite3.Error):
                 raise RoomError('lan_guest_account_error') from None
+            if portable:
+                try:
+                    guest.portable = await to_thread(HostedSave, self.profiles, login, identity, name, transfer)
+                except SaveError:
+                    raise
+                except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, OverflowError):
+                    raise SaveError('lan_save_invalid') from None
+            if self.trainer is not None:
+                if guest.portable is not None:
+                    guest.account_id = guest.portable.account
+                else:
+                    guest.account_id = await to_thread(self.trainer_account, identity, login)
+            if self.closing:
+                raise RoomError('lan_invite_expired')
             self.guests[ticket] = guest
             await write_message(writer, {'ok': True, 'account': login, 'secret': secret, 'ticket': ticket,
                                          'tcp': sorted(tcp), 'udp': sorted(udp), 'heartbeat': heartbeat,
-                                         'inputScene': guest.scene_writer is not None})
+                                         'inputScene': guest.scene_writer is not None, 'trainerItems': bool(guest.account_id)})
             if heartbeat:
                 await self.monitor_guest(reader, writer)
             else:
                 await reader.read(1)
         finally:
-            self.guest_left(identity, ticket, guest)
+            await self.guest_left(identity, ticket, guest)
 
     async def monitor_guest(self, reader, writer):
         # A short stall can recover through TCP retransmission. Release the
@@ -374,22 +455,80 @@ class RoomHost:
                 writer.write(HEARTBEAT_PONG)
                 await writer.drain()
 
-    def guest_left(self, identity, ticket, guest):
+    async def guest_left(self, identity, ticket, guest):
         self.guests.pop(ticket, None)
-        self.claimed.discard(identity)
-        guest.close()
+        try:
+            await guest.finish()
+        finally:
+            self.claimed.discard(identity)
+
+    def trainer_account(self, identity, login):
+        digest = hashlib.sha256(bytes.fromhex(identity)).hexdigest()
+        with self.profiles.connect() as db:
+            account = db.execute('''SELECT account_id FROM dnf60_lan_guests JOIN accounts USING(account_id)
+                WHERE player_hash=? AND account_name=? AND gm_enabled=0
+                AND NOT EXISTS (SELECT 1 FROM dnf60_local_profiles WHERE account_id=accounts.account_id)''',
+                                 (digest, login)).fetchone()
+            return account[0] if account else None
+
+    async def trainer_request(self, request, writer):
+        ticket, action = request.get('ticket'), request.get('action')
+        guest = self.guests.get(ticket) if isinstance(ticket, str) else None
+        if self.closing or guest is None or guest.finishing:
+            raise RoomError('lan_invite_expired')
+        if self.trainer is None or not guest.account_id or action not in ('role', 'give'):
+            raise RoomError('lan_items_unavailable')
+        if action == 'role':
+            await write_message(writer, {'ok': True, 'role': await self.trainer(guest, request)})
+            return
+        if guest.trainer_lock.locked():
+            raise RoomError('lan_items_busy')
+        async with guest.trainer_lock:
+            await write_message(writer, {'ok': True})
+            try:
+                result = await self.trainer(guest, request)
+            except (ValueError, RuntimeError, ConnectionError) as error:
+                await write_message(writer, {'ok': False, 'error': str(error)})
+            else:
+                await write_message(writer, {'ok': True, **result})
+
+    async def transfer_save(self, request, reader, writer):
+        ticket = request.get('ticket')
+        guest = self.guests.get(ticket) if isinstance(ticket, str) else None
+        if guest is None or guest.portable is None:
+            raise RoomError('lan_invite_expired')
+        final = request.get('final') is True
+        if final:
+            await guest.finish()
+        try:
+            state = await to_thread(guest.portable.export)
+            digest = snapshot_hash(state)
+        except (sqlite3.Error, OSError):
+            raise SaveError('lan_save_invalid') from None
+        changed = digest != request.get('known')
+        await write_message(writer, {'ok': True, 'sha256': digest, 'changed': changed})
+        if changed:
+            await write_save(writer, state)
+        if final or changed:
+            async with timeout(SAVE_TIMEOUT):
+                if await reader.readexactly(1) == SAVE_ACK:
+                    if final:
+                        guest.save_received.set()
+                    with suppress(sqlite3.Error, OSError):
+                        await to_thread(guest.portable.acknowledge, digest)
 
     async def tunnel(self, request, reader, writer):
         kind, port, ticket = request.get('op'), request.get('port'), request.get('ticket')
         if kind not in ('tcp', 'udp') or type(port) is not int or not isinstance(ticket, str):
             raise RoomError('lan_incompatible')
         guest = self.guests.get(ticket)
-        if guest is None or len(guest.tunnels) >= 24:
+        if guest is None or guest.finishing or len(guest.tunnels) >= 24:
             raise RoomError('lan_invite_expired')
         tcp, udp = self.endpoints()
         if port not in (tcp if kind == 'tcp' else udp):
             raise RoomError('lan_channel_closed')
         guest.tunnels.add(writer)
+        guest.tunnels_closed.clear()
         try:
             if kind == 'tcp':
                 await self.tcp_tunnel(port, reader, writer, guest)
@@ -397,6 +536,8 @@ class RoomHost:
                 await self.udp_tunnel(port, reader, writer)
         finally:
             guest.tunnels.discard(writer)
+            if not guest.tunnels:
+                guest.tunnels_closed.set()
 
     async def tcp_tunnel(self, port, reader, writer, guest):
         try:
@@ -412,7 +553,19 @@ class RoomHost:
                 # It shares quest replies without becoming a local editor session.
                 guest.scene_owner = writer
                 guest.show_scene(writer, '')
-                await Session(None, reader, writer, port, lambda scene: guest.show_scene(writer, scene)).relay_channel(upstream, server)
+                channel = Session(None, reader, writer, port, lambda scene: guest.show_scene(writer, scene))
+                guest.channel = channel
+                try:
+                    await channel.relay_channel(upstream, server)
+                finally:
+                    if guest.scene_owner is writer:
+                        guest.scene_owner = None
+                        guest.channel = None
+                        # A dead dungeon channel leaves an otherwise healthy control
+                        # connection. Wake the existing rejoin flow for this guest.
+                        if (not guest.finishing and channel.in_dungeon and channel.server_disconnected()
+                                and guest.scene_writer is not None):
+                            guest.scene_writer.close()
         finally:
             await close_writer(server)
 

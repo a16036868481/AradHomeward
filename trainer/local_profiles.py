@@ -359,6 +359,9 @@ def main():
         operation = request.get('operation')
         if operation == 'list':
             result = store.state()
+        elif operation == 'lan-characters':
+            from lan_save import local_characters
+            result = local_characters(store)
         elif operation == 'create':
             result = store.create(request.get('name'))
         elif operation == 'login':

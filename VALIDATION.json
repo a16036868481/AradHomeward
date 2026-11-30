@@ -1,8 +1,19 @@
 {
-  "version": "2.6.0-preview.52",
-  "checkedOn": "2026-11-30, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.52",
-  "automatedTestsPassed": 50,
+  "version": "2.6.0-preview.53",
+  "checkedOn": "2026-12-01, Windows 11 build 26300",
+  "automatedTestsCheckedIn": "2.6.0-preview.53",
+  "automatedTestsPassed": 59,
+  "preview53Checks": {
+    "bundledPythonTestsPassed": { "standard": 59, "win7Test": 59 },
+    "nativeGameAndChatSizePairsPassed": 16,
+    "bottomToolbar": {
+      "centeredButtonFramesVerified": 15,
+      "languageArchivesVerified": 5,
+      "liveClientWindowSizes": [[640, 480], [1280, 960]]
+    },
+    "physicalTwoComputerLanTested": false,
+    "targetWindows7MachineTested": false
+  },
   "preview52ExitAndRenderingChecks": {
     "bundledPythonTestsPassed": { "standard": 50, "win7Test": 50 },
     "failedModuleLookupKeepsVerifiedClientRunning": true,

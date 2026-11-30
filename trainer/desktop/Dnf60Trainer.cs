@@ -33,12 +33,19 @@ namespace Dnf60Desktop
     {
         internal static readonly string Root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         internal static readonly string Controller = Path.Combine(Root, InstallPrograms.Controller);
+        internal const string RoomTrainerPortProperty = "AradHomewardRoomTrainerPort";
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int n);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h,int message,IntPtr w,IntPtr l);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr GetProp(IntPtr h, string name);
         [STAThread]
         private static int Main(string[] args)
         {
+            const string roomArgument = "--room-items=";
+            var room = args.FirstOrDefault(arg => arg.StartsWith(roomArgument, StringComparison.Ordinal));
+            int roomPort = 0;
+            if (room != null && (!Int32.TryParse(room.Substring(roomArgument.Length), out roomPort)
+                || roomPort < 1 || roomPort > 65535)) return 1;
 #if PORTABLE
             if (args.Length == 0)
             {
@@ -73,7 +80,9 @@ namespace Dnf60Desktop
                 catch (Exception ex) { File.WriteAllText(Path.Combine(Root,"setup","native-desktop-check-error.txt"),ex.ToString(),Encoding.UTF8);return 1; }
             }
             bool created;
-            using (var instance = new Mutex(true,"Local\\AradReturn_NativeTrainer_Local",out created))
+            string instanceName = "Local\\AradReturn_NativeTrainer_Local";
+            if (roomPort != 0) instanceName += "_Room_" + roomPort.ToString(CultureInfo.InvariantCulture);
+            using (var instance = new Mutex(true,instanceName,out created))
             {
                 if (!created)
                 {
@@ -81,14 +90,15 @@ namespace Dnf60Desktop
                     {
                         try
                         {
-                            if (p.Id!=Process.GetCurrentProcess().Id && String.Equals(p.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase) && p.MainWindowHandle!=IntPtr.Zero)
+                            if (p.Id!=Process.GetCurrentProcess().Id && String.Equals(p.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase) && p.MainWindowHandle!=IntPtr.Zero
+                                && GetProp(p.MainWindowHandle, RoomTrainerPortProperty).ToInt64() == roomPort)
                             { if(args.Contains("--manage"))PostMessage(p.MainWindowHandle,0x8001,IntPtr.Zero,IntPtr.Zero);if(args.Contains("--profile-selected"))PostMessage(p.MainWindowHandle,0x8003,IntPtr.Zero,IntPtr.Zero);ShowWindow(p.MainWindowHandle,9);SetForegroundWindow(p.MainWindowHandle);break; }
                         }
                         catch { }
                     }
                     return 0;
                 }
-                Application.Run(new TrainerWindow(args.Contains("--manage")));
+                Application.Run(new TrainerWindow(args.Contains("--manage"), roomPort));
                 instance.ReleaseMutex();
             }
             return 0;
@@ -112,13 +122,21 @@ namespace Dnf60Desktop
         private string token;
         internal bool HasCharacterAttributes {get;private set;}
         internal bool HasManagement {get;private set;}
-        private const string Base="http://127.0.0.1:8787";
+        private readonly string Base;
+        private readonly bool roomItems;
+
+        internal LocalApi(int roomPort=0)
+        {
+            roomItems = roomPort != 0;
+            Base = "http://127.0.0.1:" + (roomItems ? roomPort : 8787).ToString(CultureInfo.InvariantCulture);
+        }
         internal object Get(string path) { return Request(path,null,false); }
         internal Dictionary<string,object> Bootstrap()
         {
             var b=J.O(Get("/api/bootstrap"));
             if(!String.Equals(J.S(b,"root"),Program.Root,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException(TrainerLanguage.T("连接的修改服务不属于当前游戏目录。"));
-            token=J.S(b,"token");HasCharacterAttributes=J.N(b,"apiVersion")>=2;HasManagement=J.N(b,"apiVersion")>=3;return b;
+            if (J.B(b, "roomItems") != roomItems) throw new InvalidOperationException(LanRoomText.Get("lan_items_unavailable", TrainerLanguage.Locale));
+            token=J.S(b,"token");HasCharacterAttributes=!roomItems&&J.N(b,"apiVersion")>=2;HasManagement=!roomItems&&J.N(b,"apiVersion")>=3;return b;
         }
         internal Dictionary<string,object> Post(string path,Dictionary<string,object> body)
         { if(String.IsNullOrEmpty(token))Bootstrap();return J.O(Request(path,body,true)); }
@@ -150,9 +168,11 @@ namespace Dnf60Desktop
                     if(code==HttpStatusCode.Forbidden && body!=null && retry)
                     { string previous=token;Bootstrap();if(token!=previous)return Request(path,body,false); }
                     try { error=J.S(J.O(serializer.DeserializeObject(error)),"error"); }catch { }
+                    if (roomItems && error.StartsWith("lan_", StringComparison.Ordinal)) error=LanRoomText.Get(error,TrainerLanguage.Locale);
                     throw new InvalidOperationException(String.IsNullOrWhiteSpace(error)?TrainerLanguage.T("游戏服务拒绝了本次操作。"):error,ex);
                 }
-                throw new InvalidOperationException(TrainerLanguage.T("本机游戏服务未连接。请在“服务管理”中启动游戏服务。"),ex);
+                throw new InvalidOperationException(roomItems ? LanRoomText.Get("lan_items_unavailable",TrainerLanguage.Locale)
+                    : TrainerLanguage.T("本机游戏服务未连接。请在“服务管理”中启动游戏服务。"),ex);
             }
         }
         internal byte[] Icon(int id)
@@ -223,7 +243,10 @@ namespace Dnf60Desktop
     {
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr h,int key,ref int value,int size);
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr SendMessage(IntPtr h,int message,IntPtr wParam,string text);
-        private readonly LocalApi api=new LocalApi();
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern bool SetProp(IntPtr h,string name,IntPtr value);
+        private readonly LocalApi api;
+        private readonly bool roomItems;
+        private readonly int roomPort;
         private readonly ConcurrentDictionary<int,Bitmap> images=new ConcurrentDictionary<int,Bitmap>();
         private readonly Dictionary<int,CartEntry> cart=new Dictionary<int,CartEntry>();
         private readonly Dictionary<string,NumericUpDown> characterFields=new Dictionary<string,NumericUpDown>();
@@ -247,8 +270,11 @@ namespace Dnf60Desktop
         private int page=1,pages=1,searchVersion,roleVersion,lastCatalogTotal;
         private string statusRefreshFailure;
 
-        internal TrainerWindow(bool openManagement=false)
+        internal TrainerWindow(bool openManagement=false, int roomPort=0)
         {
+            roomItems = roomPort != 0;
+            this.roomPort = roomPort;
+            api = new LocalApi(roomPort);
             Text=TrainerLanguage.T("阿拉德·归途 · 修改器");Name="AradReturnTrainer";AccessibleName=Text;Font=TrainerLanguage.Font(9);BackColor=Theme.Bg;ForeColor=Theme.Text;
             AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);MinimumSize=new Size(1080,700);
             var area=Screen.PrimaryScreen.WorkingArea;Size=new Size(Math.Min(1320,area.Width-40),Math.Min(880,area.Height-50));StartPosition=FormStartPosition.CenterScreen;
@@ -258,7 +284,7 @@ namespace Dnf60Desktop
             give=Theme.Button("发放所选物品",(s,e)=>RunAction(GiveItems,TrainerLanguage.T("正在发放物品…")),true);
             itemHover=new ItemHoverService(api);startWithManagement=openManagement;BuildLayout();
             TrainerLanguage.Preserve(title);TrainerLanguage.Preserve(meta);TrainerLanguage.Preserve(inventoryInfo);TrainerLanguage.Preserve(give);give.Text=TrainerLanguage.T("发放所选物品");
-            TrainerLanguage.Attach(this);TrainerLanguage.Attach(rolePicker);TrainerLanguage.Attach(cartDialog);TrainerLanguage.AttachToolTip(tips,this);
+            TrainerLanguage.Attach(this);if(rolePicker!=null)TrainerLanguage.Attach(rolePicker);TrainerLanguage.Attach(cartDialog);TrainerLanguage.AttachToolTip(tips,this);
             TrainerLanguage.Changed+=RefreshLanguage;Disposed+=(sender,args)=>TrainerLanguage.Changed-=RefreshLanguage;
             itemHover.Attach(catalog,r=>ItemTipTarget.Catalogue(r.Tag as Dictionary<string,object>));
             itemHover.Attach(cartGrid,r=>ItemTipTarget.Pending(r.Tag as CartEntry));
@@ -275,10 +301,15 @@ namespace Dnf60Desktop
             FormClosing+=(s,e)=>{if(busy){e.Cancel=true;SetStatus(closeAfterGameExit?TrainerLanguage.T("游戏已退出，正在完成当前保存后自动关闭…"):TrainerLanguage.T("正在完成当前操作，请稍后再关闭。"),!closeAfterGameExit);}else{statusTimer.Stop();searchTimer.Stop();}};
             Disposed+=(s,e)=>{itemHover.Dispose();if(rolePicker!=null)rolePicker.Dispose();if(cartDialog!=null)cartDialog.Dispose();tips.Dispose();foreach(var image in images.Values)image.Dispose();};
         }
-        protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int dark=0;DwmSetWindowAttribute(Handle,20,ref dark,4);}catch { }}
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (roomItems) SetProp(Handle, Program.RoomTrainerPortProperty, new IntPtr(roomPort));
+            try{int dark=0;DwmSetWindowAttribute(Handle,20,ref dark,4);}catch { }
+        }
         protected override void WndProc(ref Message m)
         {
-            if(m.Msg==0x8003){accountSwitchPending=true;if(loaded&&!busy)BeginInvoke((Action)FollowSelectedAccount);}
+            if(m.Msg==0x8003&&!roomItems){accountSwitchPending=true;if(loaded&&!busy)BeginInvoke((Action)FollowSelectedAccount);}
             if(m.Msg==0x8001&&admin!=null)OpenControl();
             if(m.Msg==0x8002)
             {
@@ -420,7 +451,7 @@ namespace Dnf60Desktop
                 Dictionary<string,object> boot=null;
                 bool start=false;
                 try { boot=await Task.Run(()=>api.Bootstrap()); }
-                catch { start=true; }
+                catch { if (roomItems) throw; start=true; }
                 if(start)
                 {
                     SetStatus(TrainerLanguage.T("正在启动本机游戏服务，请稍候…"),false);
@@ -430,10 +461,13 @@ namespace Dnf60Desktop
                 careers.AddRange(J.Rows(boot["careers"]));
                 var initialProfile=J.V(boot,"selectedProfile") as Dictionary<string,object>;selectedLocalProfileId=initialProfile==null?"":J.S(initialProfile,"id");
                 foreach(var c in careers.GroupBy(x=>J.N(x,"job")).Select(x=>x.First()))job.Items.Add(new Choice(J.N(c,"job"),J.S(c,"jobName")));
-                loaded=true;await LoadRoles();await LoadCatalogTask();await RefreshStatus();statusTimer.Start();admin.SetReady(api.HasManagement);
-                SetStatus(TrainerLanguage.T("本机服务已连接，修改前会自动备份。"),false);
+                loaded=true;
+                if (!roomItems) await LoadRoles();
+                await LoadCatalogTask();await RefreshStatus();statusTimer.Start();
+                if(admin!=null)admin.SetReady(api.HasManagement);
+                SetStatus(roomItems ? RoomText("lan_items_help") : TrainerLanguage.T("本机服务已连接，修改前会自动备份。"),false);
             },TrainerLanguage.T("正在连接本机服务…"));
-            if(loaded)NavigateSection(startWithManagement?4:0,0);
+            if(loaded&&!roomItems)NavigateSection(startWithManagement?4:0,0);
         }
         private async void RunAction(Func<Task> action,string message){await RunActionTask(action,message);}
         private async Task RunActionTask(Func<Task> action,string message)
@@ -531,6 +565,27 @@ namespace Dnf60Desktop
         }
         private void UpdateRoleState(bool online,bool attached)
         {roleState.Text=attached?TrainerLanguage.T("● 在线 · 已接入"):online?TrainerLanguage.T("● 在线 · 待接入"):TrainerLanguage.T("● 角色离线");roleState.ForeColor=attached?Theme.Green:Theme.Muted;notice.Text=attached?TrainerLanguage.T("在线城镇可即时修改。所有修改前均保存角色快照。"):online?TrainerLanguage.T("请关闭客户端，再通过桌面“一键开始”重新进入，以接入在线修改服务。"):TrainerLanguage.T("离线角色可保存数据与发放邮件，进入角色后生效。");}
+
+        private static string RoomText(string key) { return LanRoomText.Get(key, TrainerLanguage.Locale); }
+
+        private bool CanGiveInRoom { get { return selected != null && J.B(selected, "town"); } }
+
+        private void BindRoomRole(Dictionary<string,object> role)
+        {
+            int previous = selected == null ? 0 : J.N(selected, "character_id");
+            selected = role;
+            if (previous != (role == null ? 0 : J.N(role, "character_id")))
+            {
+                cart.Clear();BindCart();SyncChecks();
+            }
+            title.Text = role == null ? RoomText("lan_items_waiting") : J.S(role, "name");
+            meta.Text = role == null ? "" : TrainerLanguage.Content(CareerName(role)) + "  ·  Lv." + J.N(role,"level");
+            roleState.Text = role == null ? TrainerLanguage.T("未选择") : CanGiveInRoom ? TrainerLanguage.T("● 在线 · 已接入") : RoomText("lan_items_town");
+            roleState.ForeColor = CanGiveInRoom ? Theme.Green : Theme.Muted;
+            give.Text = role == null ? TrainerLanguage.T("发放所选物品") : TrainerLanguage.F("发放到 {0}", J.S(role, "name"));
+            give.Enabled = CanGiveInRoom;
+            catalogReview.Enabled = CanGiveInRoom && cart.Count > 0;
+        }
         private async Task RefreshStatus()
         {
             if(statusBusy||IsDisposed||Disposing)return;statusBusy=true;
@@ -541,6 +596,18 @@ namespace Dnf60Desktop
                 catch (InvalidOperationException error)
                 {
                     var requestError = error.InnerException as WebException;
+                    if (roomItems)
+                    {
+                        if (IsDisposed || Disposing) return;
+                        if (!busy) BindRoomRole(null);
+                        if (requestError != null && requestError.Status != WebExceptionStatus.ProtocolError)
+                        {
+                            closeAfterGameExit = true;
+                            if (!busy) BeginInvoke((Action)Close);
+                        }
+                        SetStatus(error.Message, true);
+                        return;
+                    }
                     if (requestError == null || requestError.Status == WebExceptionStatus.ProtocolError) throw;
                     if (IsDisposed || Disposing) return;
                     serviceState.Text=TrainerLanguage.T("● 游戏服务已停止");
@@ -549,7 +616,15 @@ namespace Dnf60Desktop
                     return;
                 }
 
-                if(IsDisposed||Disposing)return;var bridge=J.O(data["bridge"]);
+                if(IsDisposed||Disposing)return;
+                if (roomItems)
+                {
+                    if (!busy || selected == null) BindRoomRole(J.V(data, "role") as Dictionary<string,object>);
+                    serviceState.Text = RoomText("lan_items_connected");
+                    serviceState.ForeColor = Theme.Green;
+                    return;
+                }
+                var bridge=J.O(data["bridge"]);
                 bool ready=J.B(bridge,"ready");serviceState.Text=ready?TrainerLanguage.T("● 本机服务就绪"):TrainerLanguage.T("● 等待服务启动");serviceState.ForeColor=ready?Theme.Green:Theme.Muted;
                 if(selected!=null){int id=RequireRole();bool on=((IEnumerable)data["online"]).Cast<object>().Any(x=>Convert.ToInt32(x)==id),attached=((IEnumerable)bridge["characters"]).Cast<object>().Any(x=>Convert.ToInt32(x)==id);UpdateRoleState(on,attached);}
                 else if(loaded&&!busy&&!rolePicker.Visible&&((IEnumerable)data["online"]).Cast<object>().Any())await LoadRoles();
@@ -610,7 +685,7 @@ namespace Dnf60Desktop
                 bool stack=J.B(entry.Item,"stackable");if(stack){entry.Type=0;entry.Level=0;entry.Attribute=0;}int row=cartGrid.Rows.Add(ImageFor(entry.Id),J.S(entry.Item,"name"),entry.Count,Theme.Modes[entry.Type],entry.Level,entry.Type>0?entry.Attribute:0,"移除");cartGrid.Rows[row].Tag=entry;cartGrid.Rows[row].Cells["name"].Style.ForeColor=Theme.Rarity(J.N(entry.Item,"rarity"));
                 if(stack)foreach(string col in new[]{"mode","level","attribute"}){var cell=new DataGridViewTextBoxCell();cartGrid.Rows[row].Cells[col]=cell;cell.Value="—";cell.ReadOnly=true;cell.Style.ForeColor=Theme.Muted;}
             }
-            cartCount.Text=TrainerLanguage.F("已选物品  {0}",cart.Count);if(catalogSelectionSummary!=null){catalogSelectionSummary.Text=TrainerLanguage.F("已选 {0} 种物品",cart.Count);catalogReview.Enabled=cart.Count>0;}binding=false;
+            cartCount.Text=TrainerLanguage.F("已选物品  {0}",cart.Count);if(catalogSelectionSummary!=null){catalogSelectionSummary.Text=TrainerLanguage.F("已选 {0} 种物品",cart.Count);catalogReview.Enabled=cart.Count>0&&(!roomItems||CanGiveInRoom);}binding=false;
         }
         private void ValidateCartCell(object sender,DataGridViewCellValidatingEventArgs e)
         {
@@ -633,7 +708,13 @@ namespace Dnf60Desktop
         {
             int id=RequireRole();if(!cartGrid.EndEdit())throw new InvalidOperationException(TrainerLanguage.T("请先修正物品数量或装备等级。"));if(cart.Count==0)throw new InvalidOperationException(TrainerLanguage.T("请先勾选要发放的物品。"));
             var entries=cart.Values.Select(x=>J.D("id",x.Id,"count",x.Count,"enhanceType",x.Type,"enhanceLevel",x.Level,"enhanceValue",x.Attribute)).ToArray();
-            var result=await Task.Run(()=>api.Post("/api/give",J.D("id",id,"items",entries)));cart.Clear();BindCart();SyncChecks();await FetchRole(id);SetStatus(J.S(result,"message"),J.B(result,"partial"));
+            var result=await Task.Run(()=>api.Post("/api/give",J.D("id",id,"items",entries)));
+            cart.Clear();BindCart();SyncChecks();
+            if (roomItems) cartDialog.Hide();
+            else await FetchRole(id);
+            string message=TrainerLanguage.T(J.S(result,"message"));
+            if (J.B(result,"syncPending")) message+="  "+RoomText("lan_items_sync_pending");
+            SetStatus(message,J.B(result,"partial"));
         }
         private async Task EditBag()
         {
@@ -663,6 +744,12 @@ namespace Dnf60Desktop
         private void RefreshLanguage(object sender,EventArgs args)
         {
             if(IsDisposed)return;itemHover.Hide();
+            if (roomItems)
+            {
+                workspaceTitle.Text=RoomText("lan_items_title");workspaceDescription.Text=RoomText("lan_items_help");
+                BindRoomRole(selected);
+                return;
+            }
             foreach(var b in navButtons)if(b!=null)b.Invalidate();roles.Invalidate();catalog.Invalidate();bag.Invalidate();cartGrid.Invalidate();history.Invalidate();
             if(selected!=null){title.Text=J.S(selected,"name");meta.Text=TrainerLanguage.F("账号 {0}  ·  {1}  ·  Lv.{2}  ·  角色 {3}",J.S(selected,"profile_name"),TrainerLanguage.Content(CareerName(selected)),J.S(selected,"level"),J.N(selected,"character_id"));give.Text=TrainerLanguage.F("发放到 {0}",J.S(selected,"name"));inventoryInfo.Text=TrainerLanguage.F("{0} 件物品 · {1}",bag.Rows.Count,J.S(selected,"name"));UpdateRoleState(J.B(selected,"online"),J.B(selected,"attached"));}
             else{title.Text=TrainerLanguage.T("选择要管理的角色");meta.Text=TrainerLanguage.T("账号、职业与等级");inventoryInfo.Text=TrainerLanguage.T("请选择角色");give.Text=TrainerLanguage.T("发放所选物品");}

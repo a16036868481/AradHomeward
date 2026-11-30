@@ -4,15 +4,19 @@
 
 1. 房主进入「多人模式 → 创建房间」，新建或选中本地账号，再点「创建房间」。
 2. 房间开放后点「复制邀请」，发给朋友。同一条邀请可以用于普通局域网和虚拟局域网。
-3. 朋友进入「多人模式 → 加入房间」，粘贴完整邀请、填写玩家名称，再点「连接房间并进入游戏」。游戏会自动选择可用连接。进入频道列表后，双方选择同一个频道。
+3. 朋友进入「多人模式 → 加入房间」，粘贴完整邀请，从「角色存档」选自己的本地角色，再点「连接房间并进入游戏」。双方进入同一个频道，即可组队。
 
-房主可从修改器的「概览」重新打开房间窗口。房主电脑保存来宾角色和进度。每次重新开放房间会生成新邀请。关闭房间或退出房主游戏会断开来宾。
+本地角色的等级、金币、装备、背包和角色仓库、宠物、技能及任务会带进房间。进度在游玩期间和退出时同步回本机，回到单人模式可用原角色继续。账号点券、邮件、拍卖和公会关系属于各自的存档。请在离开房间前领取想带走的邮件附件。
 
-掉线后，「重新加入房间」会保留上次的邀请和玩家名。房主已重新开房时，粘贴新邀请，再用原玩家名继续。
+要继续以前在房主电脑上创建的来宾角色，选「使用房主保存的来宾角色」，再输入原来的玩家名称。房主可从修改器的「概览」重新打开房间窗口。每次重新开放房间都会生成新邀请。
+
+进房间后，来宾的 GM 工具会打开「房间物品发放」。在城镇或赛丽亚房间选中要发放的道具，在清单里填写数量和强化等级，再发给自己当前的角色。成功领取的物品直接进背包。背包放不下的附件可以在该房间的邮箱领取。带本地角色加入时，发放完成后会尝试立即把进度同步回本机。
+
+掉线后，「重新加入房间」会保留上次选择。尚未同步的进度仍可用同一个角色回到原房主的房间取回。房主重开时，粘贴新邀请即可。
 
 ## 升级并保留存档
 
-房主和来宾都把新版完整解压到各自的新文件夹。退出游戏并等待本机服务关闭，在旧目录用 **存档管理 → 导出存档**，再到新目录选择 **存档管理 → 导入存档**。房主的存档包含来宾角色和进度。来宾自己的导出文件包含用于找回进度的玩家身份。导入后，用原玩家名和房主的新邀请加入。
+房主和来宾都把新版完整解压到各自的新文件夹。退出游戏并等待本机服务关闭，在旧目录用 **存档管理 → 导出存档**，再到新目录选择 **存档管理 → 导入存档**。来宾的导出文件包含已同步的本地角色进度和来宾身份。继续房主保存的来宾角色时，用原玩家名和房主的新邀请加入。
 
 旧版没有存档管理时，房主可从 `backups/` 选一份退出备份中的 `dnf_a12.sqlite` 导入。来宾可从自己的旧目录将 `setup/private/lan-player.key` 复制到全新安装的对应位置。
 
@@ -22,14 +26,18 @@ Use the same game version on both PCs. On the same site, connect to the same Wi-
 
 1. The host opens **Multiplayer → Host a room**, creates or selects an account, then chooses **Host a room**.
 2. When the room opens, choose **Copy invitation** and share it. The same invitation works on a shared local or virtual LAN.
-3. Guests open **Multiplayer → Join a room**, paste the full invitation, enter a player name and choose **Connect and play**. The game selects an available connection automatically. Choose the same channel in the game.
+3. Guests open **Multiplayer → Join a room**, paste the full invitation and choose a local role under **Character save**. Select **Connect and play**. Enter the same channel to form a party.
 
-The host can reopen the room window from the trainer's **Overview** page. The host PC saves guest progress. Reopening the room creates a fresh invitation. Closing the room or exiting the host game disconnects guests.
+Your level, gold, equipment, inventory, character vault, pets, skills and quests travel with the character. Progress syncs back to your PC during play and when you leave, so you can continue in single-player. Account cash, mail, auctions and guild membership belong to their respective saves. Claim any mail attachments you want to take home before leaving.
 
-After a disconnect, **Rejoin room** remembers the last invitation and player name. If the host reopened the room, paste the new invitation and keep the same player name.
+To continue a guest character you previously created in that room, choose **Use a guest character saved by the host** and enter your original player name. The host can reopen the room window from the trainer's **Overview** page. Each reopening creates a fresh invitation.
+
+After joining, the guest's trainer opens **Room item grants**. In town or Seria’s room, choose items, review quantities and upgrades, then grant them to your current character. Received items go into your inventory. Attachments that do not fit can be collected from the mailbox in that room. When you bring a local character, the game attempts to sync your progress back home immediately after each delivery.
+
+After a disconnect, **Rejoin room** remembers your choice. Rejoin the same host with the same character to recover progress that was still syncing. Paste the new invitation if the host reopened the room.
 
 ## Upgrade and keep saves
 
-Both players extract the new version to a new folder. Exit the game and let its local services close. Use **Manage saves → Export save** in the old installation, then **Manage saves → Import save** in the new one. The host's save carries guest characters and progress. A guest's own export carries the player identity used to load that progress. After importing, reuse the same player name with the host's new invitation.
+Both players extract the new version to a new folder. Exit the game and let its local services close. Use **Manage saves → Export save** in the old installation, then **Manage saves → Import save** in the new one. A guest's export includes their synced local characters and guest identity. To resume a guest character saved by the host, reuse the original player name with the new invitation.
 
 For releases without **Manage saves**, the host can import `dnf_a12.sqlite` from an exit backup under `backups/`. The guest can copy `setup/private/lan-player.key` from their old folder to the corresponding path in a fresh installation.

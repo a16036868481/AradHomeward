@@ -5,10 +5,11 @@
 Only the installed local server is accepted. No process memory access, external
 endpoints, game binary patches, authentication bypass, or password logging.
 """
-import asyncio, ctypes, ctypes.wintypes as wt, logging, socket, sqlite3, struct, zlib
+import asyncio, ctypes, ctypes.wintypes as wt, logging, socket, sqlite3, struct, time, zlib
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from assets import GAME, u32
+import account_vault as vault
 from pet_evolution import EVOLUTIONS
 from relay_config import relay_tcp_port
 from input_scene import InputScene
@@ -34,6 +35,19 @@ PET_EVOLUTION_REWARD = 10
 CHARACTER_INFO = 2
 CREATURE_EXPERIENCE = 102
 CREATURE_ITEM_LIST = 105
+ITEM_LIST = 13
+UPDATE_ITEM_LIST = 14
+MOVE_ITEMSPACE = 19
+SORT_ITEM = 20
+MAIL_EXTRACT_ITEM = 98
+MAIL_CHANGE_STATE = 144
+INVENTORY_COMMANDS = {MOVE_ITEMSPACE, SORT_ITEM, MAIL_EXTRACT_ITEM, MAIL_CHANGE_STATE}
+ITEM_LOCK_LIST = 270
+ITEM_LOCK_ACTIONS = {286, 287, 288}
+VAULT_VIEW = 0xf810
+VAULT_TRANSFER = 0xf811
+VAULT_MOVES = {0xf813: MOVE_ITEMSPACE, 0xf814: SORT_ITEM, 0xf823: MOVE_ITEMSPACE, 0xf824: SORT_ITEM}
+VAULT_MARKER = b'\xf1AradVault\x05\x9e'
 # Native notifications for dungeon info and map start, including tower and altar.
 DUNGEON_LOAD_NOTICES = {28, 29, 154, 155, 225, 226}
 # The native server uses this failure reply when a room transfer is unavailable.
@@ -52,6 +66,29 @@ def command(id,body,sequence):
 def notification(id,body):
     body = (body + b'\0'*4).translate(ENC)
     return struct.pack('<BHI',0,id,7+len(body)) + body
+
+
+def reply(opcode, body):
+    return struct.pack('<BHI', 1, opcode, 7 + len(body)) + body.translate(ENC)
+
+
+def inventory_body(space, rows, capacity=8):
+    out = bytearray((space,))
+    if space == vault.CARGO:
+        out += struct.pack('<H', capacity)
+    out += struct.pack('<H', len(rows))
+    for row in rows:
+        quality = row.get('quality_seed', -1)
+        additional = row.get('creature_uid', 0) or (quality if quality >= 0 else row['item_count'])
+        if space == 1:
+            expires = row.get('expires_at', 0)
+            additional = max(1, min(2147483647, expires - int(time.time()))) if expires else 0
+        out += struct.pack('<HIIBHBIBH', row['slot_index'], row['item_key'], additional, row.get('item_attr', 0),
+                           row.get('durability', 0), row.get('sealed', 0), row.get('enchant_card', 0),
+                           row.get('enhance_type', 0), row.get('enhance_value', 0))
+        if space == 1:
+            out += struct.pack('<I', 30) + row.get('avatar_sockets', b'\0' * 30)
+    return bytes(out)
 
 
 def creature_list_body(rows):
@@ -149,9 +186,15 @@ class Session:
         self.lock=asyncio.Lock(); self.operation_lock=asyncio.Lock()
         self.client_write_lock = asyncio.Lock()
         self.seq=0; self.account_id=0; self.character_id=0; self.pending_character=0; self.actor_id=0
+        self.injecting = False
         self.pending={}; self.closed=False; self.in_dungeon=False
         self.death_state = None
         self.pet_refresh = b''
+        self.shared_vault = False
+        self.vault_serial = 0
+        self.native_item_commands = []
+        self.item_commands_done = asyncio.Event()
+        self.item_commands_done.set()
         self.scene_changed = scene_changed or (InputScene(GAME.parent).set if bridge else None)
 
     def publish_scene(self):
@@ -170,12 +213,8 @@ class Session:
         except DISCONNECTED: pass
         except Exception as e: LOG.warning('connection port=%s: %s',self.port,e)
         finally:
-            self.closed = True
             self.bridge.sessions.discard(self)
-            for future in self.pending.values():
-                if not future.done():
-                    future.set_exception(ConnectionError('游戏连接已断开'))
-            self.pending.clear()
+            self.close_commands()
             writers = [writer for writer in (self.writer, self.server_writer) if writer is not None]
             for writer in writers:
                 writer.close()
@@ -219,8 +258,23 @@ class Session:
             await forward_until_closed(self.from_client(), self.from_server())
         finally:
             self._channel_sessions.discard(self)
+            self.close_commands()
+            if self.in_dungeon and self.character_id and self.server_disconnected():
+                LOG.warning('native game channel disconnected in dungeon port=%s character=%s mode=%s',
+                            self.port, self.character_id, 'local' if self.bridge else 'lan')
             if self.scene_changed:
                 self.scene_changed('')
+
+    def close_commands(self):
+        self.closed = True
+        for future in self.pending.values():
+            if not future.done():
+                future.set_exception(ConnectionError('游戏连接已断开'))
+        self.pending.clear()
+
+    def server_disconnected(self):
+        reader = self.server_reader
+        return reader is not None and (reader.at_eof() or reader.exception() is not None)
 
     async def send_to_client(self, packet):
         async with self.client_write_lock:
@@ -236,11 +290,39 @@ class Session:
             if frame_type == 1 and id == MOVE_MAP and self.death_state is not None:
                 await self.send_to_client(MOVE_MAP_DENIED)
                 continue
+            if frame_type == 1 and id == VAULT_VIEW:
+                await self.select_vault(encrypted)
+                continue
+            if frame_type == 1 and id == VAULT_TRANSFER:
+                if len(encrypted) == 19 and encrypted.startswith(VAULT_MARKER):
+                    source, slot, item = struct.unpack_from('<BHI', encrypted, len(VAULT_MARKER))
+                    if source in vault.BAGS or source == vault.CARGO:
+                        target = 0 if source == vault.CARGO else vault.CARGO
+                        body = struct.pack('<BHIIBHI', source, slot, item, 0, target, 65535, 0)
+                        await self.handle_vault_command(MOVE_ITEMSPACE, body, False, all_items=True)
+                continue
+            if frame_type == 1 and (id in VAULT_MOVES or self.shared_vault and id in (MOVE_ITEMSPACE, SORT_ITEM)):
+                native = VAULT_MOVES.get(id, id)
+                body = aes(encrypted) if len(encrypted) in (16, 32) else b''
+                if not body or (native == MOVE_ITEMSPACE and len(body) < 22):
+                    await self.send_to_client(reply(native, b'\0\x15\2\2'))
+                    continue
+                touches_cargo = (body[0] == vault.CARGO or native == MOVE_ITEMSPACE and body[11] == vault.CARGO)
+                if touches_cargo:
+                    await self.handle_vault_command(native, body, id in (0xf823, 0xf824))
+                    continue
+                id = native
+                h = h[:1] + struct.pack('<H', id) + h[3:]
+            if (frame_type == 1 and self.shared_vault and id in ITEM_LOCK_ACTIONS
+                    and len(encrypted) == 16 and aes(encrypted)[0] == vault.CARGO):
+                await self.send_to_client(reply(id, b'\0\x13' + (b'\0'*4 if id == 287 else b'')))
+                continue
             async with self.lock:
-                sequence = self.seq if self.bridge else struct.unpack_from('<H', h, 11)[0]
-                if self.bridge:
+                sequence = struct.unpack_from('<H', h, 11)[0]
+                if self.bridge or self.injecting:
+                    sequence = self.seq
                     h = h[:11] + struct.pack('<H', sequence)
-                    self.seq = (self.seq + 1) & 65535
+                self.seq = (sequence + 1) & 65535
                 packet = h + encrypted
                 if frame_type == 1 and id == SELECT_CHARACTER and len(encrypted) == 16:
                     body = aes(encrypted)
@@ -258,7 +340,116 @@ class Session:
                         if operation == FINISH_QUEST and quest in EVOLUTIONS and count > 1:
                             # One equipped pet can evolve once in a turn-in.
                             packet = command(id, struct.pack('<4H', operation, quest, choice, 1) + body[8:], sequence)
+                if frame_type == 1 and id in INVENTORY_COMMANDS:
+                    self.native_item_commands.append(id)
+                    self.item_commands_done.clear()
                 self.server_writer.write(packet); await self.server_writer.drain()
+
+    def vault_notice(self, body, records=None):
+        marker = VAULT_MARKER + struct.pack('<IB', self.vault_serial, int(self.shared_vault))
+        special_items = bytearray(15)
+        for slot, record in (records or {}).items():
+            space, begin, _, _ = record['placement']
+            if space != 0 or begin >= 169:
+                special_items[slot // 8] |= 1 << (slot % 8)
+        return notification(ITEM_LIST, body + marker + special_items)
+
+    def vault_inventory(self, db, bag=None, pets=False):
+        character, account = self.character_id, self.account_id
+        personal = vault.owner_capacity(db, account, character)
+        records = vault.account_rows(db, account) if self.shared_vault else {}
+        if self.shared_vault:
+            rows = [dict(record['item'], slot_index=slot) for slot, record in records.items()]
+            cargo_capacity = vault.capacity(db, account)
+        else:
+            rows = [dict(r) for r in db.execute('SELECT * FROM character_items WHERE character_id=? AND item_space=2',
+                                               (character,))]
+            cargo_capacity = personal
+        packets = b''
+        if pets:
+            creatures = db.execute('SELECT * FROM character_creatures WHERE character_id=? ORDER BY creature_uid',
+                                   (character,)).fetchall()
+            if len(creatures) <= 255:
+                packets += notification(CREATURE_ITEM_LIST, creature_list_body(creatures))
+        if bag is not None:
+            inventory = [dict(r) for r in db.execute('SELECT * FROM character_items WHERE character_id=? AND item_space=?',
+                                                    (character, bag))]
+            if bag == 0:
+                currency = db.execute('SELECT gold,revival_coins,win_points FROM characters WHERE character_id=?',
+                                      (character,)).fetchone()
+                inventory = [dict(slot_index=i, item_key=i, item_count=value) for i, value in enumerate(currency)] + inventory
+            packets += notification(ITEM_LIST, inventory_body(bag, inventory))
+        packets += self.vault_notice(inventory_body(vault.CARGO, rows, cargo_capacity), records)
+        return packets + self.vault_locks(db, records)
+
+    def vault_locks(self, db, records=None):
+        locks = [(space, slot, expires) for space, slot, expires in db.execute(
+            'SELECT item_space,slot_index,unlock_at FROM character_item_locks WHERE character_id=?',
+            (self.character_id,)) if not self.shared_vault or space != vault.CARGO]
+        if self.shared_vault:
+            records = vault.account_rows(db, self.account_id) if records is None else records
+            locks += [(vault.CARGO, slot, record['lock']) for slot, record in records.items()
+                      if record['lock'] is not None]
+        body = bytearray()
+        count = 0
+        now = int(time.time())
+        for space, slot, expires in locks:
+            if expires and expires <= now:
+                continue
+            count += 1
+            body += struct.pack('<BHB', space, slot, 2 if expires else 1)
+            if expires:
+                body += struct.pack('<I', min(expires - now, 0xffffffff))
+        return notification(ITEM_LOCK_LIST, struct.pack('<H', count) + body)
+
+    async def select_vault(self, body):
+        if len(body) != 17 or not body.startswith(VAULT_MARKER) or body[-1] not in (0, 1):
+            return
+        serial, shared = struct.unpack_from('<IB', body, len(VAULT_MARKER))
+        if not self.character_id or not self.account_id:
+            return
+        try:
+            await asyncio.wait_for(self.item_commands_done.wait(), REPLY_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            shared = self.shared_vault
+        previous = self.shared_vault, self.vault_serial
+        self.shared_vault, self.vault_serial = bool(shared) and not self.in_dungeon, serial
+        try:
+            with connect_db() as db:
+                packet = self.vault_inventory(db)
+        except (sqlite3.Error, ValueError, OSError, KeyError, struct.error):
+            self.shared_vault, self.vault_serial = previous
+            LOG.exception('cannot load account warehouse')
+            return
+        await self.send_to_client(packet)
+
+    async def handle_vault_command(self, opcode, body, blocked, *, all_items=False):
+        if opcode == MOVE_ITEMSPACE:
+            source, source_slot, item, amount, target, target_slot, target_key = struct.unpack_from('<BHIIBHI', body)
+            denied = b'\0\x15' + bytes((source, target))
+        else:
+            denied = b'\0\x12\2'
+        if blocked or not self.shared_vault or self.in_dungeon or not self.account_id or not self.character_id:
+            await self.send_to_client(reply(opcode, denied))
+            return
+        try:
+            with connect_db() as db:
+                if opcode == SORT_ITEM:
+                    vault.compact(db, self.account_id, self.character_id)
+                    result, refresh = b'\1\2', self.vault_inventory(db)
+                else:
+                    space, slot, amount = vault.move(db, self.account_id, self.character_id, source, source_slot,
+                                                     item, None if all_items else amount, target, target_slot, target_key)
+                    bag = space if source == vault.CARGO else source
+                    result = struct.pack('<BBHIBH', 1, source, source_slot, amount, space, slot)
+                    refresh = self.vault_inventory(db, bag if bag in vault.BAGS else None, bag == 7)
+        except vault.VaultError:
+            await self.send_to_client(reply(opcode, denied))
+        except (sqlite3.Error, ValueError, OSError, KeyError, struct.error, OverflowError):
+            LOG.exception('account warehouse operation failed')
+            await self.send_to_client(reply(opcode, denied))
+        else:
+            await self.send_to_client(reply(opcode, result) + refresh)
 
     async def prepare_character_selection(self, index):
         if not self.account_id or self.character_id or self.pending_character:
@@ -312,6 +503,20 @@ class Session:
             elif type==0 and (id in (3, FINISH_LOADING_NOTICE, CHANGE_CHARAC_LIVE) or id in DUNGEON_LOAD_NOTICES):
                 self.observe_scene(id, encrypted.translate(DEC))
             packet = h + encrypted
+            if type == 0 and self.account_id and self.character_id:
+                if id == ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
+                    if self.shared_vault:
+                        with connect_db() as db:
+                            packet = self.vault_inventory(db)
+                    else:
+                        body = encrypted.translate(DEC)
+                        packet = self.vault_notice(body[:-4])
+                elif self.shared_vault and id == UPDATE_ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
+                    with connect_db() as db:
+                        packet = self.vault_inventory(db)
+                elif self.shared_vault and id == ITEM_LOCK_LIST:
+                    with connect_db() as db:
+                        packet = self.vault_locks(db)
             if type == 0 and id == CHARACTER_INFO and self.pet_refresh:
                 details = encrypted[:5].translate(DEC)
                 if details == struct.pack('<BHH', 1, 1, self.actor_id):
@@ -320,6 +525,10 @@ class Session:
                     packet += self.pet_refresh
                     self.pet_refresh = b''
             await self.send_to_client(packet)
+            if type == 1 and id in self.native_item_commands:
+                self.native_item_commands.remove(id)
+                if not self.native_item_commands:
+                    self.item_commands_done.set()
 
     def pet_evolution_reply(self, body):
         if not self.character_id or len(body) < 10 or body[0] != 1:
@@ -365,6 +574,7 @@ class Session:
             self.in_dungeon = False
             self.death_state = None
             self.pet_refresh = b''
+            self.shared_vault, self.vault_serial = False, 0
             LOG.info('local online character=%s account=%s', self.character_id, self.account_id)
             self.publish_scene()
         elif opcode == RETURN_SELECT_CHARACTER and body[:2] == b'\x01\x00':
@@ -372,6 +582,7 @@ class Session:
             self.in_dungeon = False
             self.death_state = None
             self.pet_refresh = b''
+            self.shared_vault, self.vault_serial = False, 0
             self.publish_scene()
         elif opcode == 38 and body[:2] == b'\0\0':
             # The native server acknowledges area changes only after leaving a dungeon.
@@ -416,6 +627,7 @@ class Session:
         self.pending[id] = future
         sent = False
         try:
+            self.injecting = True
             self.server_writer.write(command(id, body, self.seq))
             sent = True
             self.seq = (self.seq + 1) & 65535

@@ -7,31 +7,60 @@ import struct
 import sys
 import zlib
 
+from PIL import Image, ImageEnhance
+
 # The portable interpreter uses a ._pth file and omits the script directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from localize_popup_captions import Npk, digest, replace_image, write_spec
 
 
 BUTTONS = 'sprite/interface/mainhud_chn.img'
+NAVIGATION = 'sprite/interface/globalnavigation/'
+BUTTON_STATES = 3
+# The popup sprites contain the complete icons to the left of their captions.
+NAVIGATION_ICONS = (
+    ('myinfomenu', 0, 22, (11, 10)),
+    ('communitymenu', 8, 20, (11, 12)),
+    ('contentsmenu', 0, 22, (11, 12)),
+    ('servicemenu', 0, 19, (11, 14)),
+    ('systemmenu', 0, 22, (11, 12)),
+)
+BUTTON_FRAMES = len(NAVIGATION_ICONS) * BUTTON_STATES
+PREVIOUS_BUTTON_PATCH = 'localization/sprites/hud-button-rims.img'
 WINDOW = 'sprite/interface/windowcommon.img'
 MINIMAP = 'sprite/interface/minimap.img'
 SPRITE_MANIFEST = 'localization/sprites/manifest.json'
-REFERENCES = 3
-BUTTON_FRAMES = 15
 BACKING_FRAME = 172  # Used by HudMenu.h.
 MINIMAP_HEADING_FRAME = 170  # Used by DungeonMinimap.h.
 LORIEN_FLOOR_ROWS = 35
 
 
-def repair_rims(archives, image):
+def center_navigation_buttons(archives, image):
     raw, frames = archives.img(image)
     if len(frames) != 18 or any(
             (f.get('w'), f.get('h'), f.get('mw'), f.get('mh'), f.get('x'), f.get('y'))
             != (13, 18, 13, 18, 0, 0) for f in frames[:BUTTON_FRAMES]):
         raise ValueError('The five navigation button sprites have an unexpected layout.')
 
-    rims = ((0, 0, 13, 1), (0, 17, 13, 18), (0, 1, 1, 17), (12, 1, 13, 17))
-    references = [archives.image(image, index) for index in range(REFERENCES)]
+    backings = []
+    for state in range(2):
+        backing = archives.image(image, state)
+        # The first icon leaves a clean blue column just inside its left rim.
+        # Extend that gradient across the interior and keep the original rim.
+        interior = backing.crop((1, 1, 2, 17)).resize((11, 16), Image.Resampling.NEAREST)
+        backing.paste(interior, (1, 1))
+        backings.append(backing)
+
+    icons = []
+    for menu, index, caption_start, size in NAVIGATION_ICONS:
+        source = archives.image(NAVIGATION + menu + '.img', index)
+        icon = source.crop((0, 0, caption_start, source.height))
+        # Ignore the outer shadow when finding the visual center of the icon.
+        bounds = icon.getchannel('A').point(lambda alpha: 255 if alpha >= 96 else 0).getbbox()
+        if bounds is None:
+            raise ValueError(f'Missing navigation icon in {menu}.')
+        icons.append(icon.crop(bounds).resize(size, Image.Resampling.BOX))
+
     descriptors, pixels = [], []
     for index, frame in enumerate(frames):
         if 'link' in frame:
@@ -40,13 +69,16 @@ def repair_rims(archives, image):
         offset = frame['offset']
         packed = raw[offset:offset + frame['length']]
         encoding, compression = frame['fmt'], frame['comp']
-        if REFERENCES <= index < BUTTON_FRAMES:
-            glyph = archives.image(image, index)
-            reference = references[index % REFERENCES]
-            for rect in rims:
-                glyph.paste(reference.crop(rect), rect)
+        if index < BUTTON_FRAMES:
+            button, state = divmod(index, BUTTON_STATES)
+            glyph = icons[button]
+            tile = backings[int(state == 1)].copy()
+            # Odd widths and even heights give equal pixel margins on both sides.
+            tile.alpha_composite(glyph, ((tile.width - glyph.width) // 2, (tile.height - glyph.height) // 2))
+            if state == 2:
+                tile = ImageEnhance.Brightness(tile).enhance(0.76)
             encoding, compression = 16, 6
-            packed = zlib.compress(glyph.tobytes('raw', 'BGRA'))
+            packed = zlib.compress(tile.tobytes('raw', 'BGRA'))
         descriptors.append(struct.pack(
             '<9i', encoding, compression, frame['w'], frame['h'], len(packed),
             frame['x'], frame['y'], frame['mw'], frame['mh']))
@@ -126,7 +158,7 @@ def rebuild(base, patches):
     return archive
 
 
-def append_shared_sprites(root, spec, replacements):
+def update_shared_sprites(root, spec, replacements):
     base_path = root / spec['base']
     base = base_path.read_bytes()
     if digest(base) != spec['baseSha256']:
@@ -134,8 +166,8 @@ def append_shared_sprites(root, spec, replacements):
 
     archives = Npk(base_path.parent, all_archives=True)
     count, = struct.unpack_from('<I', base, 16)
-    known_images = {item['image'] for item in spec['images']}
-    entries, additions = [], []
+    known_images = {item['image']: item for item in spec['images']}
+    entries, updates = [], {}
     for image, filename, render, frames in replacements:
         source, offset, size = archives.entries[image]
         if source != base_path:
@@ -147,14 +179,20 @@ def append_shared_sprites(root, spec, replacements):
         ref = {**entry, 'patch': 'localization/sprites/' + filename, 'patchSha256': digest(payload),
                'changedFrames': frames}
         if image in known_images:
-            read_patch(root, ref)
-            if ('zh-Hans' not in spec['languages']
-                    or any(ref not in variant['patches'] for variant in spec['languages'].values())):
+            previous = [patch for variant in spec['languages'].values()
+                        for patch in variant['patches'] if patch['image'] == image]
+            if (known_images[image] != entry or 'zh-Hans' not in spec['languages']
+                    or len(previous) != len(spec['languages'])):
+                raise ValueError(f'The installed sprite patch differs from this build: {image}')
+            if all(patch == ref for patch in previous):
+                read_patch(root, ref)
+                continue
+            if image != BUTTONS or any(patch['patch'] != PREVIOUS_BUTTON_PATCH for patch in previous):
                 raise ValueError(f'The installed sprite patch differs from this build: {image}')
         else:
             entries.append(entry)
-            additions.append((ref, payload))
-    if not additions:
+        updates[image] = (ref, payload)
+    if not updates:
         return False
 
     spec['languages'].setdefault('zh-Hans', {'patches': [], 'clientSha256': spec['baseSha256']})
@@ -163,17 +201,18 @@ def append_shared_sprites(root, spec, replacements):
         previous = rebuild(base, patches)
         if digest(previous) != variant['clientSha256']:
             raise ValueError(f'Could not rebuild {base_path.name} for {language}.')
-        # Apply the shared image at its original offset along with the other images.
-        # Other changes can move its entry, so do not apply it to the rebuilt archive.
-        archive = rebuild(base, patches + additions)
+        # Reapply the shared images at their original offsets with the other patches.
+        patches = [(ref, payload) for ref, payload in patches if ref['image'] not in updates]
+        patches.extend(updates.values())
+        archive = rebuild(base, patches)
         accepted = set(variant.get('acceptedPreviousHashes', ()))
         accepted.add(variant['clientSha256'])
         variant['clientSha256'] = digest(archive)
         variant['acceptedPreviousHashes'] = sorted(accepted - {variant['clientSha256']})
-        variant['patches'].extend(ref for ref, _ in additions)
+        variant['patches'] = [ref for ref, _ in patches]
     spec['images'].extend(entries)
     spec['unchangedEntriesVerified'] = count - len(spec['images'])
-    for ref, data in additions:
+    for ref, data in updates.values():
         patch_path = root / ref['patch']
         temporary = patch_path.with_suffix('.next')
         temporary.write_bytes(data)
@@ -189,12 +228,12 @@ def prepare(root):
     if map_spec is None:
         raise ValueError('Missing Lorien map archive definition.')
 
-    hud_changed = append_shared_sprites(root, spec, (
-        (BUTTONS, 'hud-button-rims.img', repair_rims, list(range(REFERENCES, BUTTON_FRAMES))),
+    hud_changed = update_shared_sprites(root, spec, (
+        (BUTTONS, 'hud-button-centering.img', center_navigation_buttons, list(range(BUTTON_FRAMES))),
         (WINDOW, 'hud-menu-backing.img', add_backing_tile, [BACKING_FRAME]),
         (MINIMAP, 'minimap-heading.img', add_minimap_heading, [MINIMAP_HEADING_FRAME]),
     ))
-    floor_changed = append_shared_sprites(root, map_spec, (
+    floor_changed = update_shared_sprites(root, map_spec, (
         (f'sprite/map/01tile0{i}.img', f'lorien-floor-{i}.img', extend_lorien_floor, [0])
         for i in range(4)
     ))

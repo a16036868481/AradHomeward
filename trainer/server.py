@@ -7,10 +7,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from assets import ROOT, GAME, Npk, Pvf
-from bridge import Bridge, connect_db
+from bridge import Bridge, MAIL_CHANGE_STATE, MAIL_EXTRACT_ITEM, REPLY_TIMEOUT_SECONDS, connect_db, inventory_body
 from admin import AdminService, checked_path
 from local_profiles import ProfileStore
-from lan_room import RoomHost
+from lan_room import RoomError, RoomHost, TRAINER_TIMEOUT
 from display_locale import names as locale_names, matches as locale_matches, public_page as locale_public_page
 from runtime_compat import to_thread
 from login_service import management_request
@@ -23,7 +23,6 @@ HELPER_VERSION='2.6.0'
 TOKEN=secrets.token_urlsafe(32)
 BRIDGE=Bridge()
 PROFILES=ProfileStore(ROOT)
-ROOM=RoomHost(PROFILES)
 CATALOG=json.loads((HERE/'catalog.json').read_text(encoding='utf-8'))
 ITEMS={i['id']:i for i in CATALOG}
 TOOLTIPS=json.loads((HERE/'item-tooltips.json').read_text(encoding='utf-8')) if (HERE/'item-tooltips.json').exists() else {}
@@ -225,17 +224,6 @@ def offline_growth_edit(body):
     return dict(body, values=merged)
 
 
-def inventory_body(space,rows,capacity=8):
-    out=bytearray(struct.pack('<B',space))
-    if space==2:out.extend(struct.pack('<H',capacity))
-    out.extend(struct.pack('<H',len(rows)))
-    for r in rows:
-        additional=r.get('creature_uid',0) or (r.get('quality_seed',-1) if r.get('quality_seed',-1)>=0 else r['item_count'])
-        if space==1: additional=0 if not r.get('expires_at') else max(1,min(2147483647,r['expires_at']-int(time.time())))
-        out.extend(struct.pack('<HIIBHBIBH',r['slot_index'],r['item_key'],additional,r.get('item_attr',0),r.get('durability',0),r.get('sealed',0),r.get('enchant_card',0),r.get('enhance_type',0),r.get('enhance_value',0)))
-        if space==1:out.extend(struct.pack('<I',30)+r.get('avatar_sockets',b'\0'*30))
-    return bytes(out)
-
 async def notify_currency(s,r):
     rows=[dict(slot_index=n,item_key=n,item_count=r[k]) for n,k in enumerate(('gold','revival_coins','win_points'))]
     await s.notify(14,inventory_body(0,rows))
@@ -397,13 +385,28 @@ def grant_item(item_id):
     return item
 
 
-async def give_items(body):
-    id=integer(body.get('id'),'角色编号',1,2147483647);r=role(id);s=require_session(id)
-    auto_receive = s is not None and bool(r['gm_enabled'])
+async def give_items(body, *, guest=None):
+    id=integer(body.get('id'),'角色编号',1,2147483647)
+    s=guest.trainer_session() if guest else require_session(id)
+
+    def check_target():
+        if guest and (s is None or s is not guest.trainer_session() or s.character_id != id):
+            raise RoomError('lan_items_role_changed')
+        if s.in_dungeon and guest:
+            raise RoomError('lan_items_town')
+        s.require_town()
+
+    if guest:
+        check_target()
+    r=role(id)
+    if guest and r['account_id'] != guest.account_id:
+        raise RoomError('lan_items_role_changed')
+    auto_receive = s is not None and (guest is not None or bool(r['gm_enabled']))
     requested=body.get('items')
     if not isinstance(requested,list) or not 1<=len(requested)<=64:raise ValueError('每批请选择 1～64 种物品')
     requests=[]
     for entry in requested:
+        if not isinstance(entry,dict):raise ValueError('物品发放参数无效')
         item=grant_item(integer(entry.get('id'),'物品编号',3,2147483647))
         count=integer(entry.get('count',1),'数量',1,1000000)
         level,type,value=item_options(entry)
@@ -430,7 +433,7 @@ async def give_items(body):
         # attachment has been received. The native delete command refuses
         # unclaimed attachments and does not affect any other mail.
         try:
-            await s.inject(144,struct.pack('<IH',mail,0))
+            await s.inject(MAIL_CHANGE_STATE,struct.pack('<IH',mail,0))
             cleaned.append(mail)
         except Exception:
             try:
@@ -445,13 +448,18 @@ async def give_items(body):
     try:
         if auto_receive:
             async with s.operation_lock:
-                async with s.lock:await s.barrier()
+                async with s.lock:
+                    if guest is None:
+                        await s.barrier()
+                    else:
+                        await asyncio.wait_for(s.item_commands_done.wait(), REPLY_TIMEOUT_SECONDS)
                 for i,(item,count,level,type,value) in enumerate(requests):
                     async with s.lock:
-                        s.require_town()
+                        check_target()
                         mail=await send_one(i,item,count,level,type,value);sent.append(mail)
                         try:
-                            await s.inject(98,struct.pack('<I',mail))
+                            check_target()
+                            await s.inject(MAIL_EXTRACT_ITEM,struct.pack('<I',mail))
                         except Exception:
                             # An acknowledgement can be lost after the server
                             # commits the attachment. Never suggest re-sending
@@ -480,6 +488,27 @@ async def give_items(body):
     if cleanup_pending:message+=f'；{len(cleanup_pending)} 封已领取邮件暂未清理，物品已到账，请勿重复发放'
     event=record('批量发物品',id,message,backup['path'],{'mails':sent,'received':received,'pending':pending,'cleaned':cleaned,'cleanupPending':cleanup_pending,'requested':[{'id':r[0]['id'],'count':r[1]} for r in requests],'error':failure})
     return {'message':message,'event':event,'sent':len(sent),'received':len(received),'pending':len(pending),'cleaned':len(cleaned),'cleanupPending':len(cleanup_pending),'partial':bool(failure or cleanup_pending)}
+
+
+async def room_trainer(guest, request):
+    if request['action'] == 'role':
+        session = guest.trainer_session()
+        if session is None:
+            return None
+        # Expose the joined character's display fields, excluding login and host data.
+        character = role(session.character_id)
+        result = {name: character[name] for name in ('character_id', 'name', 'level', 'job', 'grow_type', 'awakening_type')}
+        return dict(result, online=True, attached=True, town=not session.in_dungeon)
+    rows = request.get('items')
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 64 or any(
+            not isinstance(row, list) or len(row) != 5 for row in rows):
+        raise ValueError('每批请选择 1～64 种物品')
+    fields = ('id', 'count', 'enhanceType', 'enhanceLevel', 'enhanceValue')
+    result = await give_items({'id': request.get('id'), 'items': [dict(zip(fields, row)) for row in rows]}, guest=guest)
+    return {key: result[key] for key in ('message', 'sent', 'received', 'pending', 'partial')}
+
+
+ROOM=RoomHost(PROFILES, room_trainer)
 
 async def edit_inventory(body):
     id=integer(body.get('id'),'角色编号',1,2147483647);r=role(id);s=require_session(id)
@@ -581,7 +610,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','private, max-age=86400' if type=='image/png' else 'no-store')
         self.send_header('Referrer-Policy','no-referrer');self.end_headers();self.wfile.write(data)
     def allowed(self):
-        if self.headers.get('Host','') not in (f'127.0.0.1:{PORT}',f'localhost:{PORT}'):
+        port = self.server.server_port
+        if self.headers.get('Host','') not in (f'127.0.0.1:{port}',f'localhost:{port}'):
             self.send(403,{'error':'仅允许本机地址'});return False
         return True
     def do_GET(self):
@@ -678,6 +708,80 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,KeyError,RuntimeError,ConnectionError) as e:self.send(400,{'error':str(e)})
         except concurrent.futures.TimeoutError:self.send(504,{'error':'操作仍在处理中，请查看操作记录，勿重复点击'})
         except Exception as e:LOG.exception('post');self.send(500,{'error':str(e)})
+
+class RoomItemHandler(Handler):
+    def request_room(self, action, **fields):
+        operation = self.server.guest.trainer_request(action, **fields)
+        try:
+            task = asyncio.run_coroutine_threadsafe(operation, self.server.loop)
+        except RuntimeError:
+            operation.close()
+            raise RoomError('lan_items_unavailable') from None
+        return task.result(timeout=TRAINER_TIMEOUT + 36 if action == 'give' else 15)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path in ('/api/items', '/api/item') or path.startswith('/icons/') and path.endswith('.png'):
+            return super().do_GET()
+        if not self.allowed():
+            return
+        try:
+            if path == '/api/bootstrap':
+                return self.send(200, {'token': self.server.token, 'root': str(ROOT), 'apiVersion': 4,
+                                       'roomItems': True, 'careers': [{k: v for k, v in c.items() if k != 'skills'} for c in CAREERS]})
+            if path not in ('/api/status', '/api/roles', '/api/role'):
+                return self.send(404, {'error': '接口不存在'})
+            character = self.request_room('role').get('role')
+            if path == '/api/status':
+                return self.send(200, {'roomItems': True, 'role': character})
+            if path == '/api/roles':
+                return self.send(200, [character] if character else [])
+            query = parse_qs(urlparse(self.path).query)
+            if not character or int(query.get('id', ['0'])[0]) != character['character_id']:
+                return self.send(409, {'error': 'lan_items_role_changed'})
+            return self.send(200, character)
+        except (RoomError, ValueError) as error:
+            self.send(400, {'error': str(error)})
+        except (OSError, asyncio.TimeoutError, concurrent.futures.TimeoutError, EOFError):
+            self.send(503, {'error': 'lan_unreachable'})
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        if self.path != '/api/give':
+            return self.send(404, {'error': '接口不存在'})
+        if (self.headers.get('X-DNF60-Token') != self.server.token
+                or self.headers.get('Origin') not in (None, f'http://127.0.0.1:{self.server.server_port}')):
+            return self.send(403, {'error': '请求令牌无效，请重新连接修改器'})
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 16384:
+                raise ValueError('请求长度无效')
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict) or not isinstance(payload.get('items'), list) or not 1 <= len(payload['items']) <= 64:
+                raise ValueError('每批请选择 1～64 种物品')
+            item_id = integer(payload.get('id'), '角色编号', 1, 2147483647)
+            items = []
+            for item in payload['items']:
+                if not isinstance(item, dict):
+                    raise ValueError('物品发放参数无效')
+                level, kind, value = item_options(item)
+                items.append([integer(item.get('id'), '物品编号', 3, 2147483647),
+                              integer(item.get('count', 1), '数量', 1, 1000000), kind, level, value])
+            self.send(200, self.request_room('give', id=item_id, items=items))
+        except (ValueError, RoomError) as error:
+            self.send(400, {'error': str(error)})
+        except (OSError, asyncio.TimeoutError, concurrent.futures.TimeoutError, EOFError):
+            self.send(503, {'error': 'lan_items_unconfirmed'})
+
+
+def start_room_trainer(guest, loop):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), RoomItemHandler)
+    server.guest, server.loop, server.token = guest, loop, secrets.token_urlsafe(32)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
 
 def main():
     (ROOT/'logs').mkdir(exist_ok=True)

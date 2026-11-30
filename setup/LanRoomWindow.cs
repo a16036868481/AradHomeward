@@ -6,12 +6,23 @@ using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
+internal sealed class LanCharacterChoice
+{
+    internal readonly int? Id;
+    private readonly string label;
+
+    internal LanCharacterChoice(int? id, string label) { Id = id; this.label = label; }
+    public override string ToString() { return label; }
+}
+
 internal sealed class LanRoomWindow : Form
 {
     private readonly Color field = Color.FromArgb(46, 50, 58), gold = Color.FromArgb(224, 182, 105);
     private readonly TextBox invite = new TextBox(), player = new TextBox();
     private readonly Label status = new Label(), heading = new Label(), guide = new Label();
     private readonly Label guests = new Label();
+    private readonly Label playerLabel = new Label();
+    private readonly ComboBox character = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
     private readonly FlowLayoutPanel actions = new FlowLayoutPanel();
     private readonly Button primary, copy = new Button();
     private readonly Timer refresh = new Timer { Interval = 3000 };
@@ -29,14 +40,14 @@ internal sealed class LanRoomWindow : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = hosting ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(565, hosting ? 226 : 312);
+        ClientSize = new Size(565, hosting ? 226 : 372);
         MinimizeBox = MaximizeBox = false;
         ShowInTaskbar = hosting;
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22, 18, 22, 16), RowCount = hosting ? 5 : 8, ColumnCount = 1 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22, 18, 22, 16), RowCount = hosting ? 5 : 10, ColumnCount = 1 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (int height in hosting ? new[] { 37, 44, 29, 44 } : new[] { 36, 45, 23, 32, 23, 32, 44 })
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+        foreach (int height in hosting ? new[] { 37, 44, 29, 44 } : new[] { 36, 45, 23, 32, 23, 34, 0, 0, 44 })
+            layout.RowStyles.Add(height == 0 ? new RowStyle(SizeType.AutoSize) : new RowStyle(SizeType.Absolute, height));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         heading.Dock = guide.Dock = DockStyle.Fill;
@@ -54,13 +65,18 @@ internal sealed class LanRoomWindow : Form
         else
         {
             layout.Controls.Add(LabelFor("lan_invite"), 0, 2);
-            layout.Controls.Add(LabelFor("lan_name"), 0, 4);
+            layout.Controls.Add(LabelFor("lan_role"), 0, 4);
+            StyleField(character, TextFor("lan_role"));
+            layout.Controls.Add(character, 0, 5);
+            playerLabel.Text = TextFor("lan_name");
+            playerLabel.AutoSize = true;
+            layout.Controls.Add(playerLabel, 0, 6);
             StyleField(invite, TextFor("lan_invite"));
             invite.MaxLength = 512;
             StyleField(player, TextFor("lan_name"));
             player.MaxLength = 24;
             layout.Controls.Add(invite, 0, 3);
-            layout.Controls.Add(player, 0, 5);
+            layout.Controls.Add(player, 0, 7);
         }
         actions.Dock = DockStyle.Fill;
         actions.FlowDirection = FlowDirection.RightToLeft;
@@ -74,7 +90,7 @@ internal sealed class LanRoomWindow : Form
         }
         actions.Controls.Add(primary);
         if (!hosting) AddCancelButton();
-        int actionRow = hosting ? 3 : 6;
+        int actionRow = hosting ? 3 : 8;
         layout.Controls.Add(actions, 0, actionRow);
         status.Dock = DockStyle.Fill;
         status.AutoEllipsis = true;
@@ -93,14 +109,32 @@ internal sealed class LanRoomWindow : Form
         CancelButton = cancel;
     }
 
-    internal LanRoomWindow(string suggestedName, string previousInvite = "", Process previousGame = null) : this(false)
+    internal LanRoomWindow(string suggestedName, List<LanCharacterChoice> choices, string previousInvite = "",
+        Process previousGame = null, int? previousCharacter = null, bool saved = false) : this(false)
     {
         player.Text = suggestedName;
         invite.Text = previousInvite;
+        foreach (var choice in choices) character.Items.Add(choice);
+        character.Items.Add(new LanCharacterChoice(null, TextFor("lan_host_save")));
+        character.SelectedIndexChanged += (s, e) =>
+        {
+            bool hostSave = !SelectedCharacter.HasValue;
+            player.Visible = playerLabel.Visible = hostSave;
+            int height = hostSave ? 372 : 318;
+            if (IsHandleCreated)
+                using (var graphics = CreateGraphics()) height = (int)Math.Ceiling(height * graphics.DpiY / 96);
+            ClientSize = new Size(ClientSize.Width, height);
+            guide.Text = previousGame == null
+                ? TextFor(hostSave ? "lan_join_guide" : "lan_carry_guide")
+                : TextFor(hostSave ? "lan_disconnected"
+                    : saved ? "lan_saved_disconnect" : "lan_carry_disconnect");
+        };
+        character.SelectedIndex = previousGame == null ? 0
+            : (previousCharacter.HasValue ? choices.FindIndex(choice => choice.Id == previousCharacter) : choices.Count);
+        if (character.SelectedIndex < 0) character.SelectedIndex = choices.Count;
         if (previousGame != null)
         {
             Text = heading.Text = TextFor("lan_reconnect");
-            guide.Text = TextFor("lan_disconnected");
             StyleButton(primary, "lan_reconnect", true);
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = true;
@@ -108,9 +142,14 @@ internal sealed class LanRoomWindow : Form
         }
         primary.Click += async (s, e) => await Work(async () =>
         {
-            await Dnf60Control.StartLanGuest(invite.Text.Trim(), player.Text, SetStatus, previousGame);
+            await Dnf60Control.StartLanGuest(invite.Text.Trim(), player.Text, SelectedCharacter, choices, SetStatus, previousGame);
             DialogResult = DialogResult.OK;
         });
+    }
+
+    private int? SelectedCharacter
+    {
+        get { var choice = character.SelectedItem as LanCharacterChoice; return choice == null ? null : choice.Id; }
     }
 
     internal LanRoomWindow(Func<string, Dictionary<string,object>, Dictionary<string,object>> request) : this(true)
@@ -166,7 +205,7 @@ internal sealed class LanRoomWindow : Form
 
     private void UpdateActions()
     {
-        primary.Enabled = invite.Enabled = player.Enabled = !busy;
+        primary.Enabled = invite.Enabled = player.Enabled = character.Enabled = !busy;
         copy.Enabled = !busy && opened && !String.IsNullOrEmpty(invitation);
         var cancel = CancelButton as Button;
         if (cancel != null) cancel.Enabled = !busy;

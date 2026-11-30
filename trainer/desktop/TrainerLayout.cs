@@ -55,7 +55,8 @@ namespace Dnf60Desktop
             var logo=Theme.Label(TrainerLanguage.T("阿拉德·归途"),16,Color.FromArgb(244,191,96));logo.Font=new Font(logo.Font,FontStyle.Bold);logo.Location=new Point(10,32);
             var tag=Theme.Label(TrainerLanguage.T("本机角色与物品管理"),8,Color.FromArgb(133,153,180));tag.Location=new Point(12,72);brand.Controls.Add(logo);brand.Controls.Add(tag);
             var nav=new Panel {Dock=DockStyle.Top,Height=360};
-            for(int i=5;i>=0;i--){int choice=i;var b=new NavigationButton {Kind=i,Text=sectionNames[i],Caption=sectionCaptions[i],AccessibleName=sectionNames[i]};b.Click+=(s,e)=>NavigateSection(choice,selectedSubpages[choice]);tips.SetToolTip(b,sectionNames[i]+Environment.NewLine+sectionCaptions[i]);nav.Controls.Add(b);navButtons[i]=b;}
+            if (!roomItems)
+                for(int i=5;i>=0;i--){int choice=i;var b=new NavigationButton {Kind=i,Text=sectionNames[i],Caption=sectionCaptions[i],AccessibleName=sectionNames[i]};b.Click+=(s,e)=>NavigateSection(choice,selectedSubpages[choice]);tips.SetToolTip(b,sectionNames[i]+Environment.NewLine+sectionCaptions[i]);nav.Controls.Add(b);navButtons[i]=b;}
             var foot=new Panel {Dock=DockStyle.Bottom,Height=126};serviceState.AutoSize=false;serviceState.SetBounds(8,11,174,36);serviceState.Font=new Font(Font.FontFamily,9);foot.Controls.Add(serviceState);
             var help=new LinkLabel {Text=TrainerLanguage.T("使用说明"),LinkColor=Color.FromArgb(157,176,204),ActiveLinkColor=Color.White,VisitedLinkColor=Color.FromArgb(157,176,204),AutoSize=true,Location=new Point(10,58),LinkBehavior=LinkBehavior.HoverUnderline};help.LinkClicked+=(s,e)=>AdminUi.Dialog(this,TrainerLanguage.T("使用说明"),TrainerDisplay.HelpText());foot.Controls.Add(help);
             var version=Theme.Label("ACT12  /  v"+typeof(TrainerWindow).Assembly.GetName().Version.ToString(3),8,Color.FromArgb(91,112,139));version.Location=new Point(10,89);foot.Controls.Add(version);
@@ -70,9 +71,10 @@ namespace Dnf60Desktop
             meta.Location=new Point(68,39);meta.AutoSize=false;meta.AutoEllipsis=true;meta.Size=new Size(600,20);context.Controls.Add(meta);
             roleState.Location=new Point(690,22);roleState.Font=new Font(Font.FontFamily,9);context.Controls.Add(roleState);
             var chooseRole=Theme.Button("切换角色",(s,e)=>ShowRolePicker(),false);chooseRole.AutoSize=false;chooseRole.Size=new Size(148,33);context.Controls.Add(chooseRole);
+            chooseRole.Visible = !roomItems;
             Action alignContext=()=>{
                 chooseRole.Location=new Point(context.Width-164,18);
-                int stateLeft=chooseRole.Left-roleState.PreferredWidth-14;
+                int stateLeft=(roomItems ? context.Width : chooseRole.Left)-roleState.PreferredWidth-14;
                 roleState.Location=new Point(stateLeft,27);
                 title.Width=Math.Max(0,stateLeft-title.Left-12);
                 meta.Width=Math.Max(0,stateLeft-meta.Left-12);
@@ -84,7 +86,20 @@ namespace Dnf60Desktop
             status.Dock=DockStyle.Fill;status.TextAlign=ContentAlignment.MiddleLeft;status.AutoEllipsis=true;status.Font=new Font(Font.FontFamily,8.5f);status.ForeColor=Theme.Muted;status.Text=TrainerLanguage.T("正在连接本机服务…");status.AccessibleName=TrainerLanguage.T("操作状态");status.DoubleClick+=(s,e)=>{if(status.Text.Length>70)AdminUi.Dialog(this,TrainerLanguage.T("操作详情"),status.Text);};
             var bottom=new Panel {Dock=DockStyle.Bottom,Height=36};bottom.Controls.Add(status);bottom.Controls.Add(activity);
             work.Controls.Add(tabs);main.Controls.Add(work);main.Controls.Add(subNavigation);main.Controls.Add(contextOuter);main.Controls.Add(header);main.Controls.Add(bottom);Controls.Add(main);Controls.Add(sidebar);
-            BuildCatalog();BuildBag();BuildAttributes();BuildCareer();BuildHistory();
+            BuildCatalog();
+            if (roomItems)
+            {
+                activeSection = 2;
+                breadcrumb.Text = TrainerLanguage.T("物品管理");
+                workspaceTitle.Text = RoomText("lan_items_title");
+                workspaceDescription.Text = RoomText("lan_items_help");
+                tabs.SelectedIndex = 0;
+                subNavigation.Visible = false;
+                BindRoomRole(null);
+                ResumeLayout(true);
+                return;
+            }
+            BuildBag();BuildAttributes();BuildCareer();BuildHistory();
             admin=new AdminPanel(api,RequireRole,RunActionTask,SetStatus,async()=>{if(selected!=null)await FetchRole(J.N(selected,"character_id"));},itemHover);admin.UseIntegratedNavigation();var adminHost=PagePanel();adminHost.Controls.Add(admin);AddTab("服务管理",adminHost);BuildDashboard();
             tabs.SelectedIndex=6;BuildSubNavigation();navButtons[0].Active=true;navButtons[0].Invalidate();BuildRolePicker();ResumeLayout(true);
         }
@@ -143,7 +158,7 @@ namespace Dnf60Desktop
         private async Task RefreshWorkspace()
         {
             if(busy)return;if(tabs.SelectedIndex==5){await admin.RefreshCurrent();return;}
-            await RunActionTask(async()=>{if(selected!=null)await FetchRole(RequireRole());if(tabs.SelectedIndex==0)await LoadCatalogTask();if(tabs.SelectedIndex==4)await LoadHistory();await RefreshStatus();},TrainerLanguage.T("正在刷新页面…"));
+            await RunActionTask(async()=>{if(selected!=null&&!roomItems)await FetchRole(RequireRole());if(tabs.SelectedIndex==0)await LoadCatalogTask();if(tabs.SelectedIndex==4)await LoadHistory();await RefreshStatus();},TrainerLanguage.T("正在刷新页面…"));
         }
         private void ConfigureItemCart(Panel host,Panel editor)
         {

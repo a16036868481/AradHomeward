@@ -6,7 +6,9 @@ from ipaddress import IPv4Address
 import json
 from pathlib import Path
 import sqlite3
+import struct
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import sys
 import unittest
 from unittest.mock import patch
@@ -15,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'trainer'))
 import lan_guest
 import lan_network
 import lan_room
+from bridge import ENC, SELECT_CHARACTER, notification
 from lan_room import RoomError, close_writer
 from local_profiles import ProfileStore
 
@@ -58,6 +61,20 @@ def loopback_route(interface, address):
 
 
 class GuestAccountTests(unittest.TestCase):
+    def test_room_trainer_tracks_only_the_guest_selected_character(self):
+        guest = lan_room.RoomGuest('fixture')
+        guest.account_id = 21
+        guest.portable = SimpleNamespace(character=51)
+        channel = SimpleNamespace(closed=False, account_id=1, character_id=51)
+        guest.channel = channel
+        self.assertIsNone(guest.trainer_session())
+        channel.account_id, channel.character_id = 21, 52
+        self.assertIsNone(guest.trainer_session())
+        channel.character_id = 51
+        self.assertIs(guest.trainer_session(), channel)
+        guest.finishing = True
+        self.assertIsNone(guest.trainer_session())
+
     def test_returning_guest_keeps_character_after_legacy_gm_promotion(self):
         with TemporaryDirectory() as directory:
             store = ProfileStore(directory)
@@ -86,6 +103,7 @@ class GuestAccountTests(unittest.TestCase):
                     self.assertEqual(tuple(row), (23, account, 43210, 0))
                     self.assertEqual(db.execute('SELECT COUNT(*) FROM accounts').fetchone()[0], 2)
                 self.assertEqual(store.state()['selectedId'], host_profile)
+                self.assertEqual(lan_room.RoomHost(store).trainer_account(guest_key, credentials[0]), account)
 
                 markers = store.root.glob('backups/accounts/*/COMPLETE.json')
                 repairs = [p for p in markers if json.loads(p.read_text(encoding='utf-8'))['action'] ==
@@ -112,7 +130,7 @@ class GuestAccountTests(unittest.TestCase):
 
 
 class LanRoomTests(unittest.IsolatedAsyncioTestCase):
-    async def open_room(self, resources, *, extra_addresses=()):
+    async def open_room(self, resources, *, extra_addresses=(), channel_ports=()):
         loop = asyncio.get_running_loop()
         root = Path(resources.enter_context(TemporaryDirectory()))
         game = root / 'DNF60_ACT12' / 'ACT12' / 'DNF.exe'
@@ -143,10 +161,58 @@ class LanRoomTests(unittest.IsolatedAsyncioTestCase):
         credentials = resources.enter_context(patch.object(lan_room, 'guest_credentials', return_value=('900000001', 'fixture')))
         store = type('Store', (), {'root': root})()
         room = lan_room.RoomHost(store)
-        resources.enter_context(patch.object(room, 'endpoints', return_value=({tcp_port}, {udp_port})))
+        resources.enter_context(patch.object(room, 'endpoints', return_value=({tcp_port, *channel_ports}, {udp_port})))
         resources.push_async_callback(room.close)
         await room.open()
         return room, tcp_port, udp_port, credentials
+
+    async def test_dungeon_channel_lost_while_room_remains_open(self):
+        async with AsyncExitStack() as resources:
+            disconnect = asyncio.Event()
+
+            async def game_channel(reader, writer):
+                try:
+                    selected = struct.pack('<BIIH', 1, 7, 0, 42).translate(ENC)
+                    writer.write(struct.pack('<BHI', 1, SELECT_CHARACTER, 7 + len(selected)) + selected)
+                    writer.write(notification(29, b'dungeon map'))
+                    await writer.drain()
+                    await disconnect.wait()
+                finally:
+                    await close_writer(writer)
+
+            backend = await resources.enter_async_context(await asyncio.start_server(game_channel, '127.0.0.4', 0))
+            channel_port = backend.sockets[0].getsockname()[1]
+            room, _, _, credentials = await self.open_room(resources, channel_ports=(channel_port,))
+            guest = lan_guest.GuestConnection(room.profiles.root, room.invite)
+            resources.push_async_callback(guest.close)
+            first = await guest.join('Guest')
+            peer_reader, peer_writer, _ = await guest.exchange(
+                'join', key=guest.invite_key, build=lan_room.client_build(guest.root),
+                player=lan_guest.player_identity(guest.root, 'Other guest'), name='Other guest', heartbeat=True)
+            resources.push_async_callback(close_writer, peer_writer)
+            reader, writer = await asyncio.open_connection('127.0.0.1', channel_port)
+            resources.push_async_callback(close_writer, writer)
+            resources.callback(disconnect.set)
+            selected = await asyncio.wait_for(reader.readexactly(7 + 11), 2)
+            self.assertEqual(struct.unpack_from('<BH', selected), (1, SELECT_CHARACTER))
+            header = await reader.readexactly(7)
+            self.assertEqual(struct.unpack_from('<BH', header), (0, 29))
+            await reader.readexactly(struct.unpack_from('<I', header, 3)[0] - 7)
+
+            disconnect.set()
+            self.assertEqual(await asyncio.wait_for(reader.read(1), 2), b'')
+            await asyncio.wait_for(guest.wait_for_room_loss(), 1)
+            await guest.close()
+
+            self.assertTrue(room.status()['open'])
+            self.assertEqual(room.status()['guests'], 1)
+            peer_writer.write(lan_room.HEARTBEAT_PING)
+            await peer_writer.drain()
+            self.assertEqual(await asyncio.wait_for(peer_reader.readexactly(1), 2), lan_room.HEARTBEAT_PONG)
+            returning = lan_guest.GuestConnection(room.profiles.root, room.invite)
+            resources.push_async_callback(returning.close)
+            self.assertEqual(await returning.join('Guest'), first)
+            self.assertEqual(credentials.call_args_list[0], credentials.call_args_list[2])
 
     async def test_join_and_close_room(self):
         loop = asyncio.get_running_loop()

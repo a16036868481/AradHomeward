@@ -16,6 +16,7 @@ namespace AradWindowInput
     constexpr wchar_t chatScaleSizeProperty[] = L"AradHomeward.ChatScaleSize";
     static HWND gameWindow;
     static WNDPROC gameProcedure;
+    static void (*gameLeftButtonUp)(int, int);
     static HWND chatWindow;
     static WNDPROC chatProcedure;
     static LONG chatNativeWidth;
@@ -235,6 +236,8 @@ namespace AradWindowInput
                 gameProcedure = nullptr;
             }
         }
+        if (!isChat && message == WM_LBUTTONUP && gameLeftButtonUp)
+            gameLeftButtonUp(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
         return CallWindowProcW(previous, window, message, wParam, lParam);
     }
 

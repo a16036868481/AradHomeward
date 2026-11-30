@@ -43,8 +43,8 @@ This is a translation preview: some original text, bitmap text and voices remain
 ![Host or join a room in multiplayer mode](images/launcher-multiplayer-en-US.png)
 
 1. On the host PC, choose **Multiplayer**, then **Host a room**. Create or select a local account and choose **Host a room**. Once the room opens, select **Copy invitation**.
-2. On the guest PC, choose **Multiplayer**, then **Join a room**. Paste the invitation, enter a player name and select **Connect and play**.
-3. Both players choose the same channel. The host PC saves guest progress.
+2. On the guest PC, choose **Multiplayer**, then **Join a room**. Paste the invitation, choose a local character under **Character save** and select **Connect and play**.
+3. Both players choose the same channel to party up. Progress for a local character syncs back to its player's PC.
 
 Both PCs use the same build and share a LAN or a virtual LAN such as Radmin VPN. The room panel shows the guest count. Copy its invitation and send it to your friends. The game chooses the network path automatically. [LAN room guide](LAN.md)
 
@@ -53,6 +53,8 @@ Both PCs use the same build and share a LAN or a virtual LAN such as Radmin VPN.
 Create or choose a character in the game. The native trainer opens with the game. You can make supported online edits in town or in Seria's room. Choose your character at the top right of the trainer.
 
 The game service runs in the background. Use the desktop trainer to manage channels, gameplay settings and service status.
+
+Open the safe in Seria's room and choose **Account**. Select **Put In** and click an item in your inventory. On another character from the same account, open the shared safe, select **Take Out**, and click the item you want. Untradable equipment keeps its binding and upgrades. The shared safe uses the highest personal safe tier unlocked on the account, from 8 to 120 slots. Choose **Personal** to return to the current character's own safe.
 
 Under **Overview → Town movement speed**, enter a whole number from 0 to 100 and select **Save** or press **Enter**. Return to the game to use the new speed. At 0%, town movement stops. At 100%, your character moves at the usual speed for their current equipment.
 
@@ -81,7 +83,7 @@ Open **Gameplay → Event management** to choose an event and see its effect. Fo
 
 Choose **End Game inside the game**. The session manager closes the related trainer and background services and creates a save backup. Normally there is no need to run `StopAll.exe`; it is a fallback for an interrupted session. Allow shutdown to finish before copying or replacing files.
 
-On the launcher's first screen, open **Manage saves → Export save** and choose where to save the `.sqlite` file. It includes accounts, characters, inventory, quests, mail, hosted guests' progress and the LAN guest identity established on this PC. Keep the exported file private.
+On the launcher's first screen, open **Manage saves → Export save** and choose where to save the `.sqlite` file. It includes accounts, characters, inventory, account storage, quests, mail, hosted guests' progress and the LAN guest identity established on this PC. Keep the exported file private.
 
 To move or restore your progress, exit the game and local services. In the destination launcher, choose **Manage saves → Import save**. You can also pick `dnf_a12.sqlite` from an older automatic backup. Check the account and character counts before confirming. Import replaces that installation's save and first copies the current save to `backups/accounts/`. Return to **Single-player** to select the imported account. The destination uses its own local login certificate.
 

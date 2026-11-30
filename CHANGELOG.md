@@ -1,5 +1,16 @@
 # Changes
 
+## v2.6.0-preview.53 — 2026-12-01
+
+- Center the five bottom toolbar icons in all three button states.
+- Bring local characters into LAN rooms and sync their progress back. Add room item grants for the guest's own active character.
+- Add a shared account vault for bound equipment and other inventory items. Capacity follows the highest character vault tier on the account.
+- Fix summon placement when changing dungeon rooms, apply the per-map material-stall cap, and allow player damage against duel bots to start at 1%.
+- 底栏五个图标居中，普通、悬停和按下时位置一致。
+- 本地角色可带进局域网房间并同步进度。来宾可用 GM 工具给自己的在线角色发放物品。
+- 增加账号仓库，可存取绑定装备等道具。容量跟随账号内最高的个人仓库档位。
+- 修复召唤物随角色进入副本下一房间时的位置，修正每张地图的材料摊上限，玩家对决斗假人的伤害倍率可从 1% 起调。
+
 ## v2.6.0-preview.52 — 2026-11-30
 
 - Confirm game process exit before shutting down services and backing up saves. Record the process ID and exit code in the control log.

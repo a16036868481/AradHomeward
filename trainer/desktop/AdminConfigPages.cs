@@ -207,9 +207,28 @@ namespace Dnf60Desktop
             var quick=new FormSheet();var quickSpecs=new Dictionary<string,List<string[]>>();
             string[][] switches={new[]{"master","功能总开关","features.ini","features","Enabled"},new[]{"companions","组队与街道假人","ai_companions.ini","companions","Enabled","features.ini","companions","Enabled"},new[]{"pvp","假人决斗","ai_companions.ini","pvp","Enabled","features.ini","pvp","Enabled"},new[]{"pvpApc","决斗 APC 替换","ai_companions.ini","pvp","ApcReplacementEnabled"},new[]{"scammer","骗子活动","fake_market.ini","scammer_event","Enabled","features.ini","market","ScammerEvent"}};
             foreach(var spec in switches){var targets=new List<string[]>();for(int i=2;i<spec.Length;i+=3)targets.Add(new[]{spec[i],spec[i+1],spec[i+2]});quickSpecs[spec[0]]=targets;bool enabled=targets.All(t=>ConfigValue(data[t[0]],t[1],t[2])=="1");quick.Switch(spec[0],spec[1],enabled);}
-            string[][] numbers={new[]{"town","城镇每区域假人数","ai_companions.ini","companions","TownBotsPerArea","7","25"},new[]{"entrance","副本入口假人数","ai_companions.ini","companions","EntranceBotsPerArea","7","25"},new[]{"marketBots","地区材料摊位上限","fake_market.ini","market","BotsPerRegion","1","20"},new[]{"hp","决斗假人生命（%）","ai_companions.ini","pvp","BotHpPercent","5","100"},new[]{"damage","真人伤害（%）","ai_companions.ini","pvp","HumanDamagePercent","100","1000"},new[]{"crowd","骗子活动围观人数","fake_market.ini","scammer_event","CrowdCount","6","48"}};
-            foreach(var spec in numbers){quickSpecs[spec[0]]=new List<string[]>{new[]{spec[2],spec[3],spec[4]}};decimal n;Decimal.TryParse(ConfigValue(data[spec[2]],spec[3],spec[4]),NumberStyles.Any,CultureInfo.InvariantCulture,out n);quick.Number(spec[0],spec[1],Decimal.Parse(spec[5]),Decimal.Parse(spec[6]),n,0);}
-            var scroll=AdminUi.Scroll();AdminUi.Stack(scroll,AdminUi.Note(TrainerLanguage.T("常驻摆摊、拍卖供货按原包固定开启。保存后约 1 秒读取，重建大量假人可能需要一两分钟，已组队的假人可能短暂离队。")),quick,AdminUi.Bar(Button("保存常用设置",async()=>{var groups=new Dictionary<string,List<Dictionary<string,object>>>();foreach(var change in quick.Changes())foreach(var t in quickSpecs[change.Key]){if(!groups.ContainsKey(t[0]))groups[t[0]]=new List<Dictionary<string,object>>();groups[t[0]].Add(J.D("section",t[1],"key",t[2],"value",change.Value is bool?((bool)change.Value?"1":"0"):Convert.ToString(change.Value,CultureInfo.InvariantCulture)));}foreach(var g in groups)await Post("/api/config/ini",J.D("file",g.Key,"changes",g.Value));quick.Accept();},true)));quickTab.Controls.Add(scroll);
+            string[][] numbers={
+                new[]{"town","城镇每区域假人数","ai_companions.ini","companions","TownBotsPerArea","7","25"},
+                new[]{"entrance","副本入口假人数","ai_companions.ini","companions","EntranceBotsPerArea","7","25"},
+                new[]{"marketBots","地区材料摊位上限","fake_market.ini","market","BotsPerRegion","0","20","4"},
+                new[]{"hp","决斗假人生命（%）","ai_companions.ini","pvp","BotHpPercent","5","100"},
+                new[]{"damage","玩家对假人伤害倍率（%）","ai_companions.ini","pvp","HumanDamagePercent","1","1000","100"},
+                new[]{"crowd","骗子活动围观人数","fake_market.ini","scammer_event","CrowdCount","6","48"},
+            };
+            foreach(var spec in numbers)
+            {
+                quickSpecs[spec[0]]=new List<string[]>{new[]{spec[2],spec[3],spec[4]}};
+                string fallback=spec.Length==8?spec[7]:"0";
+                decimal value;
+                if(!Decimal.TryParse(ConfigValue(data[spec[2]],spec[3],spec[4],fallback),
+                    NumberStyles.Any,CultureInfo.InvariantCulture,out value))
+                    value=Decimal.Parse(fallback,CultureInfo.InvariantCulture);
+                quick.Number(spec[0],spec[1],Decimal.Parse(spec[5]),Decimal.Parse(spec[6]),value,0);
+            }
+            var scroll=AdminUi.Scroll();
+            var marketNote=AdminUi.Note(TrainerLanguage.T("材料摊位上限适用于每张地图。设为 0 可关闭常驻假人摊位，拍卖供货照常运行。"));
+            var reloadNote=AdminUi.Note(TrainerLanguage.T("保存后服务端会重建摊位或假人，已组队的假人可能短暂离队。"));
+            AdminUi.Stack(scroll,marketNote,reloadNote,quick,AdminUi.Bar(Button("保存常用设置",async()=>{var groups=new Dictionary<string,List<Dictionary<string,object>>>();foreach(var change in quick.Changes())foreach(var t in quickSpecs[change.Key]){if(!groups.ContainsKey(t[0]))groups[t[0]]=new List<Dictionary<string,object>>();groups[t[0]].Add(J.D("section",t[1],"key",t[2],"value",change.Value is bool?((bool)change.Value?"1":"0"):Convert.ToString(change.Value,CultureInfo.InvariantCulture)));}foreach(var g in groups)await Post("/api/config/ini",J.D("file",g.Key,"changes",g.Value));quick.Accept();},true)));quickTab.Controls.Add(scroll);
             var files=Theme.Combo("配置分组",290);var groupsData=J.Rows(catalog["groups"]);for(int i=0;i<groupsData.Count;i++)files.Items.Add(new Choice(i,J.S(groupsData[i],"title")));var filter=Theme.TextBox("搜索参数或说明","");filter.Width=190;var changedOnly=new CheckBox {Text=TrainerLanguage.T("只看修改"),AutoSize=true};var ini=Theme.Grid("玩法参数");ini.RowTemplate.Height=42;Theme.TextColumn(ini,"section",TrainerLanguage.T("分组"),110,false,false);Theme.TextColumn(ini,"key",TrainerLanguage.T("原始字段"),185,false,false);Theme.TextColumn(ini,"value",TrainerLanguage.T("设置值"),145,false,true);Theme.TextColumn(ini,"note",TrainerLanguage.T("说明"),230,true,false);int fileIndex=-1;bool loadingFile=false;
             Func<bool> iniDirty=()=>ini.Rows.Cast<DataGridViewRow>().Any(row=>ConfigEdited(row));
             Action applyFilter=()=>{ini.CurrentCell=null;foreach(DataGridViewRow row in ini.Rows){var e=J.O(row.Tag);string value=J.S(e,"section")+" "+J.S(e,"key")+" "+J.S(e,"note")+" "+TrainerLanguage.Content(J.S(e,"note"));row.Visible=(!changedOnly.Checked||ConfigEdited(row))&&(String.IsNullOrEmpty(filter.Text)||value.IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0);}};
@@ -223,7 +242,7 @@ namespace Dnf60Desktop
             tableTab.Controls.Add(tableText);tableTab.Controls.Add(AdminUi.Bar(tableFiles,Button("打开表格",loadTable,false),Button("保存表格",async()=>{if(loadedTable==null)throw new InvalidOperationException(TrainerLanguage.T("请先打开表格。"));if(!Confirm(TrainerLanguage.T("保存 ")+loadedTable+TrainerLanguage.T(" 并重建对应摆摊假人？")))return;await Post("/api/config/table",J.D("file",loadedTable,"text",tableText.Text));originalText=tableText.Text;},true)));
             isDirty=()=>quick.Dirty||iniDirty()||tableText.Text!=originalText;
         }
-        private static string ConfigValue(List<Dictionary<string,object>> entries,string section,string key){var e=entries.FirstOrDefault(x=>J.S(x,"section")==section&&J.S(x,"key")==key);return e==null?"0":J.S(e,"value");}
+        private static string ConfigValue(List<Dictionary<string,object>> entries,string section,string key,string fallback="0"){var e=entries.FirstOrDefault(x=>J.S(x,"section")==section&&J.S(x,"key")==key);return e==null?fallback:J.S(e,"value");}
         private static bool ConfigEdited(DataGridViewRow row){var e=J.O(row.Tag);return !J.B(e,"locked")&&Convert.ToString(row.Cells["value"].Value,CultureInfo.InvariantCulture)!=J.S(e,"value");}
         private async Task BuildBackups()
         {

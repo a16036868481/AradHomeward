@@ -16,18 +16,24 @@ internal static partial class Dnf60Control
     {
         internal readonly Process Worker, Game;
         internal readonly string Invite, Name;
+        internal readonly int? Character;
+        internal readonly List<LanCharacterChoice> Choices;
 
-        internal LanGuestSession(Process worker, Process game, string invite, string name)
+        internal LanGuestSession(Process worker, Process game, string invite, string name,
+            int? character, List<LanCharacterChoice> choices)
         {
             Worker = worker;
             Game = game;
             Invite = invite;
             Name = name;
+            Character = character;
+            Choices = choices;
         }
     }
 
     private const string GuestAddress = "127.0.0.1";
     private static string GuestMarker { get { return Path.Combine(LogDir, "lan-guest-pid.txt"); } }
+    private static string GuestTrainerMarker { get { return Path.Combine(LogDir, "lan-guest-trainer.txt"); } }
     private static LanGuestSession activeLanGuest;
 
     internal static bool LanGuestRunning()
@@ -52,6 +58,28 @@ internal static partial class Dnf60Control
             using (process)
                 if (SafeName(process) == "dnf" && process.MainWindowHandle != IntPtr.Zero)
                     SetForegroundWindow(process.MainWindowHandle);
+    }
+
+    private static void OpenGuestTrainer(int port)
+    {
+        using (Launch(TrainerExecutable, "--room-items=" + port.ToString(System.Globalization.CultureInfo.InvariantCulture), Root, false)) { }
+    }
+
+    private static void ReopenGuestTrainer()
+    {
+        try
+        {
+            string[] values = File.ReadAllText(GuestTrainerMarker).Split(':');
+            int port;
+            if (values.Length == 2 && values[0] == File.ReadAllText(GuestMarker).Trim()
+                && Int32.TryParse(values[1], out port) && port > 0 && port <= 65535)
+            {
+                OpenGuestTrainer(port);
+                return;
+            }
+        }
+        catch (IOException) { }
+        throw new InvalidOperationException(LanRoomWindow.TextFor("lan_items_unavailable"));
     }
 
     private static void ShowLanHost()
@@ -119,16 +147,29 @@ internal static partial class Dnf60Control
                 using (session.Worker)
                     try { notice = session.Worker.StandardOutput.ReadLine(); }
                     catch (IOException) { }
-                if (String.IsNullOrEmpty(notice) && session.Game.HasExited) continue;
+                var message = new Dictionary<string,object>();
+                if (!String.IsNullOrEmpty(notice))
+                    try { message = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(notice); }
+                    catch (ArgumentException) { }
+                object type, error, saved;
+                if (session.Game.HasExited)
+                {
+                    if (message.TryGetValue("event", out type) && Convert.ToString(type) == "save_pending"
+                        && message.TryGetValue("error", out error))
+                        MessageBox.Show(LanRoomWindow.TextFor(Convert.ToString(error)), LanRoomWindow.TextFor("lan_role"));
+                    continue;
+                }
 
                 Result("lan-disconnect", false, LanRoomWindow.TextFor("lan_disconnected"));
-                using (var reconnect = new LanRoomWindow(session.Name, session.Invite, session.Game))
+                using (var reconnect = new LanRoomWindow(session.Name, session.Choices, session.Invite,
+                    session.Game, session.Character, message.TryGetValue("saved", out saved) && saved is bool && (bool)saved))
                     reconnect.ShowDialog();
             }
         }
     }
 
-    internal static async Task StartLanGuest(string invite, string name, Action<string> status, Process previousGame = null)
+    internal static async Task StartLanGuest(string invite, string name, int? character,
+        List<LanCharacterChoice> choices, Action<string> status, Process previousGame = null)
     {
         await Task.Run(() =>
         {
@@ -158,8 +199,10 @@ internal static partial class Dnf60Control
                 bool started = false;
                 try
                 {
-                    WriteLanRequest(worker, new Dictionary<string,object> { { "invite", invite }, { "name", name } });
-                    var credentials = ReadLanReply(worker, 20000);
+                    WriteLanRequest(worker, new Dictionary<string,object> { { "invite", invite }, { "name", name }, { "character", character } });
+                    var credentials = ReadLanReply(worker, character.HasValue ? 35000 : 20000);
+                    object editorPort;
+                    int trainerPort = credentials.TryGetValue("trainerPort", out editorPort) && editorPort is int ? (int)editorPort : 0;
                     ConfigureClientBridge(GuestAddress);
                     status("lan_starting");
                     game = LaunchProfileGame(Convert.ToString(credentials["account"]),
@@ -168,9 +211,12 @@ internal static partial class Dnf60Control
                     WriteLanRequest(worker, new Dictionary<string,object> { { "pid", game.Id } });
                     ReadLanReply(worker, 6000);
                     worker.StandardInput.Close();
-                    activeLanGuest = new LanGuestSession(worker, game, invite, name);
+                    activeLanGuest = new LanGuestSession(worker, game, invite, name, character, choices);
                     started = true;
                     Result("lan-join", true, "已加入局域网房间。");
+                    if (trainerPort > 0 && trainerPort <= 65535)
+                        try { OpenGuestTrainer(trainerPort); }
+                        catch (System.ComponentModel.Win32Exception error) { Log("LAN trainer launch: " + error.Message); }
                 }
                 finally
                 {

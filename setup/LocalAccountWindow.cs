@@ -475,13 +475,28 @@ internal sealed class LocalAccountWindow : Form
             FinishLaunch();
         });
     }
-    private void JoinRoom()
+    private async void JoinRoom()
     {
         if(busy||closing||page!=Page.Multiplayer)return;
-        string suggested=accounts.SelectedIndex<0?"":ProfileName(profiles[accounts.SelectedIndex]);
-        using(var window=new LanRoomWindow(suggested))
-            if(window.ShowDialog(this)!=DialogResult.OK)return;
-        FinishLaunch();
+        var selected=accounts.SelectedIndex<0?null:profiles[accounts.SelectedIndex];
+        string suggested=selected==null?"":ProfileName(selected);
+        string preferred=selected==null?"":Value(selected,"id");
+        await Work("lan-join-options",async()=>
+        {
+            var data=await Task.Run(()=>request(Data("operation","lan-characters")));
+            var choices=((IEnumerable)data["characters"]).Cast<Dictionary<string,object>>()
+                .OrderByDescending(role=>Value(role,"profileId")==preferred)
+                .Select(role=>
+                {
+                    var profile=profiles.Find(p=>Value(p,"id")==Value(role,"profileId"));
+                    string account=profile==null?Value(role,"account"):ProfileName(profile);
+                    return new LanCharacterChoice(Convert.ToInt32(role["id"]),
+                        Value(role,"name")+"  Lv."+Value(role,"level")+"  ·  "+account);
+                }).ToList();
+            using(var window=new LanRoomWindow(suggested,choices))
+                if(window.ShowDialog(this)!=DialogResult.OK)return;
+            FinishLaunch();
+        });
     }
     private void FinishLaunch()
     {

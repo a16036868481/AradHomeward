@@ -6,7 +6,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **[Windows download](https://github.com/a16036868481/AradHomeward/releases)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-`AradHomeward-v2.6.0-preview.52-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.53-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Extract into a new folder to try the release while preserving any existing installation and saves. Open `AradHomeward.exe` in the top-level folder.
 
@@ -25,7 +25,7 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 ## Included features
 
 - Saved local accounts selected by name; a fresh download starts with no personal accounts or characters.
-- **Multiplayer** has **Host a room** and **Join a room**. The host selects a local account. Guests join with an invitation and a player name. [LAN room guide](docs/LAN.md)
+- **Multiplayer** has **Host a room** and **Join a room**. Guests can bring a local character into a room and continue with synced progress in single-player. [LAN room guide](docs/LAN.md)
 - Native Windows trainer: gold, Cera, level, SP, class, inventory, quests, mail, gameplay and channels.
 - Item icons, name/ID search, multiple selection, quantities, reinforcement, amplification and hover details.
 - Launcher, supported game text/interface resources and trainer language selection: Simplified Chinese, Traditional Chinese, English, Japanese and Korean.
@@ -36,7 +36,7 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 
 ## Current release status
 
-**v2.6.0-preview.52** waits for Windows to confirm that the game process has exited before closing background services and backing up saves. The launcher records the exit code. The renderer handles hidden chat panes and display recovery while keeping GPU edge reconstruction for enlarged windows. [Validation](VALIDATION.json)
+**v2.6.0-preview.53** centers the five bottom toolbar icons and keeps their positions fixed on hover and press. Characters on the same account can share a vault, including bound equipment. Guests can use the desktop trainer to grant items to their own character in a room. [Validation](VALIDATION.json)
 
 The desktop trainer includes effect descriptions and presets for 11 activities. Choose drop and clear XP multipliers, party XP bonuses or the chance of double rewards from a paid clear card. Events with a fixed effect use enable and disable controls.
 
