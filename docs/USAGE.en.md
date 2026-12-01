@@ -26,7 +26,7 @@ The local server creates the internal credentials automatically. Keep the extrac
 
 In the game, open **System menu → Settings** from the bottom bar. Choose **Window size** and select **Save**. The 13 presets keep the game at 4:3, from 640 × 480 to 2880 × 2160. Larger sizes include 1344 × 1008, 1440 × 1080, 1600 × 1200, 1760 × 1320, 1920 × 1440, 2048 × 1536, 2560 × 1920 and 2880 × 2160. **Fit to screen** uses the available space automatically. The chat pane scales with the game, and oversized presets shrink to fit both windows on the desktop. Maximized mode uses the available desktop area and full-screen mode uses the whole monitor. Switching back to windowed mode restores the selected preset.
 
-In the same settings window, set **Chat** to **Inside**, **Left** or **Right** and select **Save**. Choose **Right** to reopen the right-hand chat pane. The game remembers the choice on this computer.
+In **Settings**, check **Hide side chat window** and select **Save** to move chat into the game. Press Enter to type. Clear the checkbox and save to restore the previous chat position. When the side pane is visible, use the small arrow in its upper-right corner to change its position. The game remembers both settings on this computer.
 
 Select **Controls** in the same window. **Hold to repeat** defaults to **Off**. Select **On** or **Off**, then choose **Save** to apply it immediately. **Repeat rate** offers 4, 8 or 12 inputs per second and defaults to 8. **Repeat key** defaults to **X** and accepts any letter or number key. Your rate and key are remembered when you switch repeat off. In a dungeon, hold the configured key to repeat and release it to let the current action finish.
 

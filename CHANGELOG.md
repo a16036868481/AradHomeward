@@ -1,5 +1,10 @@
 # Changes
 
+## v2.6.0-preview.55 · 2026-12-01
+
+- Replace the chat position buttons in Settings with a native-style checkbox to hide the side chat window. In-game chat remains available while the side window is hidden. The game saves the checkbox state and remembers the previous position.
+- 游戏设置里的聊天位置按钮改为「隐藏侧边聊天窗」复选框。收起侧窗后仍可在游戏内聊天。游戏会保存勾选状态和原来的聊天位置。
+
 ## v2.6.0-preview.54 · 2026-12-01
 
 - Choose in-game, left or right chat in the original game settings. The external chat pane follows the game window when it resizes. The selected layout is restored after restarting and entering a character.

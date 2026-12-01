@@ -21,6 +21,7 @@ internal sealed class GamePlaySettings
     internal int WindowScale = 100;
     internal GameDisplayMode DisplayMode;
     internal GameChatPlacement? ChatPlacement;
+    internal bool HideSideChat;
     internal bool GamepadEnabled = true;
     internal const int FullTownSpeed = 100;
     internal static readonly int[] RepeatRates = { 4, 8, 12 };
@@ -116,6 +117,7 @@ internal sealed class GamePlaySettings
                 if (!Int32.TryParse(value, out number)) continue;
                 if (key == "ChatPlacement" && Enum.IsDefined(typeof(GameChatPlacement), number))
                     settings.ChatPlacement = (GameChatPlacement)number;
+                if (key == "HideSideChat" && (number == 0 || number == 1)) settings.HideSideChat = number == 1;
                 if (key == "TownSpeed" && number >= 0 && number <= FullTownSpeed) settings.LegacyTownSpeed = number;
                 if (key == "RepeatEnabled" && (number == 0 || number == 1)) repeatEnabled = number == 1;
                 if (key == "RepeatRate" && (number == 0 || RepeatRates.Contains(number))) storedRate = number;
@@ -149,6 +151,7 @@ internal sealed class GamePlaySettings
             "WindowScale=" + WindowScale.ToString(CultureInfo.InvariantCulture),
             "DisplayMode=" + ((int)DisplayMode).ToString(CultureInfo.InvariantCulture),
             "ChatPlacement=" + ((int?)ChatPlacement ?? -1).ToString(CultureInfo.InvariantCulture),
+            "HideSideChat=" + (HideSideChat ? "1" : "0"),
             "GamepadEnabled=" + (GamepadEnabled ? "1" : "0"), "GamepadKeys=" + keys,
             // Keep the original value until the GM tool writes its own setting.
             "TownSpeed=" + LegacyTownSpeed.ToString(CultureInfo.InvariantCulture),

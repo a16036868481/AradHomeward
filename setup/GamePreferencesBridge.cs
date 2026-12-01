@@ -94,7 +94,8 @@ internal sealed class GamePreferencesBridge : ApplicationContext
         // Reserve zero for an absent property so a setting of 0% remains distinct.
         SetInputValue(TownProperty, percent < GamePlaySettings.FullTownSpeed ? percent + 1 : 0);
         // The native client reloads its own chat layout when entering a character.
-        SetInputValue(ChatPreference, town || dungeon ? ((int?)current.ChatPlacement ?? -1) + 1 : 0);
+        var chat = current.HideSideChat ? GameChatPlacement.InGame : current.ChatPlacement;
+        SetInputValue(ChatPreference, town || dungeon ? ((int?)chat ?? -1) + 1 : 0);
     }
 
     private bool InScene(string name)
@@ -126,6 +127,7 @@ internal sealed class GamePreferencesBridge : ApplicationContext
         if (field == travel + 3) return current.RepeatEnabled ? 2 : 1;
         if (field == travel + 4) return current.RepeatRate + 1;
         if (field == travel + 5) return ((int?)current.ChatPlacement ?? -1) + 2;
+        if (field == travel + 6) return current.HideSideChat ? 2 : 1;
         if (field >= DefaultBinding && field < DefaultBinding + defaults.Bindings.Length)
             return (int)defaults.Bindings[field - DefaultBinding] + 1;
         return 0;
@@ -140,7 +142,8 @@ internal sealed class GamePreferencesBridge : ApplicationContext
             return data.Length == sizeof(int) && SaveChatPlacement(Marshal.ReadInt32(data.Data));
         var next = new GamePlaySettings();
         int travel = FirstBinding + next.Bindings.Length;
-        bool hasChat = data.Length == (travel + 5) * sizeof(int);
+        bool hasChatVisibility = data.Length == (travel + 6) * sizeof(int);
+        bool hasChat = hasChatVisibility || data.Length == (travel + 5) * sizeof(int);
         bool hasRepeatSwitch = hasChat || data.Length == (travel + 4) * sizeof(int);
         bool extended = hasRepeatSwitch || data.Length == (travel + 3) * sizeof(int);
         if (data.Tag != new IntPtr(Packet) || (!extended && data.Length != travel * sizeof(int)))
@@ -155,7 +158,22 @@ internal sealed class GamePreferencesBridge : ApplicationContext
         next.GamepadEnabled = values[2] != 0;
         int placement = hasChat ? values[travel + 4] : -1;
         if (placement != -1 && !Enum.IsDefined(typeof(GameChatPlacement), placement)) return false;
-        next.ChatPlacement = placement == -1 ? current.ChatPlacement : (GameChatPlacement)placement;
+        next.ChatPlacement = current.ChatPlacement;
+        next.HideSideChat = current.HideSideChat;
+        if (hasChatVisibility)
+        {
+            int hidden = values[travel + 5];
+            if (hidden < 0 || hidden > 1) return false;
+            next.HideSideChat = hidden == 1;
+            // Remember the native position on the first hide if no explicit choice was saved.
+            if (next.HideSideChat && !current.HideSideChat && !next.ChatPlacement.HasValue && placement != -1)
+                next.ChatPlacement = (GameChatPlacement)placement;
+        }
+        else if (placement != -1)
+        {
+            next.ChatPlacement = (GameChatPlacement)placement;
+            next.HideSideChat = false;
+        }
         int rate = extended ? values[travel + 1] : 0;
         int enabled = hasRepeatSwitch ? values[travel + 3] : (rate == 0 ? 0 : 1);
         if (enabled < 0 || enabled > 1) return false;
@@ -172,7 +190,7 @@ internal sealed class GamePreferencesBridge : ApplicationContext
             next.Bindings[i] = key;
         }
         if (current.DisplayMode == next.DisplayMode && current.WindowScale == next.WindowScale &&
-            current.ChatPlacement == next.ChatPlacement &&
+            current.ChatPlacement == next.ChatPlacement && current.HideSideChat == next.HideSideChat &&
             current.RepeatEnabled == next.RepeatEnabled &&
             current.RepeatRate == next.RepeatRate && current.RepeatKey == next.RepeatKey &&
             current.GamepadEnabled == next.GamepadEnabled && current.Bindings.SequenceEqual(next.Bindings)) return true;
@@ -187,12 +205,15 @@ internal sealed class GamePreferencesBridge : ApplicationContext
     {
         if (!Enum.IsDefined(typeof(GameChatPlacement), placement)) return false;
         var previous = current.ChatPlacement;
+        bool wasHidden = current.HideSideChat;
         var next = (GameChatPlacement)placement;
-        if (previous == next) return true;
+        if (previous == next && !wasHidden) return true;
         current.ChatPlacement = next;
+        current.HideSideChat = false;
         if (!WritePreferences(current))
         {
             current.ChatPlacement = previous;
+            current.HideSideChat = wasHidden;
             return false;
         }
         PublishInput();
