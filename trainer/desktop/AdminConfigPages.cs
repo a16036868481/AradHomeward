@@ -210,7 +210,7 @@ namespace Dnf60Desktop
             string[][] numbers={
                 new[]{"town","城镇每区域假人数","ai_companions.ini","companions","TownBotsPerArea","7","25"},
                 new[]{"entrance","副本入口假人数","ai_companions.ini","companions","EntranceBotsPerArea","7","25"},
-                new[]{"marketBots","地区材料摊位上限","fake_market.ini","market","BotsPerRegion","0","20","4"},
+                new[]{"marketBots","每张地图摆摊假人数","fake_market.ini","market","BotsPerRegion","0","20","4"},
                 new[]{"hp","决斗假人生命（%）","ai_companions.ini","pvp","BotHpPercent","5","100"},
                 new[]{"damage","玩家对假人伤害倍率（%）","ai_companions.ini","pvp","HumanDamagePercent","1","1000","100"},
                 new[]{"crowd","骗子活动围观人数","fake_market.ini","scammer_event","CrowdCount","6","48"},
@@ -226,14 +226,38 @@ namespace Dnf60Desktop
                 quick.Number(spec[0],spec[1],Decimal.Parse(spec[5]),Decimal.Parse(spec[6]),value,0);
             }
             var scroll=AdminUi.Scroll();
-            var marketNote=AdminUi.Note(TrainerLanguage.T("材料摊位上限适用于每张地图。设为 0 可关闭常驻假人摊位，拍卖供货照常运行。"));
+            var marketNote=AdminUi.Note(TrainerLanguage.T("每张有常驻摊位的地图按填写的总人数生成，包含材料、药剂和晶体摊。填 0 关闭常驻摊位，拍卖供货照常运行。"));
             var reloadNote=AdminUi.Note(TrainerLanguage.T("保存后服务端会重建摊位或假人，已组队的假人可能短暂离队。"));
             AdminUi.Stack(scroll,marketNote,reloadNote,quick,AdminUi.Bar(Button("保存常用设置",async()=>{var groups=new Dictionary<string,List<Dictionary<string,object>>>();foreach(var change in quick.Changes())foreach(var t in quickSpecs[change.Key]){if(!groups.ContainsKey(t[0]))groups[t[0]]=new List<Dictionary<string,object>>();groups[t[0]].Add(J.D("section",t[1],"key",t[2],"value",change.Value is bool?((bool)change.Value?"1":"0"):Convert.ToString(change.Value,CultureInfo.InvariantCulture)));}foreach(var g in groups)await Post("/api/config/ini",J.D("file",g.Key,"changes",g.Value));quick.Accept();},true)));quickTab.Controls.Add(scroll);
             var files=Theme.Combo("配置分组",290);var groupsData=J.Rows(catalog["groups"]);for(int i=0;i<groupsData.Count;i++)files.Items.Add(new Choice(i,J.S(groupsData[i],"title")));var filter=Theme.TextBox("搜索参数或说明","");filter.Width=190;var changedOnly=new CheckBox {Text=TrainerLanguage.T("只看修改"),AutoSize=true};var ini=Theme.Grid("玩法参数");ini.RowTemplate.Height=42;Theme.TextColumn(ini,"section",TrainerLanguage.T("分组"),110,false,false);Theme.TextColumn(ini,"key",TrainerLanguage.T("原始字段"),185,false,false);Theme.TextColumn(ini,"value",TrainerLanguage.T("设置值"),145,false,true);Theme.TextColumn(ini,"note",TrainerLanguage.T("说明"),230,true,false);int fileIndex=-1;bool loadingFile=false;
             Func<bool> iniDirty=()=>ini.Rows.Cast<DataGridViewRow>().Any(row=>ConfigEdited(row));
             Action applyFilter=()=>{ini.CurrentCell=null;foreach(DataGridViewRow row in ini.Rows){var e=J.O(row.Tag);string value=J.S(e,"section")+" "+J.S(e,"key")+" "+J.S(e,"note")+" "+TrainerLanguage.Content(J.S(e,"note"));row.Visible=(!changedOnly.Checked||ConfigEdited(row))&&(String.IsNullOrEmpty(filter.Text)||value.IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0);}};
             filter.TextChanged+=(s,e)=>applyFilter();changedOnly.CheckedChanged+=(s,e)=>applyFilter();
-            Func<int,Task> loadIni=async index=>{var d=J.O(await Get("/api/config/ini?file="+Uri.EscapeDataString(J.S(groupsData[index],"file"))));ini.Rows.Clear();foreach(var e in J.Rows(d["entries"])){int n=ini.Rows.Add(J.S(e,"section"),J.S(e,"key"),J.S(e,"value"),J.S(e,"note")+(J.B(e,"locked")?" [原包锁定]":""));var row=ini.Rows[n];row.Tag=e;if(J.S(e,"type")=="switch"){var cell=new DataGridViewCheckBoxCell {TrueValue="1",FalseValue="0",ValueType=typeof(string)};row.Cells["value"]=cell;cell.Value=J.S(e,"value");}row.Cells["value"].ReadOnly=J.B(e,"locked");}fileIndex=index;applyFilter();};
+            Func<int,Task> loadIni=async index=>
+            {
+                string file=J.S(groupsData[index],"file");
+                var config=J.O(await Get("/api/config/ini?file="+Uri.EscapeDataString(file)));
+                ini.Rows.Clear();
+                foreach(var entry in J.Rows(config["entries"]))
+                {
+                    string section=J.S(entry,"section"), key=J.S(entry,"key"), value=J.S(entry,"value");
+                    string note=J.S(entry,"note");
+                    if(file=="fake_market.ini" && section=="market" && key=="BotsPerRegion")
+                        note=TrainerLanguage.T("每张地图的常驻假人摊位数量为 0～20，包含材料、药剂及晶体摊。设为 0 关闭。");
+                    bool locked=J.B(entry,"locked");
+                    var row=ini.Rows[ini.Rows.Add(section,key,value,note+(locked?" [原包锁定]":""))];
+                    row.Tag=entry;
+                    if(J.S(entry,"type")=="switch")
+                    {
+                        var cell=new DataGridViewCheckBoxCell {TrueValue="1",FalseValue="0",ValueType=typeof(string)};
+                        row.Cells["value"]=cell;
+                        cell.Value=value;
+                    }
+                    row.Cells["value"].ReadOnly=locked;
+                }
+                fileIndex=index;
+                applyFilter();
+            };
             files.SelectedIndexChanged+=async(s,e)=>{if(loadingFile||files.SelectedIndex<0||files.SelectedIndex==fileIndex)return;int next=files.SelectedIndex;if(iniDirty()&&!Confirm(TrainerLanguage.T("此配置组有未保存修改，是否放弃并切换？"))){loadingFile=true;files.SelectedIndex=fileIndex;loadingFile=false;return;}await Run(()=>loadIni(next),TrainerLanguage.T("正在读取配置…"));};
             iniTab.Controls.Add(ini);iniTab.Controls.Add(AdminUi.Bar(files,filter,changedOnly,Button("保存本组修改",async()=>{ini.EndEdit();if(fileIndex<0)return;var changes=ini.Rows.Cast<DataGridViewRow>().Where(ConfigEdited).Select(row=>{var e=J.O(row.Tag);return J.D("section",J.S(e,"section"),"key",J.S(e,"key"),"value",Convert.ToString(row.Cells["value"].Value,CultureInfo.InvariantCulture));}).ToArray();if(changes.Length==0){status(TrainerLanguage.T("本组没有未保存修改。"),false);return;}await Post("/api/config/ini",J.D("file",J.S(groupsData[fileIndex],"file"),"changes",changes));await loadIni(fileIndex);},true)));
             loadingFile=true;files.SelectedIndex=0;loadingFile=false;await loadIni(0);

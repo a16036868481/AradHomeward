@@ -46,7 +46,7 @@ def repair(root, patch_file):
     manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
     patches = json.loads(patch_file.read_text(encoding='utf-8-sig'))
     for language, changes in patches.items():
-        if language == 'zh-Hans' or language not in manifest['packHashes']:
+        if language not in manifest['packHashes']:
             raise ValueError(f'Unexpected repair locale: {language}')
         path = root / 'localization' / 'packs' / (language + '.arlp')
         if hashlib.sha256(path.read_bytes()).hexdigest() != manifest['packHashes'][language]:

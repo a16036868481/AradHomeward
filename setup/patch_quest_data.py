@@ -54,7 +54,7 @@ def write_replacements(pvf, replacements, destination):
             patched[start:start + 4] = (word ^ encrypted_difference).to_bytes(4, 'little')
     pvf.data = patched
     if any(pvf.read(path) != updated for path, (_, updated) in replacements.items()):
-        raise ValueError('Failed to verify the changed quests.')
+        raise ValueError('Failed to verify the changed PVF entries.')
     with destination.open('xb') as stream:
         stream.write(patched)
     return hashlib.sha256(patched).hexdigest()

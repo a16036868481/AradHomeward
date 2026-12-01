@@ -24,7 +24,7 @@ internal sealed class GamepadBindings
     private readonly Keys[] faceKeys = new Keys[4];
     private ushort previousButtons;
     private int horizontal, vertical;
-    private bool ready;
+    private bool ready, leftTrigger, rightTrigger;
 
     internal GamepadBindings(Keys[] bindings) { keys = bindings; }
 
@@ -32,6 +32,7 @@ internal sealed class GamepadBindings
     {
         previousButtons = 0;
         horizontal = vertical = 0;
+        leftTrigger = rightTrigger = false;
         ready = false;
     }
 
@@ -53,7 +54,8 @@ internal sealed class GamepadBindings
         if (!ready)
         {
             ready = (buttons & MappedButtons) == 0 &&
-                Math.Abs((int)state.LeftX) < ReleaseThreshold && Math.Abs((int)state.LeftY) < ReleaseThreshold;
+                Math.Abs((int)state.LeftX) < ReleaseThreshold && Math.Abs((int)state.LeftY) < ReleaseThreshold &&
+                state.LeftTrigger < 55 && state.RightTrigger < 55;
             if (!ready) return;
         }
 
@@ -64,7 +66,10 @@ internal sealed class GamepadBindings
         if (x != 0) desired.Add(keys[x < 0 ? 0 : 1]);
         if (y != 0) desired.Add(keys[y > 0 ? 2 : 3]);
 
-        int layer = ((buttons & LeftShoulder) != 0 ? 1 : 0) + ((buttons & RightShoulder) != 0 ? 2 : 0);
+        leftTrigger = state.LeftTrigger >= (leftTrigger ? 55 : 80);
+        rightTrigger = state.RightTrigger >= (rightTrigger ? 55 : 80);
+        int layer = ((buttons & LeftShoulder) != 0 || leftTrigger ? 1 : 0) +
+            ((buttons & RightShoulder) != 0 || rightTrigger ? 2 : 0);
         for (int i = 0; i < FaceButtons.Length; i++)
         {
             ushort face = FaceButtons[i];
@@ -81,6 +86,11 @@ internal sealed class GamepadBindings
 
 internal static class GamepadInput
 {
+    private const string NativeKeyboardReady = "AradHomeward.GamepadKeyboardReady";
+    private const int GamepadPacket = 0x41524850;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CopyData { internal IntPtr Tag; internal int Length; internal IntPtr Data; }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct XInputState { internal uint Packet; internal XboxGamepad Pad; }
 
@@ -127,6 +137,11 @@ internal static class GamepadInput
     private static extern uint MapVirtualKeyW(uint key, uint mapType);
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint SendInput(uint count, ref Input input, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetProp(IntPtr window, string name);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr sender,
+        ref CopyData data, uint flags, uint timeout, out UIntPtr result);
     private static readonly int InputSize = Marshal.SizeOf(typeof(Input));
 
     internal static void Monitor(Process game, Func<GamePlaySettings> currentSettings, Action<string> log)
@@ -137,7 +152,11 @@ internal static class GamepadInput
         var desired = new HashSet<Keys>();
         var releases = new List<Keys>();
         int controller = -1;
+        int device = -1;
+        IntPtr nativeWindow = IntPtr.Zero;
+        bool nativePressed = false;
         bool connectedLogged = false, failureLogged = false;
+        using (var devices = SdlGamepad.Create(AppDomain.CurrentDomain.BaseDirectory, log))
         try
         {
             while (!game.HasExited)
@@ -160,34 +179,73 @@ internal static class GamepadInput
                 }
                 else
                 {
-                    XInputState state;
-                    int previous = controller;
-                    if (ReadController(ref controller, out state))
+                    XboxGamepad pad;
+                    bool connected;
+                    int currentDevice;
+                    if (devices != null)
                     {
-                        if (previous != controller)
+                        connected = devices.Read(out pad);
+                        currentDevice = devices.Instance;
+                    }
+                    else
+                    {
+                        XInputState state;
+                        connected = ReadController(ref controller, out state);
+                        pad = state.Pad;
+                        currentDevice = controller;
+                    }
+                    if (connected)
+                    {
+                        if (device != currentDevice)
                         {
                             mapper.Reset();
                             connectedLogged = false;
+                            device = currentDevice;
                         }
                         if (!connectedLogged)
                         {
-                            log("INPUT XInput controller connected slot=" + controller);
+                            log(devices == null ? "INPUT XInput controller connected slot=" + controller :
+                                "INPUT controller connected " + devices.Description + " instance=" + device);
                             connectedLogged = true;
                         }
-                        mapper.Collect(state.Pad, desired);
+                        mapper.Collect(pad, desired);
                     }
                     else
                     {
                         mapper.Reset();
-                        if (connectedLogged) log("INPUT XInput controller disconnected");
+                        if (connectedLogged) log("INPUT controller disconnected");
                         connectedLogged = false;
+                        device = -1;
                         interval = 250;
                     }
                 }
 
-                if (!ApplyKeys(held, desired, releases) && !failureLogged)
+                game.Refresh();
+                IntPtr window = game.MainWindowHandle;
+                bool sent;
+                if (window != IntPtr.Zero && GetProp(window, NativeKeyboardReady) != IntPtr.Zero)
                 {
-                    log("INPUT Windows did not accept a controller keystroke");
+                    if (nativeWindow != window) log("INPUT controller uses native game keyboard frames");
+                    nativeWindow = window;
+                    // Release keys from an earlier legacy transport before enabling the native one.
+                    if (held.Count > 0) ApplyKeys(held, new HashSet<Keys>(), releases);
+                    sent = true;
+                    if (desired.Count > 0 || nativePressed)
+                    {
+                        sent = SendNativeFrame(window, desired);
+                        if (sent) nativePressed = desired.Count > 0;
+                    }
+                }
+                else
+                {
+                    if (nativeWindow != IntPtr.Zero && nativePressed) SendNativeFrame(nativeWindow, new HashSet<Keys>());
+                    nativeWindow = IntPtr.Zero;
+                    nativePressed = false;
+                    sent = ApplyKeys(held, desired, releases);
+                }
+                if (!sent && !failureLogged)
+                {
+                    log("INPUT controller frame was not accepted");
                     failureLogged = true;
                 }
                 if (game.WaitForExit(interval)) break;
@@ -196,8 +254,38 @@ internal static class GamepadInput
         finally
         {
             desired.Clear();
+            if (nativeWindow != IntPtr.Zero) SendNativeFrame(nativeWindow, desired);
             ApplyKeys(held, desired, releases);
         }
+    }
+
+    internal static byte[] ScanSnapshot(System.Collections.Generic.IEnumerable<Keys> keys)
+    {
+        var bytes = new byte[32];
+        foreach (Keys key in keys)
+        {
+            if (key == Keys.None) continue;
+            uint scan = MapVirtualKeyW((uint)key, 4);
+            if (scan == 0) continue;
+            int value = (int)(scan & 0xff);
+            if ((scan >> 8) == 0xe0 || (key >= Keys.PageUp && key <= Keys.Down)) value |= 0x80;
+            bytes[value / 8] |= (byte)(1 << (value % 8));
+        }
+        return bytes;
+    }
+
+    internal static bool SendNativeFrame(IntPtr window, System.Collections.Generic.IEnumerable<Keys> keys)
+    {
+        byte[] bytes = ScanSnapshot(keys);
+        var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try
+        {
+            var packet = new CopyData { Tag = new IntPtr(GamepadPacket), Length = bytes.Length, Data = pin.AddrOfPinnedObject() };
+            UIntPtr result;
+            return SendMessageTimeout(window, 0x004a, IntPtr.Zero, ref packet, 0x22, 100, out result) != IntPtr.Zero &&
+                result != UIntPtr.Zero;
+        }
+        finally { pin.Free(); }
     }
 
     private static uint SelectXInput(uint controller, out XInputState state)

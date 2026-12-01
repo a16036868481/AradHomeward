@@ -18,14 +18,15 @@ using Dnf60Lifecycle;
 [assembly: System.Reflection.AssemblyTitle("阿拉德·归途 · 会话服务")]
 [assembly: System.Reflection.AssemblyCompany("eirros")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 eirros. All rights reserved.")]
-[assembly: System.Reflection.AssemblyVersion("2.6.0.36")]
-[assembly: System.Reflection.AssemblyFileVersion("2.6.0.36")]
+[assembly: System.Reflection.AssemblyVersion("2.6.0.56")]
+[assembly: System.Reflection.AssemblyFileVersion("2.6.0.56")]
 
 internal static partial class Dnf60Control
 {
     internal static readonly string Root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     internal static readonly string Game = Path.Combine(Root, "DNF60_ACT12");
     internal static readonly string Server = Path.Combine(Game, "ACT12_Server");
+    internal static readonly string SaveDirectory = Path.Combine(Root, "saves");
     internal static readonly string Client = Path.Combine(Game, "ACT12");
     private static readonly string LogDir = Path.Combine(Root, "logs");
     private static readonly string GameServerStopRequest = Path.Combine(LogDir, "game-server.stop");
@@ -406,7 +407,8 @@ internal static partial class Dnf60Control
         {
             Task.Run(()=>RunGameMonitor(pid,"AUDIO",target=>GameVolume.Monitor(target,Root,Log))),
             Task.Run(()=>RunGameMonitor(pid,"DISPLAY",target=>GameWindow.Monitor(target,()=>Volatile.Read(ref settings),Log))),
-            Task.Run(()=>RunGameMonitor(pid,"INPUT",target=>GamepadInput.Monitor(target,()=>Volatile.Read(ref settings),Log)))
+            Task.Run(()=>RunGameMonitor(pid,"INPUT",target=>GamepadInput.Monitor(target,()=>Volatile.Read(ref settings),Log))),
+            Task.Run(()=>ClientExitMonitor.WatchClientExit(pid,Root,Log))
         };
         using(var options=new GamePreferencesBridge(game,Root,settings,updated=>Volatile.Write(ref settings,updated)))
             Application.Run(options);
@@ -470,7 +472,7 @@ internal static partial class Dnf60Control
     private static void StartServices(bool startTrainer=true)
     {
         EnsureLocalIdentity();
-        foreach (string file in new[] { Path.Combine(Server, "a12_server.exe"), LauncherExecutable, Path.Combine(Server, "dnf_a12.sqlite") })
+        foreach (string file in new[] { Path.Combine(Server, "a12_server.exe"), LauncherExecutable, Path.Combine(SaveDirectory, "dnf_a12.sqlite") })
             if (!File.Exists(file)) throw new FileNotFoundException("缺少游戏文件：" + file);
         SetKeepManagement(false);
         ConfigureClientBridge();
@@ -491,9 +493,12 @@ internal static partial class Dnf60Control
             RelayPortPreflight.Ensure(Root);
             Directory.CreateDirectory(LogDir);
             File.Delete(GameServerStopRequest);
-            using(var gameServer=Launch(Path.Combine(Server, "a12_server.exe"),
-                "--serve --stop-file \"" + GameServerStopRequest + "\"", Server, true))
+            // The native --serve mode is a timed test run (one hour by default).
+            // Keep the regular service off the player's desktop for the whole session.
+            using(var desktop = new GameServerDesktop())
+            using(var gameServer = desktop.Start(Server, SaveDirectory))
             {
+                Log("START " + Path.Combine(Server, "a12_server.exe") + " pid=" + gameServer.Id + " mode=persistent");
                 var watch=Stopwatch.StartNew();
                 while(watch.ElapsedMilliseconds<100000 && !BackendReady())
                     if(gameServer.WaitForExit(350))
@@ -747,8 +752,11 @@ internal static partial class Dnf60Control
 
     private static void CheckPortableFiles()
     {
+#if PORTABLE
+        EnsureLocalIdentity();
+#endif
         string pythonBase=Path.Combine("runtime","python",InstallPrograms.PythonTag);
-        string[] required={InstallPrograms.Trainer,"trainer\\server.py","trainer\\local_profiles.py","trainer\\save_transfer.py","trainer\\catalog.json","trainer\\growth.json",pythonBase+"._pth",pythonBase+".zip",pythonBase+".dll","DNF60_ACT12\\ACT12\\"+InstallPrograms.LegacyLauncher,"DNF60_ACT12\\ACT12\\a12_profiles.dll","DNF60_ACT12\\ACT12_Server\\a12_server.exe","DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite"};
+        string[] required={InstallPrograms.Trainer,"trainer\\server.py","trainer\\local_profiles.py","trainer\\save_transfer.py","trainer\\save_paths.py","trainer\\save_bootstrap.py","trainer\\catalog.json","trainer\\growth.json",pythonBase+"._pth",pythonBase+".zip",pythonBase+".dll","DNF60_ACT12\\ACT12\\"+InstallPrograms.LegacyLauncher,"DNF60_ACT12\\ACT12\\a12_profiles.dll","DNF60_ACT12\\ACT12_Server\\a12_server.exe","saves\\dnf_a12.sqlite"};
         var missing=required.Concat(InstallPrograms.RequiredLoginFiles).Where(p=>!File.Exists(Path.Combine(Root,p))).ToArray();
         string python=PythonRuntime();
         var report=new Dictionary<string,object>{{"root",Root},{"python",python},{"bundledPython",String.Equals(python,Path.Combine(Root,"runtime","python","pythonw.exe"),StringComparison.OrdinalIgnoreCase)},{"missing",missing},{"is64BitWindows",Environment.Is64BitOperatingSystem},{"version",typeof(Dnf60Control).Assembly.GetName().Version.ToString()}};
@@ -794,7 +802,7 @@ internal static partial class Dnf60Control
             // A newly started trainer can have helper windows before its main form exists.
             while(!process.HasExited && watch.ElapsedMilliseconds<waitMs)
             {
-                if(server)ServerBackgroundContext.CloseLegacyServerPanel(process.Id);
+                if(server)ServerBackgroundContext.CloseServerPanel(process.Id);
                 else if(trainer)ServerBackgroundContext.CloseInstalledTrainer(process.Id);
                 else {process.Refresh();process.CloseMainWindow();}
                 int remaining=waitMs-(int)watch.ElapsedMilliseconds;
@@ -960,9 +968,10 @@ internal sealed class ServerBackgroundContext : ApplicationContext
         uint pid;GetWindowThreadProcessId(h,out pid);if(pid!=expectedPid)return false;
         try{using(var p=Process.GetProcessById((int)pid))return String.Equals(p.MainModule.FileName,Path.Combine(Dnf60Control.Server,"a12_server.exe"),StringComparison.OrdinalIgnoreCase);}catch{return false;}
     }
-    // An older copy can still be running its native panel when the user stops it.
-    internal static void CloseLegacyServerPanel(int pid)
+    internal static void CloseServerPanel(int pid)
     {
+        GameServerDesktop.VisitWindows(h => { if (Installed(h,pid)) PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero); });
+        // Older installations may have started the same panel on the interactive desktop.
         EnumWindows((h,data)=>{if(Installed(h,pid))PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);return true;},IntPtr.Zero);
     }
     internal static bool CloseInstalledTrainer(int pid)

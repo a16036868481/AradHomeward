@@ -13,6 +13,7 @@ ELIXIR_NAME = '远古精灵的秘药'
 ELIXIR_ITEM = 7440
 RETIRED_ELIXIR_ITEM = 7377
 TOWER_CUBE = 6515
+GROUND_GOLD = 1199
 MAIL_ATTACHMENT_LIMIT = 9999
 RULES_PATH = Path(__file__).with_name('item-grant-rules.json')
 DISPLAY_TAGS = {b'[name]', b'[name2]', b'[explain]', b'[flavor text]'}
@@ -107,8 +108,8 @@ def audit_grants(catalog, client, server, now):
 
 def load_grant_rules():
     rules = json.loads(RULES_PATH.read_text(encoding='utf-8'))
-    # The game creates this temporary cube for Tower runs and clears it on character login.
-    blocked = frozenset(rules['disabled']).union(rules.get('unopenablePackages', ()), (TOWER_CUBE,))
+    # Tower cubes and ground gold are created by the game for their respective scenes.
+    blocked = frozenset(rules['disabled']).union(rules.get('unopenablePackages', ()), (TOWER_CUBE, GROUND_GOLD))
     return ({int(item): replacement for item, replacement in rules['replacements'].items()},
             blocked,
             {int(item): expiry for item, expiry in rules['expiry'].items()})

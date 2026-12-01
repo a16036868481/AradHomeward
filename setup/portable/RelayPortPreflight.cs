@@ -134,7 +134,9 @@ internal static class RelayPortPreflight
     internal static Result Ensure(string root,bool force=false)
     {
         root=System.IO.Path.GetFullPath(root);string server=System.IO.Path.Combine(root,"DNF60_ACT12","ACT12_Server");
-        string configPath=System.IO.Path.Combine(server,"server.ini");
+        string data=System.IO.Path.Combine(root,"saves");
+        if(!File.Exists(System.IO.Path.Combine(data,"server.ini")))data=server;
+        string configPath=System.IO.Path.Combine(data,"server.ini");
         if(!File.Exists(configPath))throw new FileNotFoundException("游戏服务配置缺失，请完整解压游戏文件夹。",configPath);
         string identity=Hash(Encoding.Unicode.GetBytes(root.ToUpperInvariant())).Substring(0,24);
         using(var gate=new Mutex(false,"Local\\AradReturn_Relay_"+identity))
@@ -144,7 +146,7 @@ internal static class RelayPortPreflight
             {
                 try{acquired=gate.WaitOne(10000);}catch(AbandonedMutexException){acquired=true;}
                 if(!acquired)throw new InvalidOperationException("另一启动入口正在检查游戏端口，请稍后重试。");
-                var config=new Ini(configPath);string relayPath=System.IO.Path.Combine(server,"relay.ini");
+                var config=new Ini(configPath);string relayPath=System.IO.Path.Combine(data,"relay.ini");
                 Ini relay=File.Exists(relayPath)?new Ini(relayPath):null;
                 int tcp=config.Port("network","relay_tcp_port",5555),udp=config.Port("network","relay_udp_port",5555);
                 if(relay!=null){tcp=relay.Port("server","this_tcp_port",tcp);udp=relay.Port("server","this_udp_port",udp);}

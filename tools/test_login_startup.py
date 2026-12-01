@@ -180,10 +180,11 @@ class LoginStartupTests(unittest.TestCase):
     def run_first_setup(self):
         destination=self.root/'trainer'
         destination.mkdir(exist_ok=True)
-        for name in ('first_run.py','login_service.py','pet_evolution.py'):
-            shutil.copyfile(Path(first_run.__file__).with_name(name),destination/name)
+        for script in Path(first_run.__file__).parent.glob('*.py'):
+            shutil.copyfile(script,destination/script.name)
         result=subprocess.run([sys.executable,'-I','-B',str(destination/'first_run.py')],capture_output=True,timeout=35)
         self.assertNotEqual(result.returncode,0)
+        self.assertTrue((self.root/'logs/login-startup.json').is_file(), result.stderr.decode('utf-8','replace'))
         return service.read_json(self.root/'logs/login-startup.json')['code']
 
     def test_missing_or_corrupt_save_is_reported_without_replacement(self):
@@ -191,6 +192,7 @@ class LoginStartupTests(unittest.TestCase):
         self.assertEqual(self.run_first_setup(),'LOGIN-DATABASE-MISSING')
         self.assertFalse(db.exists())
         bad=b'invalid save fixture'
+        db.parent.mkdir(parents=True,exist_ok=True)
         db.write_bytes(bad)
         self.assertEqual(self.run_first_setup(),'LOGIN-DATABASE')
         self.assertEqual(db.read_bytes(),bad)

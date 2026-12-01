@@ -12,5 +12,7 @@ The eirros custom code license does not transfer ownership of the original game 
 | pycparser 3.0 | BSD-3-Clause and included notices in its `dist-info/licenses` folder |
 | Noto Sans CJK 2.004 | SIL Open Font License 1.1, `localization/licenses/NotoSansCJK-LICENSE.txt` |
 | MinHook 1.3.4 | BSD 2-Clause and included source notices, `setup/localization/vendor/minhook-1.3.4/LICENSE.txt` and `localization/licenses/MinHook-LICENSE.txt` |
+| SDL2 2.32.10 controller runtime | zlib license, `runtime/gamepad/SDL2-LICENSE.txt`. [SDL release](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) |
+| SDL_GameControllerDB | zlib license, `runtime/gamepad/SDL_GameControllerDB-LICENSE.txt`. The pinned source revision is recorded in `runtime/gamepad/dependencies.json`. [Mapping database](https://github.com/mdqinc/SDL_GameControllerDB) |
 
 Local login certificates are generated on first use. No personal certificate or private key is part of the public download.

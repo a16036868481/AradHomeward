@@ -1,5 +1,18 @@
 # Changes
 
+## v2.6.0-preview.56 · 2026-12-02
+
+- Store player progress in the top-level `saves` folder. Full packages exclude active saves and personal settings. First launch backs up and migrates legacy saves, retains the original database and can recover from verified automatic backups.
+- Replace the native server's timed test mode with its persistent service mode. Two supplied player sessions stopped exactly 3,600 seconds after startup; the client then disconnected. The launcher now records abnormal client exits separately.
+- Fix movement-only controller input by passing actions to the game's native keyboard state. Add SDL mappings and generic HID detection for XInput, DirectInput and supported Switch/PlayStation controllers, including disconnect and focus-loss key release.
+- Apply chat layout changes outside rendering, complete requested item unlocks immediately, remove the unusable gold bag from grants and stalls, and use an exact per-map material-stall limit. Retain the shared account vault and room save synchronization.
+- 存档统一到根目录 `saves`。完整包不包含活动存档和个人设置；首次启动先备份再迁移旧存档，保留原文件，并可从校验通过的自动备份恢复。
+- 本机服务改为持续运行，修复玩家日志中启动恰好一小时后停服、随后游戏断开的情况。客户端异常退出会单独记录。
+- 修复手柄只能移动的问题：动作进入游戏原生键盘状态，扩展 XInput、DirectInput 和受支持的 Switch、PlayStation/HID 映射，断开或失焦时释放按键。
+- 聊天布局调整移到正常更新流程；道具确认解锁后立即生效；移除无作用金币袋的发放与摆摊；每张地图的材料摊数量按填写值生效。保留账号仓库和联机存档同步。
+- Validation used Windows 11, virtual controllers, real local services and an isolated fresh installation. An affected Windows 10 PC, a Windows 7 PC, physical controller mode combinations and two physical LAN PCs were not retested. See `VALIDATION.json`; other Windows 10 crash causes remain unconfirmed.
+- 验证使用 Windows 11、虚拟手柄、真实本机服务及独立全新安装。未在受影响 Win10、Win7、实体手柄各模式或两台实体联机电脑上复测；其他 Win10 闪退原因尚未确认，详见 `VALIDATION.json`。
+
 ## v2.6.0-preview.55 · 2026-12-01
 
 - Replace the chat position buttons in Settings with a native-style checkbox to hide the side chat window. In-game chat remains available while the side window is hidden. The game saves the checkbox state and remembers the previous position.

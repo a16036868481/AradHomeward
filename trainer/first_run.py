@@ -156,13 +156,14 @@ if __name__ == '__main__':
     sys.stderr.reconfigure(encoding='utf-8')
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from pet_evolution import install
+        from item_unlock import install as install_item_unlock
+        from pet_evolution import install as install_pet_evolution
 
+        from save_bootstrap import prepare
+        database = prepare(ROOT)
         ensure_identity(legacy_pfx='--legacy-pfx' in sys.argv[1:])
-        database = ROOT/'DNF60_ACT12/ACT12_Server/dnf_a12.sqlite'
-        if not database.is_file():
-            raise RuntimeError('[LOGIN-DATABASE-MISSING] 未找到角色数据库，请完整解压或从自己的备份恢复。')
-        install(database)
+        install_item_unlock(database)
+        install_pet_evolution(database)
     except Exception as error:
         if isinstance(error, sqlite3.Error):
             locked = 'locked' in str(error).lower() or 'busy' in str(error).lower()

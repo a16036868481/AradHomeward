@@ -1,0 +1,9 @@
+{
+  "sdlVersion": "2.32.10",
+  "sdlRelease": "https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10",
+  "sdlArchive": "SDL2-2.32.10-win32-x64.zip",
+  "sdlArchiveSha256": "6cf9706eefd0a4a06dc764007934d428afaf029fabdd408a9e646048c91e18fb",
+  "controllerDatabaseRevision": "e0e7f132d331019eea12ca1a9c4172f15de2fc22",
+  "controllerDatabaseSource": "https://github.com/mdqinc/SDL_GameControllerDB",
+  "controllerDatabaseSha256": "0ed3f6b0d4eee170fb63e6ad6901bc6587418fbd5ba99a691284a7daeec7effb"
+}

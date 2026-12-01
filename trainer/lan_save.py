@@ -280,6 +280,9 @@ def restore(db, character, payload, *, new_character=None):
                 if table == 'character_items' and row.get('creature_uid'):
                     row = dict(row, creature_uid=ids[row['creature_uid']])
                 insert_row(db, table, record_values(row, columns, {'character_id': character}))
+            if table == 'character_item_locks':
+                # Restores suspend the native rules. Finish requests confirmed on the other computer.
+                db.execute('DELETE FROM character_item_locks WHERE character_id=? AND unlock_at>0', (character,))
     if 'accountVault' in payload:
         from account_vault import restore_vault
         account = db.execute('SELECT account_id FROM characters WHERE character_id=?', (character,)).fetchone()[0]

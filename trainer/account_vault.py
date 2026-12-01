@@ -53,10 +53,15 @@ def capacity(db, account):
     return next(size for size in CAPACITIES if size >= required)
 
 
+def settled_record(record):
+    # A positive timestamp in an older account stash is an already confirmed request.
+    return dict(record, lock=None) if record['lock'] is not None and record['lock'] > 0 else record
+
+
 def account_rows(db, account, *, expire=False, include_expired=False):
     if not available(db):
         return {}
-    rows = {slot: json.loads(data) for slot, data in db.execute(
+    rows = {slot: settled_record(json.loads(data)) for slot, data in db.execute(
         'SELECT slot_index,data FROM account_vault_items WHERE account_id=? ORDER BY slot_index', (account,))}
     if include_expired:
         return rows
@@ -75,7 +80,16 @@ def encode(record):
 
 
 def put(db, account, slot, record):
-    db.execute('INSERT OR REPLACE INTO account_vault_items VALUES(?,?,?)', (account, slot, encode(record)))
+    db.execute('INSERT OR REPLACE INTO account_vault_items VALUES(?,?,?)', (account, slot, encode(settled_record(record))))
+
+
+def unlock(db, account, character, slot):
+    db.execute('BEGIN IMMEDIATE')
+    owner_capacity(db, account, character)
+    record = account_rows(db, account).get(slot)
+    if not record or record['lock'] != 0:
+        raise VaultError('no locked item in this warehouse slot')
+    put(db, account, slot, dict(record, lock=None))
 
 
 def owner_capacity(db, account, character):
@@ -133,7 +147,7 @@ def original_placement(row):
 
 
 def instance(db, character, item):
-    lock = db.execute('SELECT unlock_at FROM character_item_locks WHERE character_id=? AND item_space=? AND slot_index=?',
+    lock = db.execute('SELECT unlock_at FROM character_item_locks WHERE character_id=? AND item_space=? AND slot_index=? AND unlock_at=0',
                       (character, item['item_space'], item['slot_index'])).fetchone()
     pet = feed = None
     if item['creature_uid']:
@@ -198,6 +212,10 @@ def insert_instance(db, character, space, slot, record):
                        {'creature_uid': uid}))
     item = record_values(record['item'], fields(db, 'character_items'),
                          {'character_id': character, 'item_space': space, 'slot_index': slot, 'creature_uid': uid})
+    # The lock table below is authoritative, including for gear from an older shared stash.
+    for field in ('lock_state', 'unlock_at'):
+        if field in item:
+            item[field] = 0
     insert_row(db, 'character_items', item)
     if record['lock'] is not None:
         db.execute('INSERT INTO character_item_locks VALUES(?,?,?,?)', (character, space, slot, record['lock']))

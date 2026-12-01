@@ -14,6 +14,8 @@ from fix_population_settings import (
     FALLBACK_STUB, LOCAL_STUB, TEXT_FILE_OFFSET, TEXT_START,
     fallback_code, local_code, relative_branch,
 )
+from patch_market_stalls import install_adapter, strip_adapter
+from retire_ground_gold import SERVER_PVF, retire_ground_gold
 
 
 SERVER = 'DNF60_ACT12/ACT12_Server/a12_server.exe'
@@ -26,7 +28,16 @@ CONFIG_NOTES = (
      '; 玩家对决斗假人的伤害倍率为 1%～1000%，默认 100%。新一局生效。'),
     ('fake_market.ini',
      '; 每地区材料摊最大数量，范围1～20；每摊最多14格，实际布局还受安全容量限制。',
-     '; 每张地图的材料摊上限为 0～20，每摊最多 14 格。设为 0 关闭常驻假人摊位。'),
+     '; 每张地图的常驻假人摊位数量为 0～20，包含材料、药剂及晶体摊。设为 0 关闭。'),
+    ('fake_market.ini',
+     '; 每张地图的材料摊上限为 0～20，每摊最多 14 格。设为 0 关闭常驻假人摊位。',
+     '; 每张地图的常驻假人摊位数量为 0～20，包含材料、药剂及晶体摊。设为 0 关闭。'),
+    ('fake_market.ini',
+     '; 摆摊占位宽度参数，范围60～240，结合空位数量推导硬间距。',
+     '; 摆摊首选占位宽度，范围60～240。用安全摆摊区安排摊位，空间不足时缩小间距。'),
+    ('fake_market.ini',
+     '; 两摊间最低空位数量，范围2～8；默认2配合60宽得到180间距。',
+     '; 两摊间首选空位数量，范围2～8。默认优先保留180间距，最小摊位间距为60。'),
     ('fake_market.ini',
      '; 固定开启常驻摆摊；保留旧键以兼容原配置，服务端不接受关闭。',
      '; 此旧键仅供兼容。请用 BotsPerRegion 控制常驻假人摊位。'),
@@ -140,7 +151,7 @@ def patch_server(current):
     if (not current.startswith(b'MZ') or current[0x100:0x104] != b'PE\0\0'
             or current[0x1F8:0x210] != struct.pack('<8s4I', *EXPECTED_TEXT)):
         raise ValueError('Unexpected ACT12 executable layout.')
-    previous = bytearray(current)
+    previous = bytearray(strip_adapter(current))
     patch_groups = (PVP_PATCHES, MARKET_PATCHES, ROOM_MOVE_PATCHES)
     for offset, original, replacement in PVP_PATCHES + MARKET_PATCHES + ROOM_MOVE_PATCHES:
         end = offset + len(original)
@@ -157,7 +168,11 @@ def patch_server(current):
         for offset, original, replacement in patches:
             previous[offset:offset + len(original)] = replacement
         recorded_versions.add(hashlib.sha256(previous).hexdigest())
-    return recorded_versions, bytes(previous)
+    exact = install_adapter(bytes(previous))
+    recorded_versions.add(hashlib.sha256(exact).hexdigest())
+    if len(current) > len(previous) and current != exact:
+        raise ValueError('The staged game uses different market code. Rebuild from the supported release.')
+    return recorded_versions, exact
 
 
 def replace_bytes(path, data):
@@ -181,8 +196,10 @@ def install(root):
     # between the executable and its record.
     if patched != current:
         replace_bytes(server, patched)
-    if recorded != digest:
+    market_digest = retire_ground_gold(root / SERVER_PVF, state['files'][SERVER_PVF])
+    if recorded != digest or state['files'][SERVER_PVF] != market_digest:
         state['files'][SERVER] = digest
+        state['files'][SERVER_PVF] = market_digest
         replace_bytes(marker, (json.dumps(state) + '\n').encode('utf-8'))
     for filename, original, replacement in CONFIG_NOTES:
         settings = server.with_name(filename)

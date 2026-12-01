@@ -25,6 +25,23 @@ $taskDefine=if($Windows7Runtime){'/define:PORTABLE,WINDOWS7_RUNTIME'}else{'/defi
 $taskCommon=@('/nologo','/target:winexe','/platform:anycpu',$taskDefine,"/win32icon:$taskIcon","/win32manifest:$taskManifest",'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll')
 $taskPortable=Join-Path $PSScriptRoot 'setup\portable'
 $taskProgramPaths=Join-Path $taskPortable 'InstallPrograms.cs'
+$taskGamepadSource=Join-Path $PSScriptRoot 'setup\gamepad'
+$taskGamepadRuntime=Join-Path $taskInstall 'runtime\gamepad'
+$taskGamepadArchive=Join-Path $taskGamepadSource 'SDL2-2.32.10-win32-x64.zip'
+if((Get-FileHash -LiteralPath $taskGamepadArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '6cf9706eefd0a4a06dc764007934d428afaf029fabdd408a9e646048c91e18fb'){
+    throw 'SDL2 controller runtime archive does not match the pinned release.'
+}
+if((Get-FileHash -LiteralPath (Join-Path $taskGamepadSource 'gamecontrollerdb.txt') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0ed3f6b0d4eee170fb63e6ad6901bc6587418fbd5ba99a691284a7daeec7effb'){
+    throw 'Controller mappings do not match the pinned database revision.'
+}
+[IO.Directory]::CreateDirectory($taskGamepadRuntime) | Out-Null
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$taskSdlZip=[IO.Compression.ZipFile]::OpenRead($taskGamepadArchive)
+try{[IO.Compression.ZipFileExtensions]::ExtractToFile($taskSdlZip.GetEntry('SDL2.dll'),(Join-Path $taskGamepadRuntime 'SDL2.dll'),$true)}
+finally{$taskSdlZip.Dispose()}
+foreach($taskAsset in @('gamecontrollerdb.txt','SDL2-LICENSE.txt','SDL_GameControllerDB-LICENSE.txt','dependencies.json')){
+    Copy-Item -LiteralPath (Join-Path $taskGamepadSource $taskAsset) -Destination $taskGamepadRuntime
+}
 $taskServer=Join-Path $taskInstall 'DNF60_ACT12\ACT12_Server'
 foreach($taskCheck in @('win10_compat_check.ps1','login_version_check.ps1')){
     $script=[IO.File]::ReadAllText((Join-Path $taskPortable $taskCheck))
@@ -76,7 +93,7 @@ foreach($taskFile in $taskLegacyUi){
     $candidate=Join-Path $taskInstall $taskFile
     if(Test-Path -LiteralPath $candidate -PathType Leaf){Remove-Item -LiteralPath $candidate}
 }
-$taskSources=@('Dnf60Control.cs','ClientExitMonitor.cs','LocalAccountWindow.cs','ControlLocks.cs','LauncherStartupMonitor.cs','LauncherMode.cs','LanguageSupport.cs','LanSession.cs','LanRoomWindow.cs','LanRoomText.cs','GameVolume.cs','GamePlaySettings.cs','GamePreferencesBridge.cs','GamepadInput.cs','GameWindow.cs') | ForEach-Object {Join-Path $PSScriptRoot "setup\$_"}
+$taskSources=@('Dnf60Control.cs','GameServerDesktop.cs','ClientExitMonitor.cs','LocalAccountWindow.cs','ControlLocks.cs','LauncherStartupMonitor.cs','LauncherMode.cs','LanguageSupport.cs','LanSession.cs','LanRoomWindow.cs','LanRoomText.cs','GameVolume.cs','GamePlaySettings.cs','GamePreferencesBridge.cs','GamepadInput.cs','SdlGamepad.cs','GameWindow.cs') | ForEach-Object {Join-Path $PSScriptRoot "setup\$_"}
 $taskSources+=Join-Path $taskPortable 'RelayPortPreflight.cs'
 & $taskCompiler @taskCommon "/out:$taskInstall\AradHomeward.exe" @taskSources $taskProgramPaths
 if($LASTEXITCODE-ne 0){throw 'Controller compilation failed.'}
@@ -107,7 +124,13 @@ if($ClientRuntime){
 foreach($taskFile in (@('阿拉德·归途.exe','备用关闭.exe','归途修改器.exe','DNF60控制台.exe','启动检查.exe','DNF60_ACT12/ACT12/开始游戏.exe') + $taskLegacyUi)){
     $taskData.runtimeHashes.PSObject.Properties.Remove($taskFile)
 }
-foreach($taskFile in @('AradHomeward.exe','AradTrainer.exe','CheckStartup.exe','StopAll.exe','DNF60_ACT12/ACT12/LegacyLauncher.exe','trainer/lan_room.py','trainer/lan_guest.py','trainer/lan_network.py','trainer/lan_save.py','trainer/account_vault.py','trainer/runtime_compat.py','trainer/login_service.py','trainer/input_scene.py','trainer/item_grants.py','trainer/item-grant-rules.json')){
+foreach($taskFile in @('AradHomeward.exe','AradTrainer.exe','CheckStartup.exe','StopAll.exe','DNF60_ACT12/ACT12/LegacyLauncher.exe','trainer/lan_room.py','trainer/lan_guest.py','trainer/lan_network.py','trainer/lan_save.py','trainer/account_vault.py','trainer/runtime_compat.py','trainer/login_service.py','trainer/input_scene.py','trainer/item_grants.py','trainer/item-grant-rules.json','trainer/first_run.py','trainer/item_unlock.py')){
+    $taskData.runtimeHashes | Add-Member -NotePropertyName $taskFile -NotePropertyValue '' -Force
+}
+foreach($taskFile in @('runtime/gamepad/SDL2.dll','runtime/gamepad/gamecontrollerdb.txt')){
+    $taskData.runtimeHashes | Add-Member -NotePropertyName $taskFile -NotePropertyValue '' -Force
+}
+foreach($taskFile in @('trainer/save_paths.py','trainer/save_bootstrap.py')){
     $taskData.runtimeHashes | Add-Member -NotePropertyName $taskFile -NotePropertyValue '' -Force
 }
 $taskData.runtimeHashes.PSObject.Properties.Remove('localization/sprites/hud-button-rims.img')
@@ -120,4 +143,6 @@ foreach($taskEntry in $taskData.runtimeHashes.PSObject.Properties){
     $taskEntry.Value=(Get-FileHash -LiteralPath $taskFile -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 [IO.File]::WriteAllText($taskManifestPath,($taskData | ConvertTo-Json -Depth 30),[Text.UTF8Encoding]::new($false))
+& (Join-Path $taskInstall 'runtime\python\python.exe') -B (Join-Path $PSScriptRoot 'setup\localization\repair_text_packs.py') $taskInstall (Join-Path $PSScriptRoot 'setup\localization\item_unlock_text.json')
+if($LASTEXITCODE-ne 0){throw 'Item unlock text pack build failed.'}
 Write-Output 'Portable Windows programs built and language hashes refreshed.'

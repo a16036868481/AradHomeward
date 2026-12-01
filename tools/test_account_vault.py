@@ -10,6 +10,8 @@ from test_lan_save import fixture_save
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'trainer'))
 import account_vault as vault
+import item_unlock
+import lan_save
 
 
 class VaultTests(unittest.TestCase):
@@ -43,6 +45,60 @@ class VaultTests(unittest.TestCase):
     def move(self, account, role, source, slot, item, amount, target, target_slot, target_key=0):
         with self.store.connect() as db:
             return vault.move(db, account, role, source, slot, item, amount, target, target_slot, target_key)
+
+    def test_confirmed_unlocks_settle_on_upgrade_and_inside_native_transaction(self):
+        with self.store.connect() as db:
+            db.executemany('INSERT INTO character_item_locks VALUES(?,?,?,?)',
+                           [(1,0,9,0),(1,0,10,4102444800),(2,0,9,0)])
+        item_unlock.install(self.store.database)
+        item_unlock.install(self.store.database)
+        with self.store.connect() as db:
+            def state():
+                return [tuple(r) for r in db.execute('SELECT character_id,slot_index,unlock_at FROM character_item_locks ORDER BY 1,2')]
+            original = [(1,9,0),(1,10,1),(2,9,0)]
+            self.assertEqual(state(), original)
+            db.execute('BEGIN IMMEDIATE')
+            # The native game uses an UPSERT for both locking and requesting release.
+            db.execute('INSERT INTO character_item_locks VALUES(1,0,9,4102444800) '
+                       'ON CONFLICT(character_id,item_space,slot_index) DO UPDATE SET unlock_at=excluded.unlock_at')
+            self.assertEqual(state()[0], (1,9,1))
+            db.rollback()
+            self.assertEqual(state(), original)
+            db.execute('INSERT INTO character_item_locks VALUES(1,2,7,4102444800)')
+            self.assertEqual(db.execute('SELECT unlock_at FROM character_item_locks WHERE item_space=2').fetchone()[0],1)
+
+    def test_shared_and_personal_locks_in_same_slot_are_independent(self):
+        self.store_item(1,0,9,1000)
+        self.store_item(1,2,0,1000)
+        with self.store.connect() as db:
+            db.executemany('INSERT INTO character_item_locks VALUES(?,?,?,0)', [(1,0,9),(1,2,0)])
+        self.move(1,1,0,9,1000,1,2,0)
+        with self.assertRaises(vault.VaultError), self.store.connect() as db:
+            vault.unlock(db,1,3,0)
+        with self.store.connect() as db:
+            vault.unlock(db,1,2,0)
+        with self.assertRaises(vault.VaultError), self.store.connect() as db:
+            vault.unlock(db,1,2,0)
+        self.move(1,2,2,0,1000,1,0,9)
+        with self.store.connect() as db:
+            self.assertEqual([tuple(r) for r in db.execute('SELECT * FROM character_item_locks')], [(1,2,0,0)])
+            item=db.execute('SELECT item_key,sealed,enhance_value FROM character_items WHERE character_id=2 AND slot_index=9').fetchone()
+            self.assertEqual(tuple(item), (1000,1,12))
+
+    def test_legacy_room_and_vault_saves_keep_only_permanent_locks(self):
+        self.store_item(1,0,9,1000)
+        self.store_item(1,0,10,1000)
+        self.move(1,1,0,10,1000,1,2,0)
+        with self.store.connect() as db:
+            db.executemany('INSERT INTO character_item_locks VALUES(?,?,?,?)', [(1,0,9,4102444800),(1,3,1,0)])
+            record=vault.account_rows(db,1)[0]
+            db.execute('UPDATE account_vault_items SET data=? WHERE account_id=1', (vault.encode(dict(record,lock=4102444800)),))
+            snap=lan_save.snapshot(db,1)
+            self.assertIsNone(snap['accountVault']['slots'][0][1]['lock'])
+            snap['accountVault']['slots'][0][1]['lock']=4102444800
+            lan_save.restore(db,2,snap)
+            self.assertEqual([tuple(r) for r in db.execute('SELECT item_space,slot_index,unlock_at FROM character_item_locks WHERE character_id=2')], [(3,1,0)])
+            self.assertEqual(db.execute('SELECT data FROM account_vault_items WHERE account_id=1').fetchone()[0],vault.encode(dict(record,lock=None)))
 
     def test_bound_locked_gear_and_capacity_with_distinct_personal_stashes(self):
         self.store_item(1, 0, 9, 1000)

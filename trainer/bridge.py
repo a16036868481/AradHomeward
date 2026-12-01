@@ -10,13 +10,15 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from assets import GAME, u32
 import account_vault as vault
+from item_unlock import RELEASED_AT
 from pet_evolution import EVOLUTIONS
 from relay_config import relay_tcp_port
 from input_scene import InputScene
 from runtime_compat import to_thread
 from town_access import STARTER_TOWN, restore_saved_town, town_access
+from save_paths import database_path, save_directory
 
-DB = GAME/'ACT12_Server'/'dnf_a12.sqlite'
+DB = database_path(GAME.parent)
 KEY = b'7:;:78675;51;385'
 ENC = bytes((((v ^ 0xb5)<<2)|((v ^ 0xb5)>>6))&255 for v in range(256))
 DEC = bytes((((v<<6)|(v>>2))&255)^0xb5 for v in range(256))
@@ -43,7 +45,8 @@ MAIL_EXTRACT_ITEM = 98
 MAIL_CHANGE_STATE = 144
 INVENTORY_COMMANDS = {MOVE_ITEMSPACE, SORT_ITEM, MAIL_EXTRACT_ITEM, MAIL_CHANGE_STATE}
 ITEM_LOCK_LIST = 270
-ITEM_LOCK_ACTIONS = {286, 287, 288}
+REQUEST_ITEM_UNLOCK = 287
+ITEM_LOCK_ACTIONS = {286, REQUEST_ITEM_UNLOCK, 288}
 VAULT_VIEW = 0xf810
 VAULT_TRANSFER = 0xf811
 VAULT_MOVES = {0xf813: MOVE_ITEMSPACE, 0xf814: SORT_ITEM, 0xf823: MOVE_ITEMSPACE, 0xf824: SORT_ITEM}
@@ -159,7 +162,7 @@ def installed_server_endpoints(include_udp=True):
 def local_server_ports():
     """Online editor endpoints exclude the native relay."""
     tcp, _ = installed_server_endpoints(include_udp=False)
-    return tcp - {relay_tcp_port(GAME/'ACT12_Server')}
+    return tcp - {relay_tcp_port(save_directory(GAME.parent))}
 
 
 async def forward_until_closed(client_to_server, server_to_client):
@@ -313,10 +316,11 @@ class Session:
                     continue
                 id = native
                 h = h[:1] + struct.pack('<H', id) + h[3:]
-            if (frame_type == 1 and self.shared_vault and id in ITEM_LOCK_ACTIONS
-                    and len(encrypted) == 16 and aes(encrypted)[0] == vault.CARGO):
-                await self.send_to_client(reply(id, b'\0\x13' + (b'\0'*4 if id == 287 else b'')))
-                continue
+            if frame_type == 1 and self.shared_vault and id in ITEM_LOCK_ACTIONS:
+                body = aes(encrypted) if len(encrypted) == 16 else b''
+                if not body or body[0] == vault.CARGO:
+                    await self.send_to_client(self.shared_lock_reply(id, body))
+                    continue
             async with self.lock:
                 sequence = struct.unpack_from('<H', h, 11)[0]
                 if self.bridge or self.injecting:
@@ -382,25 +386,43 @@ class Session:
         packets += self.vault_notice(inventory_body(vault.CARGO, rows, cargo_capacity), records)
         return packets + self.vault_locks(db, records)
 
-    def vault_locks(self, db, records=None):
+    def vault_locks(self, db, records=None, released=None):
         locks = [(space, slot, expires) for space, slot, expires in db.execute(
-            'SELECT item_space,slot_index,unlock_at FROM character_item_locks WHERE character_id=?',
+            'SELECT item_space,slot_index,unlock_at FROM character_item_locks WHERE character_id=? AND item_space>=0',
             (self.character_id,)) if not self.shared_vault or space != vault.CARGO]
         if self.shared_vault:
             records = vault.account_rows(db, self.account_id) if records is None else records
             locks += [(vault.CARGO, slot, record['lock']) for slot, record in records.items()
                       if record['lock'] is not None]
-        body = bytearray()
-        count = 0
+        if released is not None and not any((space, slot) == released for space, slot, _ in locks):
+            locks.append((*released, RELEASED_AT))
+        body = bytearray(struct.pack('<H', len(locks)))
         now = int(time.time())
         for space, slot, expires in locks:
-            if expires and expires <= now:
-                continue
-            count += 1
-            body += struct.pack('<BHB', space, slot, 2 if expires else 1)
-            if expires:
+            state = 1 if expires == 0 else 0
+            if expires > now:
+                state = 2
+            body += struct.pack('<BHB', space, slot, state)
+            if state == 2:
                 body += struct.pack('<I', min(expires - now, 0xffffffff))
-        return notification(ITEM_LOCK_LIST, struct.pack('<H', count) + body)
+        return notification(ITEM_LOCK_LIST, bytes(body))
+
+    def shared_lock_reply(self, opcode, body):
+        denied = reply(opcode, b'\0\x13' + (bytes(4) if opcode == REQUEST_ITEM_UNLOCK else b''))
+        if (opcode != REQUEST_ITEM_UNLOCK or len(body) != 16 or body[0] != vault.CARGO or any(body[3:]) or
+                not self.shared_vault or self.in_dungeon or not self.account_id or not self.character_id):
+            return denied
+        slot, = struct.unpack_from('<H', body, 1)
+        try:
+            with connect_db() as db:
+                vault.unlock(db, self.account_id, self.character_id, slot)
+                notice = self.vault_locks(db, released=(vault.CARGO, slot))
+        except vault.VaultError:
+            return denied
+        except (sqlite3.Error, ValueError, KeyError, struct.error):
+            LOG.exception('could not unlock account warehouse item')
+            return denied
+        return reply(opcode, b'\1' + body[:3] + bytes(4)) + notice
 
     async def select_vault(self, body):
         if len(body) != 17 or not body.startswith(VAULT_MARKER) or body[-1] not in (0, 1):
@@ -490,11 +512,19 @@ class Session:
             if not 7<=length<=4*1024*1024: raise ValueError('notification length')
             encrypted=await self.server_reader.readexactly(length-7)
             type,id=struct.unpack_from('<BH',h)
+            unlock_notice = b''
             if type==1:
                 body=encrypted.translate(DEC)
                 self.observe_reply(id, body)
                 if self.complete_helper_reply(id, body):
                     continue
+                if (id == REQUEST_ITEM_UNLOCK and len(body) >= 8 and body[0] == 1
+                        and self.account_id and self.character_id):
+                    # Only the native success response follows a committed unlock. Its legacy duration is fixed at 72h.
+                    encrypted = (body[:4] + bytes(4) + body[8:]).translate(ENC)
+                    if self.shared_vault:
+                        with connect_db() as db:
+                            unlock_notice = self.vault_locks(db, released=struct.unpack_from('<BH', body, 1))
                 if id == FINISH_QUEST:
                     evolved_reply = self.pet_evolution_reply(body)
                     if evolved_reply is not None:
@@ -502,7 +532,7 @@ class Session:
                         h = struct.pack('<BHI', type, id, 7 + len(encrypted))
             elif type==0 and (id in (3, FINISH_LOADING_NOTICE, CHANGE_CHARAC_LIVE) or id in DUNGEON_LOAD_NOTICES):
                 self.observe_scene(id, encrypted.translate(DEC))
-            packet = h + encrypted
+            packet = h + encrypted + unlock_notice
             if type == 0 and self.account_id and self.character_id:
                 if id == ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
                     if self.shared_vault:

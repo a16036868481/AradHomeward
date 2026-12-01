@@ -133,7 +133,7 @@ class PortableCharacterTests(unittest.TestCase):
         with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
             self.home.apply(visitor.export())
         self.assertEqual(self.arrive(HomeSave(self.guest, self.source)).export()['character']['gold'], 3300)
-        for marker in self.host.root.glob('backups/accounts/*/COMPLETE.json'):
+        for marker in self.host.root.glob('saves/backups/accounts/*/COMPLETE.json'):
             if json.loads(marker.read_text(encoding='utf-8'))['action'] == 'reseed-lan-character':
                 with closing(sqlite3.connect(marker.with_name('dnf_a12.sqlite'))) as backup:
                     self.assertEqual(backup.execute('SELECT gold FROM characters WHERE character_id=?',

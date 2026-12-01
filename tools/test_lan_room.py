@@ -105,7 +105,7 @@ class GuestAccountTests(unittest.TestCase):
                 self.assertEqual(store.state()['selectedId'], host_profile)
                 self.assertEqual(lan_room.RoomHost(store).trainer_account(guest_key, credentials[0]), account)
 
-                markers = store.root.glob('backups/accounts/*/COMPLETE.json')
+                markers = store.root.glob('saves/backups/accounts/*/COMPLETE.json')
                 repairs = [p for p in markers if json.loads(p.read_text(encoding='utf-8'))['action'] ==
                            'restore-lan-guest-permissions']
                 self.assertEqual(len(repairs), 1)

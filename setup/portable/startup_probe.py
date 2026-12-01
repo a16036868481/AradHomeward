@@ -59,8 +59,28 @@ def resources():
     return {'items': len(server.CATALOG), 'icon': list(icon.size), 'pngBytes': len(buffer.getvalue())}
 
 
+def controller_runtime():
+    class Version(ctypes.Structure):
+        _fields_ = [('major', ctypes.c_ubyte), ('minor', ctypes.c_ubyte), ('patch', ctypes.c_ubyte)]
+    folder = root/'runtime'/'gamepad'
+    library = ctypes.CDLL(str(folder/'SDL2.dll'))
+    library.SDL_GetVersion.argtypes = [ctypes.POINTER(Version)]
+    library.SDL_GetVersion.restype = None
+    version = Version()
+    library.SDL_GetVersion(ctypes.byref(version))
+    value = version.major, version.minor, version.patch
+    if value < (2, 0, 14) or version.major != 2:
+        raise RuntimeError('Unsupported SDL2 controller runtime')
+    mappings = (folder/'gamecontrollerdb.txt').read_text('utf-8')
+    count = sum('platform:Windows,' in line for line in mappings.splitlines() if not line.startswith('#'))
+    if count == 0:
+        raise RuntimeError('Windows controller mappings are missing')
+    return {'runtime': 'SDL2', 'version': '.'.join(map(str, value)), 'windowsMappings': count,
+            'controllersOpened': False}
+
+
 def save():
-    database = root/'DNF60_ACT12'/'ACT12_Server'/'dnf_a12.sqlite'
+    database = root/'saves'/'dnf_a12.sqlite'
     with sqlite3.connect(database.as_uri()+'?mode=ro', uri=True) as connection:
         integrity = connection.execute('pragma quick_check').fetchone()[0]
         if integrity != 'ok':
@@ -124,7 +144,7 @@ def native_dependencies():
     windows = Path(os.environ['WINDIR'])
     game = root/'DNF60_ACT12'/'ACT12'
     backend = root/'DNF60_ACT12'/'ACT12_Server'
-    folders = [game, game/'Tenio', backend, backend/'login_service', backend/'login_service_x64_compat', root/'runtime'/'python']
+    folders = [game, game/'Tenio', backend, backend/'login_service', backend/'login_service_x64_compat', root/'runtime'/'python', root/'runtime'/'gamepad']
     missing = []
     checked = 0
     for folder in folders:
@@ -151,6 +171,7 @@ def native_dependencies():
 check('bundledPython', runtime)
 check('pythonDependencies', dependencies)
 check('gameResources', resources)
+check('gamepadRuntime', controller_runtime)
 check('saveReadOnly', save)
 check('nativeDllFiles', native_dependencies)
 print(json.dumps({'checks': checks, 'gameStarted': False, 'servicesStarted': False}, ensure_ascii=False))

@@ -6,9 +6,9 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-`AradHomeward-v2.6.0-preview.55-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.56-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
 
-解压到新文件夹即可试用，原安装目录里的存档可继续保留。双击解压目录最外层的 `AradHomeward.exe` 启动。
+退出游戏并等待后台服务关闭后，可将新版完整包直接解压覆盖旧目录。新版包不包含活动存档；首次启动会备份并迁移旧存档到根目录的 `saves`。双击最外层的 `AradHomeward.exe` 启动。
 
 ![启动器的单人和多人模式](docs/images/launcher-modes-zh-Hans.png)
 
@@ -36,7 +36,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 ## 当前版本说明
 
-**v2.6.0-preview.55** 将游戏设置里的聊天位置按钮换成「隐藏侧边聊天窗」复选框。取消勾选可恢复原来的位置。侧边聊天窗右上角的小三角可切换位置。 [验证记录](VALIDATION.json)
+**v2.6.0-preview.56** 将存档移到根目录 `saves` 并保护覆盖更新，修复服务一小时后停服和手柄只能移动的问题，累计包含此前聊天设置及玩法修复。验证使用 Windows 11；受影响 Win10、Win7 和实体手柄仍需确认。 [验证记录](VALIDATION.json)
 
 **v2.6.0-preview.53** 把底栏五个图标居中，悬停和按下时图标位置固定。同一账号的角色可以通过账号仓库存取绑定装备。来宾在房间内可以用 GM 工具给自己的角色发放物品。 [验证记录](VALIDATION.json)
 
@@ -70,6 +70,7 @@ GM 修改等级时会重算角色成长属性，包括生命值和魔法值上�
 | `CheckStartup.exe` | 生成本机启动检查结果 |
 | `DNF60_ACT12/` | 游戏、资源、本机服务和存档 |
 | `docs/` | 可离线查看的中英文图文说明 |
+| `saves/` | 账号、角色、物品、任务、账号仓库、联机身份和自动备份；更新包不会覆盖 |
 
 仓库包含本项目自编 C#、Python、C++ 源码，完整可玩数据请从 Release 下载。编译方法见[构建说明](docs/BUILD.md)，版本内容见[更新记录](CHANGELOG.md)。
 

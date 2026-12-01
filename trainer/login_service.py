@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from save_paths import database_path, legacy_database_path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOGIN_PORTS = (9999, *range(19099, 19115))
@@ -363,9 +364,12 @@ def ensure(root):
         raise StartupError('LOGIN-CONFIG', '登录服务 registration.json 需要有效的配置对象。')
     if config.get('Bind', '127.0.0.1') != '127.0.0.1':
         raise StartupError('LOGIN-CONFIG', '登录配置的 Bind 应为 127.0.0.1。')
-    database = config_file.parent.parent/'dnf_a12.sqlite'
-    if (config_file.parent/config.get('Database','../dnf_a12.sqlite')).resolve() != database.resolve():
+    database = database_path(root)
+    configured = (config_file.parent/config.get('Database','../dnf_a12.sqlite')).resolve()
+    if configured not in (database.resolve(), legacy_database_path(root).resolve()):
         raise StartupError('LOGIN-CONFIG-DATABASE', '登录服务和游戏指向不同的存档，请检查 registration.json 的 Database 设置。')
+    # Only the generated session config changes. Preserve the player's source config.
+    config = dict(config, Database=os.path.relpath(database, config_file.parent))
     for attempt in range(3):
         login = pick_port(LOGIN_PORTS)
         management = pick_port(MANAGEMENT_PORTS, management=not selected['runtime'].get('DesktopManagementOnly'))

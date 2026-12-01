@@ -1,11 +1,14 @@
 // Copyright (c) 2026 eirros. All rights reserved.
 // Custom contributions; see the project LICENSE.txt and retained third-party notices.
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
 using Microsoft.Win32.SafeHandles;
 
 namespace Dnf60Lifecycle
@@ -149,6 +152,68 @@ namespace Dnf60Lifecycle
             if (tracked == null) return;
             tracked.Dispose();
             tracked = null;
+        }
+
+        internal static void WatchClientExit(int pid, string root, Action<string> log)
+        {
+            using (var client = OpenProcess(QueryAndSynchronize, false, pid))
+            {
+                if (client.IsInvalid) { log("CLIENT REPORT process unavailable pid=" + pid); return; }
+                var path = new StringBuilder(32768);
+                uint length = (uint)path.Capacity;
+                if (!QueryFullProcessImageName(client, 0, path, ref length) ||
+                    !IsInstalledClient(path.ToString(), Path.Combine(root, "DNF60_ACT12", "ACT12"))) return;
+                uint code;
+                if (WaitForSingleObject(client, 0xffffffff) != Exited || !GetExitCodeProcess(client, out code))
+                { log("CLIENT REPORT exit code unavailable pid=" + pid); return; }
+                WriteExitReport(pid, code, DateTime.Now, root, log);
+            }
+        }
+
+        private static void WriteExitReport(int pid, uint code, DateTime observedTime, string root, Action<string> log)
+        {
+            try
+            {
+                string executable = Path.Combine(root, "DNF60_ACT12", "ACT12", "DNF.exe");
+                var events = new List<object>();
+                string eventError = null;
+                if (code != 0)
+                {
+                    // Windows can publish the crash event just after signaling
+                    // process exit. This wait runs in the separate session
+                    // monitor, after the game has already exited.
+                    for (int attempt = 0; attempt < 7 && events.Count == 0; ++attempt)
+                    {
+                        try
+                        {
+                            using (var application = new EventLog("Application"))
+                                for (int i = application.Entries.Count - 1,
+                                    minimum = Math.Max(0, application.Entries.Count - 256); i >= minimum; --i)
+                                {
+                                    var entry = application.Entries[i];
+                                    if (entry.TimeGenerated < observedTime.AddMinutes(-1)) break;
+                                    if ((entry.InstanceId & 0xffff) != 1000) continue;
+                                    string message = entry.Message;
+                                    if (message.IndexOf(executable, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                                    events.Add(new { time = entry.TimeGenerated.ToString("o"),
+                                        source = entry.Source, eventId = 1000, message = message });
+                                }
+                            eventError = null;
+                        }
+                        catch (Exception error) { eventError = error.GetType().Name; break; }
+                        if (events.Count == 0 && attempt < 6) Thread.Sleep(500);
+                    }
+                }
+                var report = new { time = observedTime.ToString("o"), pid = pid,
+                    state = code == 0 ? "exit-code-zero" : "nonzero-exit", exitCode = "0x" + code.ToString("X8"),
+                    applicationErrors = events, applicationErrorReadFailure = eventError };
+                string folder = Directory.CreateDirectory(Path.Combine(root, "logs")).FullName;
+                File.WriteAllText(Path.Combine(folder, "client-exit.json"),
+                    new JavaScriptSerializer().Serialize(report), new UTF8Encoding(false));
+                log("CLIENT REPORT pid=" + pid + " exitCode=0x" + code.ToString("X8") +
+                    " applicationErrors=" + events.Count);
+            }
+            catch (Exception error) { log("CLIENT REPORT unavailable: " + error.GetType().Name); }
         }
 
         public static bool IsInstalledClient(string executablePath, string clientDirectory)

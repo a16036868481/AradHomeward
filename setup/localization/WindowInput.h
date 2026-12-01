@@ -87,7 +87,6 @@ namespace AradWindowInput
         const auto present = (*static_cast<DevicePresent**>(device))[presentSlot];
         const HWND window = target ? target : gameWindow;
         const LONG nativeWidth = CanvasWidth(window);
-        if (window == gameWindow) AradGameSettings::SynchronizeChatPlacement();
         if (pixelPresentationAvailable)
             AradPixelPresentation::ClearDetachedWindows(gameWindow, chatWindow);
 
@@ -192,6 +191,16 @@ namespace AradWindowInput
     {
         const bool isChat = window == chatWindow;
         WNDPROC previous = isChat ? chatProcedure : gameProcedure;
+        if (!isChat && message == WM_COPYDATA && lParam)
+        {
+            const auto packet = reinterpret_cast<const COPYDATASTRUCT*>(lParam);
+            if (packet->dwData == AradGameSettings::gamepadPacket)
+            {
+                if (packet->cbData != GamepadKeyboard::packetBytes || !packet->lpData) return FALSE;
+                AradGameSettings::gamepad.Update(static_cast<const unsigned char*>(packet->lpData), GetTickCount());
+                return TRUE;
+            }
+        }
         if (!isChat && (message == WM_KILLFOCUS || (message == WM_ACTIVATEAPP && !wParam)))
             AradGameSettings::SuspendInput();
         if (!isChat && message == WM_SIZE) AradGameSettings::PublishScreenMode(AradGameSettings::Config());

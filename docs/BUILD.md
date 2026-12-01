@@ -28,6 +28,10 @@ Win7 SP1 64 位兼容测试使用独立的打包目录。该目录需包含嵌�
 
 ## Game language runtime
 
+After building a clean staged release, create a save-safe full ZIP with `python setup/portable/package_saves.py input.zip output.zip`. This rejects player data in the initial database, moves defaults under `runtime/defaults/`, and excludes both `saves/` and the legacy active database. Keep this packaging step for every future full release. The native server must be launched with `--data-dir` pointing to the install's `saves` folder; the login service and Python tools use the same database.
+
+The build stages the pinned SDL2 x64 runtime and controller mapping database from `setup/gamepad/` into `runtime/gamepad/`. The session controller uses this reader for XInput, DirectInput and supported HID controller modes. Additional SDL mappings can be placed in `setup/gamecontrollerdb.txt` in an installed game. Keep the SDL2 runtime, its mapping file and their license notices together.
+
 `setup/localization/GameLanguage.cpp` and `GameLanguage.rc` build an **x86** DLL with Visual Studio 2022 C++ Build Tools, the Windows SDK and the bundled MinHook source. Run `setup/localization/build-runtime.cmd` after adjusting its `vcvars32.bat` location if needed. The base `a12_score_base.dll`, game client and binary language/resource packs come from the release.
 
 The gift repair in `build.ps1` uses the x86 Microsoft assembler from Visual Studio 2022 C++ Build Tools. Start from an extracted preview.46 package when rebuilding the repair. Keep the generated client scripts, combat validation DLL, server scripts and server executable together when staging the package.

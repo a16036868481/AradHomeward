@@ -77,7 +77,7 @@ class ItemGrantTests(unittest.TestCase):
             with profiles.connect() as db:
                 result = db.execute('select item,count,claimed,expires_at from character_mail order by id')
                 self.assertEqual([tuple(row) for row in result], [(7440,10,0,0), (7377,1,1,0), (7377,1,0,0)])
-            backups = list((profiles.root/'backups'/'accounts').glob('*/dnf_a12.sqlite'))
+            backups = list((profiles.root/'saves'/'backups'/'accounts').glob('*/dnf_a12.sqlite'))
             self.assertEqual(len(backups), 1)
             with closing(sqlite3.connect(backups[0].as_uri()+'?mode=ro&immutable=1', uri=True)) as db:
                 self.assertEqual(db.execute('select item,count from character_mail where id=1').fetchone(), (7377,10))

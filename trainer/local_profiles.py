@@ -23,10 +23,11 @@ import unicodedata
 import uuid
 
 from runtime_compat import file_sha256
+from save_paths import database_path, save_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = '$a12$pbkdf2-sha256$600000$'
-LAN_PLAYER_KEY_PATH = Path('setup') / 'private' / 'lan-player.key'
+LAN_PLAYER_KEY_PATH = Path('saves') / 'lan-player.key'
 LAN_PLAYER_KEY_SETTING = 'lan-player-key'
 
 
@@ -99,7 +100,7 @@ def store_lan_player_key(database, key):
 class ProfileStore:
     def __init__(self, root=ROOT):
         self.root = Path(root).resolve()
-        self.database = self.root/'DNF60_ACT12'/'ACT12_Server'/'dnf_a12.sqlite'
+        self.database = database_path(self.root)
         self.lock = threading.RLock()
 
     @contextmanager
@@ -123,7 +124,10 @@ class ProfileStore:
         try:
             key = (self.root / LAN_PLAYER_KEY_PATH).read_bytes()
         except FileNotFoundError:
-            return None
+            try:
+                key = (self.root / 'setup/private/lan-player.key').read_bytes()
+            except FileNotFoundError:
+                return None
         if len(key) != 32:
             raise ValueError('lan_guest_account_error')
         return key
@@ -137,7 +141,7 @@ class ProfileStore:
         return digest
 
     def backup(self, action, *, parent=None, include_lan_identity=False):
-        parent = parent or self.root / 'backups' / 'accounts'
+        parent = parent or save_directory(self.root) / 'backups' / 'accounts'
         parent.mkdir(parents=True, exist_ok=True)
         now = datetime.now().astimezone()
         folder = parent / (now.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8])
@@ -371,7 +375,7 @@ def main():
             result = transfer(store, operation, request.get('path'), request.get('sha256'))
         elif operation == 'backup-shutdown':
             try:
-                folder = store.backup('game-exit', parent=store.root / 'backups')
+                folder = store.backup('game-exit', parent=save_directory(store.root) / 'backups')
             except (OSError, sqlite3.Error) as error:
                 raise RuntimeError('退出存档备份未完成，请检查存档目录及磁盘空间。') from error
             result = {'path': str(folder)}

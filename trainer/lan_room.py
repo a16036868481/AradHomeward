@@ -22,6 +22,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+from save_paths import save_directory
 
 from bridge import Session, forward_until_closed, installed_server_endpoints
 from lan_network import MAX_ROOM_ADDRESSES, has_room_route, is_room_address, room_interfaces
@@ -546,7 +547,7 @@ class RoomHost:
             raise RoomError('lan_channel_closed') from None
         try:
             await write_message(writer, {'ok': True})
-            if port in (GAME_PORT, endpoints(self.profiles.root / 'DNF60_ACT12/ACT12_Server')[0]):
+            if port in (GAME_PORT, endpoints(save_directory(self.profiles.root))[0]):
                 await forward_until_closed(copy_stream(reader, server), copy_stream(upstream, writer))
             else:
                 # The guest uses its existing authenticated game connection.

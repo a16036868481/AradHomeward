@@ -1,13 +1,102 @@
 {
-  "version": "2.6.0-preview.55",
-  "checkedOn": "2026-12-01, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.55",
-  "automatedTestsPassed": 59,
+  "version": "2.6.0-preview.56",
+  "checkedOn": "2026-12-02, Windows 11 build 26300",
+  "automatedTestsCheckedIn": "2.6.0-preview.56",
+  "automatedTestsPassed": 64,
+  "preview56Checks": {
+    "saveLayout": "saves/dnf_a12.sqlite",
+    "unitTestsPassed": 64,
+    "playerTablesPreserved": 50,
+    "startupChecksPassed": 8,
+    "freshInstallationSave": {
+      "newSaveCreated": true,
+      "newProfilePersists": true,
+      "pinnedTlsLogin": true,
+      "nativeServiceReady": true,
+      "legacyDatabaseNotRecreated": true,
+      "unicodePath": true
+    },
+    "nativeAndManagement": {
+      "testRoleFound": true,
+      "gmWriteReadBack": true,
+      "legacySaveUnchanged": true,
+      "database": "saves/dnf_a12.sqlite",
+      "loginUsesSameDatabase": true
+    },
+    "coverUpdatePreserves": [
+      "active database",
+      "legacy database",
+      "gameplay preferences",
+      "language selection",
+      "local login certificate"
+    ],
+    "fullAndPatchExcludeActiveSaves": true,
+    "persistentService": {
+      "nativeMode": "--native-panel --data-dir",
+      "timedServeCommandRemoved": true,
+      "playerLogSessionsAtExactly3600Seconds": 2,
+      "affectedComputerRetested": false
+    },
+    "controller": {
+      "virtualDevicesPassed": true,
+      "nativeClientActions": [
+        "movement",
+        "inventory open/close",
+        "menu",
+        "comic skip",
+        "Loran attack hit",
+        "skill",
+        "jump"
+      ],
+      "crossBitnessTransport": {
+        "receiverBits": 32,
+        "frames": 2,
+        "movementAndActions": true,
+        "release": true
+      },
+      "physicalControllerTested": false,
+      "nativeRuntimeSha256": "a6472e2758390971e0b942fc50499f41af8b1b25b5cdabc51da5987f378443da"
+    },
+    "windows7PythonRuntime": {
+      "python": "3.8.10",
+      "migration": true,
+      "repeatPreserves": true,
+      "unicodePath": true,
+      "actualWindows7Host": false
+    },
+    "languageChecks": [
+      "zh-Hans",
+      "zh-Hant",
+      "en-US",
+      "ja-JP",
+      "ko-KR"
+    ],
+    "actualWindows10Verified": false,
+    "actualWindows7Verified": false,
+    "physicalTwoComputerLanTested": false,
+    "limitations": [
+      "Other Windows 10 client crash causes are unconfirmed.",
+      "Physical ZD O and all controller firmware or connection modes have not been verified.",
+      "The Windows 7 package is a compatibility test build, not a verified Windows 7 installation."
+    ]
+  },
   "preview55Checks": {
-    "bundledPythonTestsPassed": { "standard": 59, "win7Test": 59 },
+    "bundledPythonTestsPassed": {
+      "standard": 59,
+      "win7Test": 59
+    },
     "nativeGameAndChatSizePairsPassed": 16,
     "chatWindow": {
-      "liveClientWindowSizes": [[640, 480], [1280, 960]],
+      "liveClientWindowSizes": [
+        [
+          640,
+          480
+        ],
+        [
+          1280,
+          960
+        ]
+      ],
       "liveSidePaneHiddenWithCheckbox": true,
       "liveInGameChatInput": true,
       "liveRestartPreservedHiddenStateOnCharacterEntry": true,
@@ -20,11 +109,27 @@
     "targetWindows10MachineTested": false
   },
   "preview54Checks": {
-    "bundledPythonTestsPassed": { "standard": 59, "win7Test": 59 },
+    "bundledPythonTestsPassed": {
+      "standard": 59,
+      "win7Test": 59
+    },
     "nativeGameAndChatSizePairsPassed": 16,
     "chatWindow": {
-      "liveClientWindowSizes": [[640, 480], [1280, 960]],
-      "liveLayouts": ["inside", "left", "right"],
+      "liveClientWindowSizes": [
+        [
+          640,
+          480
+        ],
+        [
+          1280,
+          960
+        ]
+      ],
+      "liveLayouts": [
+        "inside",
+        "left",
+        "right"
+      ],
       "liveInGameChatInput": true,
       "liveRightChatReopenedFromInside": true,
       "liveRestartRestoredLeftChat": true,
@@ -35,28 +140,58 @@
     "targetWindows7MachineTested": false
   },
   "preview53Checks": {
-    "bundledPythonTestsPassed": { "standard": 59, "win7Test": 59 },
+    "bundledPythonTestsPassed": {
+      "standard": 59,
+      "win7Test": 59
+    },
     "nativeGameAndChatSizePairsPassed": 16,
     "bottomToolbar": {
       "centeredButtonFramesVerified": 15,
       "languageArchivesVerified": 5,
-      "liveClientWindowSizes": [[640, 480], [1280, 960]]
+      "liveClientWindowSizes": [
+        [
+          640,
+          480
+        ],
+        [
+          1280,
+          960
+        ]
+      ]
     },
     "physicalTwoComputerLanTested": false,
     "targetWindows7MachineTested": false
   },
   "preview52ExitAndRenderingChecks": {
-    "bundledPythonTestsPassed": { "standard": 50, "win7Test": 50 },
+    "bundledPythonTestsPassed": {
+      "standard": 50,
+      "win7Test": 50
+    },
     "failedModuleLookupKeepsVerifiedClientRunning": true,
     "replacementClientPreventsShutdown": true,
     "simulatedProcessExitCodeRecorded": true,
     "nativeGameAndChatSizePairsPassed": 16,
     "chatHideRestoreAndDeviceReset": true,
     "liveClientWindowsBuild": 26300,
-    "liveIdleGameSize": [1280, 960],
-    "liveIdleChatSize": [664, 960],
+    "liveIdleGameSize": [
+      1280,
+      960
+    ],
+    "liveIdleChatSize": [
+      664,
+      960
+    ],
     "liveTownIdleSeconds": 480,
-    "liveResizeGameSizes": [[960, 720], [1280, 960]],
+    "liveResizeGameSizes": [
+      [
+        960,
+        720
+      ],
+      [
+        1280,
+        960
+      ]
+    ],
     "liveExitCode": "0x00000000",
     "liveExitBackups": 1,
     "backupIntegrityAndCharacterVerified": true,
@@ -65,28 +200,61 @@
     "targetWindows7MachineTested": false
   },
   "preview51RenderingChecks": {
-    "bundledPythonTestsPassed": { "standard": 50, "win7Test": 50 },
+    "bundledPythonTestsPassed": {
+      "standard": 50,
+      "win7Test": 50
+    },
     "nativeGameAndChatSizePairsPassed": 16,
-    "gameSizeRange": [[640, 480], [2880, 2160]],
+    "gameSizeRange": [
+      [
+        640,
+        480
+      ],
+      [
+        2880,
+        2160
+      ]
+    ],
     "mouseCoordinateRoundTrip": true,
     "viewportRestorationAndDeviceReset": true,
     "compatibilityScalerFallback": true,
     "liveClientWindowsBuild": 26300,
-    "liveClientWindowed": [960, 720],
-    "liveClientFullscreen": [1685, 1440],
-    "liveDisplayedFramesPerSecondAt960x720": { "preview50": 119.34, "preview51": 118.82 },
+    "liveClientWindowed": [
+      960,
+      720
+    ],
+    "liveClientFullscreen": [
+      1685,
+      1440
+    ],
+    "liveDisplayedFramesPerSecondAt960x720": {
+      "preview50": 119.34,
+      "preview51": 118.82
+    },
     "startupComponentChecksPassedInNativeTestInstall": 8,
     "targetWindows7MachineTested": false
   },
   "preview50Checks": {
-    "bundledPythonTestsPassed": { "standard": 50, "win7Test": 50 },
-    "startupComponentChecksPassed": { "standard": 8, "win7Test": 8 },
+    "bundledPythonTestsPassed": {
+      "standard": 50,
+      "win7Test": 50
+    },
+    "startupComponentChecksPassed": {
+      "standard": 8,
+      "win7Test": 8
+    },
     "activityWorkbench": {
       "activitySettingsSavedAndReadBack": 11,
       "existingSettingsPreserved": true,
       "legacyClientEventSaved": true,
       "unsupportedEventDisabled": true,
-      "dropEffectDisplayLocales": ["zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"],
+      "dropEffectDisplayLocales": [
+        "zh-Hans",
+        "zh-Hant",
+        "en-US",
+        "ja-JP",
+        "ko-KR"
+      ],
       "testedOnIsolatedWindows11Install": true
     },
     "gameAndChatPresentationSizePairsPassed": 15,
@@ -96,14 +264,26 @@
     "checkedIn": "2.6.0-preview.49",
     "nativeClientTestHostWindowsBuild": 26300,
     "locale": "zh-Hans",
-    "affectedItemIdRange": [2000, 2049],
+    "affectedItemIdRange": [
+      2000,
+      2049
+    ],
     "gradedItemNamesAndDescriptionsVerified": 50,
     "exactTextMappings": 172,
     "garbledNameAndDescriptionReproducedBeforeFix": true,
     "nativeHoverVerifiedAfterRestart": [
-      {"itemId": 2002, "quantity": 4999},
-      {"itemId": 2049, "quantity": 1},
-      {"itemId": 3037, "quantity": 10000}
+      {
+        "itemId": 2002,
+        "quantity": 4999
+      },
+      {
+        "itemId": 2049,
+        "quantity": 1
+      },
+      {
+        "itemId": 3037,
+        "quantity": 10000
+      }
     ],
     "sourceGameAndServerPvfMatchPreview48": true,
     "otherLanguagePacksMatchPreview48": true,
@@ -111,7 +291,10 @@
     "simplifiedChinesePackSha256": "87efcd042921604519f1da342b8aab3cc0a46c729631d5b68a1255511857b520",
     "newWindowsApiImports": 0,
     "cleanPayloadCheckedInBothVariants": true,
-    "automatedTestsPassedPerBundledRuntime": {"standard": 47, "win7Test": 47},
+    "automatedTestsPassedPerBundledRuntime": {
+      "standard": 47,
+      "win7Test": 47
+    },
     "targetWindows7MachineTested": false
   },
   "startupDiagnosticChecksPassed": 8,

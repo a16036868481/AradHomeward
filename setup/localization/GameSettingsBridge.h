@@ -6,6 +6,7 @@
 #include <windows.h>
 #include "HoldRepeat.h"
 #include "TownPace.h"
+#include "GamepadKeyboard.h"
 
 namespace AradGameSettings
 {
@@ -14,6 +15,8 @@ namespace AradGameSettings
     constexpr wchar_t chatPlacementProperty[] = L"AradHomeward.NativeChatPlacement";
     constexpr wchar_t chatPreferenceProperty[] = L"AradHomeward.PreferredChatPlacement";
     constexpr wchar_t townSpeedProperty[] = L"AradHomeward.TownSpeedPercent";
+    constexpr wchar_t gamepadReadyProperty[] = L"AradHomeward.GamepadKeyboardReady";
+    constexpr ULONG_PTR gamepadPacket = 0x41524850;
     constexpr ULONG_PTR packet = 0x41524832, chatPacket = 0x41524843;
     constexpr UINT sendFlags = SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT;
     constexpr int windowed = 0, maximized = 1, fullScreen = 2, nativeScreenOption = 4;
@@ -57,9 +60,9 @@ namespace AradGameSettings
     constexpr const wchar_t* padActions[bindingCount] =
     {
         L"←", L"→", L"↑", L"↓", L"X", L"A", L"Y", L"B",
-        L"LB+X", L"LB+A", L"LB+Y", L"LB+B",
-        L"RB+X", L"RB+A", L"RB+Y", L"RB+B",
-        L"LB+RB X", L"LB+RB A", L"LB+RB Y", L"LB+RB B", L"Start", L"Back"
+        L"LB/LT+X", L"LB/LT+A", L"LB/LT+Y", L"LB/LT+B",
+        L"RB/RT+X", L"RB/RT+A", L"RB/RT+Y", L"RB/RT+B",
+        L"L+R X", L"L+R A", L"L+R Y", L"L+R B", L"Start", L"Back"
     };
 
     struct ActionLabels { const wchar_t *controls, *actions, *repeat, *frequency, *key, *keyHint; };
@@ -137,7 +140,8 @@ namespace AradGameSettings
     static const Labels* text = &localized[0];
     static const ActionLabels& Actions() { return actionLabels[text - localized]; }
     static HoldRepeat repeat;
-    static void SuspendInput() { repeat.Suspend(); }
+    static GamepadKeyboard gamepad;
+    static void SuspendInput() { repeat.Suspend(); gamepad.Suspend(); }
     static OpenWindow openOriginal;
     static DrawWindow drawOriginal;
     static UpdateWindow updateOriginal, closeOriginal, finishOriginal;
@@ -217,6 +221,7 @@ namespace AradGameSettings
     static void TrackViewport(HWND window)
     {
         viewport = window;
+        if (pollOriginal) SetPropW(window, gamepadReadyProperty, ULongToHandle(1));
         PublishScreenMode(Config());
         PublishChatPlacement();
     }
@@ -225,6 +230,7 @@ namespace AradGameSettings
     {
         RemovePropW(viewport, screenModeProperty);
         RemovePropW(viewport, chatPlacementProperty);
+        RemovePropW(viewport, gamepadReadyProperty);
         publishedChatPlacement = chatUnavailable;
         appliedChatPreference = 0;
         ui.active = false;
@@ -500,12 +506,18 @@ namespace AradGameSettings
 
     static HRESULT __fastcall PollSettingsKeyboard(void* keyboard, void*)
     {
+        // Changing the native chat placement can synchronously resize its
+        // windows. Do it during the normal update, before any frame owns the
+        // renderer's device, surfaces or swap chains.
+        SynchronizeChatPlacement();
         const HRESULT result = pollOriginal(keyboard);
         if (FAILED(result) || !Field<BYTE>(keyboard, 4)) { repeat.Suspend(); return result; }
         // Process the same DirectInput snapshot as the game's shortcut handlers.
         auto& keys = Field<BYTE[256]>(keyboard, 0x10d);
         auto& last = Field<BYTE[256]>(keyboard, 0x20d);
         const bool eligible = viewport && !ui.active && GetForegroundWindow() == viewport && GetFocus() == viewport;
+        gamepad.Apply(keys, last, GetTickCount(), viewport &&
+            GetForegroundWindow() == viewport && GetFocus() == viewport);
         const unsigned setting = viewport ? HandleToULong(GetPropW(viewport, L"AradHomeward.HoldRepeat")) : 0;
         const unsigned key = setting & 255, rate = setting >> 8;
         if ((rate == 4 || rate == 8 || rate == 12) && ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')))

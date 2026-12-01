@@ -6,9 +6,9 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **[Windows download](https://github.com/a16036868481/AradHomeward/releases)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-`AradHomeward-v2.6.0-preview.55-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.56-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
-Extract into a new folder to try the release while preserving any existing installation and saves. Open `AradHomeward.exe` in the top-level folder.
+Close the game and its services before extracting the new full ZIP over an existing installation. Active saves are excluded from the ZIP. The first launch backs up and migrates legacy saves into the top-level `saves` folder. Open `AradHomeward.exe` in the top-level folder.
 
 ![Single-player and multiplayer mode selection](docs/images/launcher-modes-en-US.png)
 
@@ -36,7 +36,7 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 
 ## Current release status
 
-**v2.6.0-preview.55** adds a **Hide side chat window** checkbox to the in-game settings. Clear it and save to restore the previous position. Use the arrow on the side pane to change its position. [Validation](VALIDATION.json)
+**v2.6.0-preview.56** moves progress into the top-level `saves` folder and protects it during cover updates. It fixes the server's one-hour shutdown and movement-only controller input, and includes the previous chat settings and gameplay fixes. Tests used Windows 11; affected Windows 10 PCs, Windows 7 and physical controllers still need confirmation. [Validation](VALIDATION.json)
 
 **v2.6.0-preview.53** centers the five bottom toolbar icons and keeps their positions fixed on hover and press. Characters on the same account can share a vault, including bound equipment. Guests can use the desktop trainer to grant items to their own character in a room. [Validation](VALIDATION.json)
 

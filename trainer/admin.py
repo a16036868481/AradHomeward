@@ -8,6 +8,7 @@ from login_service import management_request
 from assets import ROOT, GAME
 from bridge import local_server_ports
 from local_profiles import copy_verified_save
+from save_paths import save_directory
 
 GET_PATHS = frozenset('''/api/overview /api/characters /api/characters/online
 /api/character /api/character/editor /api/mail /api/items/page /api/items/detail
@@ -24,7 +25,7 @@ POST_PATHS = frozenset('''/api/character/edit /api/account/gm /api/account/passw
 /api/rewards/registration /api/config/ini /api/config/table /api/channels/set
 /api/monsters/difficulty /api/backups/create /api/backups/restore
 /api/backups/character-restore'''.split())
-SERVER = GAME/'ACT12_Server'
+SERVER = save_directory(ROOT)
 MUTATION_LOCK = threading.Lock()
 
 
@@ -41,7 +42,7 @@ def checked_path(path, method):
 
 def safety_backup(label):
     """SQLite online backup API produces a consistent, verified snapshot including WAL."""
-    dest=ROOT/'backups'/'management'/(time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
+    dest=SERVER/'backups'/'management'/(time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
     dest.mkdir(parents=True)
     target=dest/'dnf_a12.sqlite'
     database_hash = copy_verified_save(SERVER / 'dnf_a12.sqlite', target)
@@ -139,6 +140,6 @@ class AdminService:
 
 
 def log_paths():
-    return {'游戏服务':SERVER/'server_log.txt','在线修改服务':ROOT/'logs'/'trainer.log',
+    return {'游戏服务':GAME/'ACT12_Server'/'server_log.txt','在线修改服务':ROOT/'logs'/'trainer.log',
             '桌面修改器':ROOT/'logs'/'native-trainer.log',
             '一键启停':ROOT/'logs'/('control-'+time.strftime('%Y%m%d')+'.log')}

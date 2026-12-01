@@ -16,6 +16,7 @@ from runtime_compat import to_thread
 from login_service import management_request
 from item_grants import ELIXIR_ITEM, MAIL_ATTACHMENT_LIMIT, load_grant_rules, mail_attachment_amounts, restore_elixir_attachments
 from skill_progression import earned_skill_points, parse_skill_point_gains
+from save_paths import save_directory
 
 HERE=Path(__file__).resolve().parent
 PORT=8787
@@ -102,7 +103,7 @@ def snapshot(character_id,action, *, include_skill_costs=False):
         data={t:[dict(r) for r in db.execute('select * from '+t+' where character_id=?',(character_id,))] for t in tables}
     data['account']={'account_id':target['account_id'],'cera':target['cera']}
     data['action']=action;data['time']=time.strftime('%Y-%m-%d %H:%M:%S')
-    folder=ROOT/'backups'/'trainer';folder.mkdir(parents=True,exist_ok=True)
+    folder=save_directory(ROOT)/'backups'/'trainer';folder.mkdir(parents=True,exist_ok=True)
     path=folder/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(character_id)+'-'+uuid.uuid4().hex[:8]+'.json')
     with path.open('x',encoding='utf-8') as f:
         json.dump(data,f,ensure_ascii=False,indent=2,default=json_default);f.flush();os.fsync(f.fileno())

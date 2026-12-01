@@ -4,11 +4,11 @@
 
 ## 1. Download and extract
 
-Extract the whole `AradHomeward-v2.6.0-preview.41-win-x64.zip` to a new writable local folder, such as `D:\Games\AradHomeward`. Open `AradHomeward.exe` directly in that folder.
+Extract the whole `AradHomeward-v2.6.0-preview.56-win-x64.zip` to a new writable local folder, such as `D:\Games\AradHomeward`. Open `AradHomeward.exe` directly in that folder.
 
 Keep the extracted files and folders together. The standard package requires Windows 10 (1607 or later) or Windows 11 x64.
 
-To verify integrity in PowerShell, run `Get-FileHash .\AradHomeward-v2.6.0-preview.41-win-x64.zip -Algorithm SHA256` and compare the result with `SHA256SUMS.txt`.
+To verify integrity in PowerShell, run `Get-FileHash .\AradHomeward-v2.6.0-preview.56-win-x64.zip -Algorithm SHA256` and compare the result with `SHA256SUMS.txt`.
 
 ## 2. Choose a mode and create a local account
 
@@ -30,7 +30,7 @@ In **Settings**, check **Hide side chat window** and select **Save** to move cha
 
 Select **Controls** in the same window. **Hold to repeat** defaults to **Off**. Select **On** or **Off**, then choose **Save** to apply it immediately. **Repeat rate** offers 4, 8 or 12 inputs per second and defaults to 8. **Repeat key** defaults to **X** and accepts any letter or number key. Your rate and key are remembered when you switch repeat off. In a dungeon, hold the configured key to repeat and release it to let the current action finish.
 
-Under **Controls → Gamepad** you can configure an Xbox or other XInput controller. Click a binding and press the keyboard key you want to assign. Press **Delete** to clear a binding. By default the left stick or D-pad moves, **X** attacks, **A** jumps and **Y** uses a skill. Hold **LB**, **RB** or both while pressing a face button for more shortcuts. Select **Save** to apply your changes. For room play, install the controls update on both PCs.
+Under **Controls → Gamepad** you can configure Xbox, PlayStation, Switch Pro and common third-party controllers connected through USB, a 2.4 GHz receiver or Bluetooth after Windows recognizes the device. XInput, DirectInput and supported HID controllers are detected automatically. Click a binding and press the keyboard key you want to assign. Press **Delete** to clear a binding. By default the left stick or D-pad moves, **X** attacks, **A** jumps and **Y** uses a skill. Hold **LB/LT**, **RB/RT** or a modifier from each side while pressing a face button for more shortcuts. Select **Save** to apply your changes. Disconnecting, leaving the game window or disabling controller input releases the keys. Return the stick and buttons to neutral after reconnecting. For room play, install the controls update on both PCs.
 
 Choose a saved account and select **Play solo**. The launcher remembers your selection. Use **New account** to create another local account.
 
@@ -83,11 +83,15 @@ Open **Gameplay → Event management** to choose an event and see its effect. Fo
 
 ## 6. Exit and keep saves
 
+Player data is stored in the top-level **saves** folder. `saves/dnf_a12.sqlite` contains accounts, characters, items, quests, mail and the account vault. Automatic backups are in `saves/backups/`. Close the game and wait for its services to stop before copying the entire folder to back up or move your progress.
+
+The new full ZIP excludes `saves` and the legacy active database, so it can be extracted over an existing installation after shutdown. The first launch backs up and migrates the legacy save while retaining its original file. If an earlier update already replaced it with the shipped empty database, the launcher tries verified automatic backups. Overwritten progress cannot be recovered without a surviving backup.
+
 Choose **End Game inside the game**. The session manager closes the related trainer and background services and creates a save backup. Normally there is no need to run `StopAll.exe`; it is a fallback for an interrupted session. Allow shutdown to finish before copying or replacing files.
 
 On the launcher's first screen, open **Manage saves → Export save** and choose where to save the `.sqlite` file. It includes accounts, characters, inventory, account storage, quests, mail, hosted guests' progress and the LAN guest identity established on this PC. Keep the exported file private.
 
-To move or restore your progress, exit the game and local services. In the destination launcher, choose **Manage saves → Import save**. You can also pick `dnf_a12.sqlite` from an older automatic backup. Check the account and character counts before confirming. Import replaces that installation's save and first copies the current save to `backups/accounts/`. Return to **Single-player** to select the imported account. The destination uses its own local login certificate.
+To move or restore your progress, exit the game and local services. In the destination launcher, choose **Manage saves → Import save**. You can also pick `dnf_a12.sqlite` from an older automatic backup. Check the account and character counts before confirming. Import replaces that installation's save and first copies the current save to `saves/backups/accounts/`. Return to **Single-player** to select the imported account. The destination uses its own local login certificate.
 
 To keep the movement speed when upgrading into a new folder, copy `setup/gameplay.ini` to the corresponding location. If you have already saved a speed in the trainer, also copy `setup/town-speed.txt`.
 

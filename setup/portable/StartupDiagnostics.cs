@@ -37,11 +37,12 @@ internal static class StartupDiagnostics
         "runtime\\python\\" + InstallPrograms.PythonTag + ".dll",
         "runtime\\python\\" + InstallPrograms.PythonTag + ".zip",
         "runtime\\python\\" + InstallPrograms.PythonTag + "._pth",
+        "runtime\\gamepad\\SDL2.dll", "runtime\\gamepad\\gamecontrollerdb.txt",
         "trainer\\server.py", "trainer\\local_profiles.py", "trainer\\save_transfer.py", "trainer\\runtime_compat.py", "trainer\\catalog.json", "trainer\\growth.json",
         "DNF60_ACT12\\ACT12\\DNF.exe", "DNF60_ACT12\\ACT12\\" + InstallPrograms.LegacyLauncher, "DNF60_ACT12\\ACT12\\netapi32.dll", "DNF60_ACT12\\ACT12\\a12_profiles.dll", "DNF60_ACT12\\ACT12\\a12_account_fix.dll",
         "DNF60_ACT12\\ACT12\\version.dll", "DNF60_ACT12\\ACT12\\Tenio\\TenBase.dll", "DNF60_ACT12\\ACT12\\Tenio\\TenFact.dll",
         "DNF60_ACT12\\ACT12\\Script.pvf", "DNF60_ACT12\\ACT12\\ui\\layout\\QQLogin.xml",
-        "DNF60_ACT12\\ACT12_Server\\a12_server.exe", "DNF60_ACT12\\ACT12_Server\\dnf_a12.sqlite",
+        "DNF60_ACT12\\ACT12_Server\\a12_server.exe", "saves\\dnf_a12.sqlite", "trainer\\save_paths.py", "trainer\\save_bootstrap.py",
         "DNF60_ACT12\\ACT12_Server\\login_service\\private\\registration.pfx", "DNF60_ACT12\\ACT12_Server\\login_service\\private\\certificate-password.txt"};
 
     [STAThread]
@@ -87,7 +88,7 @@ internal static class StartupDiagnostics
             var ports=IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
                 .Where(p=>new[]{7001,9999,8080,8787}.Contains(p.Port)).Select(p=>new{address=p.Address.ToString(),port=p.Port}).ToArray();
             var state=new Dictionary<string,object>();
-            foreach(string name in new[]{"login-startup.json","control-result.json","startup-state.json","launch-plan.json","portable-check.json","account-window-state.json","session-lifecycle.json"})
+            foreach(string name in new[]{"login-startup.json","control-result.json","startup-state.json","launch-plan.json","portable-check.json","account-window-state.json","session-lifecycle.json","client-exit.json"})
                 try {string path=Path.Combine(Root,"logs",name);if(File.Exists(path))state[name]=Json.DeserializeObject(File.ReadAllText(path,Encoding.UTF8));}catch{}
             object system;
             using(var os=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
