@@ -324,6 +324,7 @@ namespace Dnf60Desktop
         private static Panel PagePanel(){return new Panel {Dock=DockStyle.Fill,BackColor=Theme.Bg,Padding=new Padding(0)};}
         private void BuildLayout(){BuildModernLayout();}
         private void AddTab(string name,Panel panel){tabs.AddPage(name,panel);}
+        private ItemBrowseOptions catalogOptions;
         private void BuildCatalog()
         {
             var panel=PagePanel();AddTab("物品目录",panel);
@@ -331,6 +332,10 @@ namespace Dnf60Desktop
             category.Items.AddRange(new object[]{new Choice(-1,"全部类别"),new Choice(0,"装备"),new Choice(1,"材料"),new Choice(2,"消耗品"),new Choice(3,"任务物品"),new Choice(4,"时装"),new Choice(5,"宠物"),new Choice(6,"其他")});category.SelectedIndex=0;
             rarity.Items.Add(new Choice(-1,"全部稀有度"));for(int i=0;i<Theme.Rarities.Length;i++)rarity.Items.Add(new Choice(i,Theme.Rarities[i]));rarity.SelectedIndex=0;
             top.Controls.Add(category);top.Controls.Add(rarity);top.Controls.Add(Theme.Button("搜索",(s,e)=>{page=1;LoadCatalog();},false));
+            catalogOptions=new ItemBrowseOptions();
+            catalogOptions.Changed+=(s,e)=>{if(loaded){page=1;LoadCatalog();}};
+            catalog.ColumnHeaderMouseClick+=(s,e)=>{if(e.ColumnIndex>=0){string field=catalog.Columns[e.ColumnIndex].Name;catalogOptions.ToggleSort(field=="category"?"type":field);}};
+            catalogOptions.MarkSort(catalog);
             var choose=Flow(DockStyle.Top,35);
             choose.Controls.Add(Theme.Button("全选本页",(s,e)=>CheckPage(true),false));choose.Controls.Add(Theme.Button("选择高亮行",(s,e)=>CheckHighlighted(),false));
             var hint=Theme.Label(TrainerLanguage.T("悬停查看属性；支持多选，搜索保留已选物品"),9,Theme.Muted);hint.Margin=new Padding(12,8,0,0);choose.Controls.Add(hint);
@@ -351,7 +356,7 @@ namespace Dnf60Desktop
             settings.Controls.Add(settingsFields);settings.Controls.Add(settingsActions);
             var note=Theme.Label(TrainerLanguage.T("强化 / 增幅共用装备等级（0～31）；未自动领取的物品保存在邮箱。"),9,Theme.Muted);note.Dock=DockStyle.Bottom;note.Height=25;note.AutoSize=false;note.TextAlign=ContentAlignment.MiddleLeft;
             cartPanel.Controls.Add(cartGrid);cartPanel.Controls.Add(cartHead);cartPanel.Controls.Add(settings);cartPanel.Controls.Add(note);
-            panel.Controls.Add(catalog);panel.Controls.Add(choose);panel.Controls.Add(top);panel.Controls.Add(pager);
+            panel.Controls.Add(catalog);panel.Controls.Add(choose);panel.Controls.Add(catalogOptions);panel.Controls.Add(top);panel.Controls.Add(pager);
             ConfigureItemCart(panel,cartPanel);
         }
         private void FillSettings(FlowLayoutPanel flow,NumericUpDown quantity,ComboBox type,NumericUpDown enhancement,NumericUpDown attribute)
@@ -652,10 +657,11 @@ namespace Dnf60Desktop
         private async Task LoadCatalogTask()
         {
             int version=++searchVersion,requestedPage=page;string q=itemSearch.Text.Trim();int c=((Choice)category.SelectedItem).Id,r=((Choice)rarity.SelectedItem).Id;string[] cats={"equipment","material","consumable","quest","avatar","creature","other"};
-            string path="/api/items?lang="+Uri.EscapeDataString(TrainerLanguage.Locale)+"&q="+Uri.EscapeDataString(q)+"&page="+requestedPage+"&category="+(c<0?"":cats[c])+"&rarity="+(r<0?"":r.ToString());
+            catalogOptions.SetCategory(c<0?"":cats[c]);
+            string path="/api/items?lang="+Uri.EscapeDataString(TrainerLanguage.Locale)+"&q="+Uri.EscapeDataString(q)+"&page="+requestedPage+"&category="+(c<0?"":cats[c])+"&rarity="+(r<0?"":r.ToString())+catalogOptions.Query;
             var data=J.O(await Task.Run(()=>api.Get(path)));var rows=J.Rows(data["items"]);await PreloadIcons(rows.Where(i=>J.B(i,"icon")).Select(i=>J.N(i,"id")));
             if(version!=searchVersion||IsDisposed)return;
-            pages=J.N(data,"pages");lastCatalogTotal=J.N(data,"total");pageInfo.Text=TrainerLanguage.F("共 {0:N0} 项     第 {1} / {2} 页",lastCatalogTotal,requestedPage,pages);previous.Enabled=requestedPage>1;next.Enabled=requestedPage<pages;
+            page=J.N(data,"page");pages=J.N(data,"pages");lastCatalogTotal=J.N(data,"total");pageInfo.Text=TrainerLanguage.F("共 {0:N0} 项     第 {1} / {2} 页",lastCatalogTotal,page,pages);previous.Enabled=page>1;next.Enabled=page<pages;catalogOptions.MarkSort(catalog);
             binding=true;catalog.Rows.Clear();
             foreach(var i in rows)
             {int id=J.N(i,"id"),rare=J.N(i,"rarity");int row=catalog.Rows.Add(cart.ContainsKey(id),ImageFor(id),id,J.S(i,"name"),Theme.Category(i),J.N(i,"level"),rare<Theme.Rarities.Length?Theme.Rarities[rare]:rare.ToString());catalog.Rows[row].Tag=i;catalog.Rows[row].Cells["name"].Style.ForeColor=Theme.Rarity(rare);if(!J.B(i,"sendable")||id<3){catalog.Rows[row].Cells["pick"].ReadOnly=true;catalog.Rows[row].DefaultCellStyle.ForeColor=Theme.Muted;catalog.Rows[row].Cells["name"].Style.ForeColor=Theme.Muted;}}

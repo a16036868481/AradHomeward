@@ -79,7 +79,7 @@ static void Log(const char* state)
     wchar_t suffix[80];StringCchPrintfW(suffix,80,L"\\language-client-%lu.json",GetCurrentProcessId());
     std::ofstream out((folder+suffix).c_str(),std::ios::binary|std::ios::trunc);
     std::string id;for(wchar_t c:locale)if(c<128)id.push_back(static_cast<char>(c));
-    out<<"{\"locale\":\""<<id<<"\",\"state\":\""<<state<<"\",\"entries\":"<<translations.Count()<<",\"startupGateObserved\":"<<(startupGateObserved.load()?"true":"false")<<",\"translatedConversions\":"<<textHits.load()<<",\"translatedRawStrings\":"<<rawHits.load()<<",\"translatedInterfaceLookups\":"<<nativeHits.load()<<",\"translatedWideApiCalls\":"<<wideApiHits.load()<<",\"localizedNewsNavigations\":"<<newsHits.load()<<",\"clientExecutableModified\":false,\"scriptPvfModified\":false}";
+    out<<"{\"locale\":\""<<id<<"\",\"state\":\""<<state<<"\",\"entries\":"<<translations.Count()<<",\"startupGateObserved\":"<<(startupGateObserved.load()?"true":"false")<<",\"clientExitTraceReady\":"<<(AradClientExitTrace::ready?"true":"false")<<",\"skillListWheelReady\":"<<(AradSkillListWheel::available?"true":"false")<<",\"translatedConversions\":"<<textHits.load()<<",\"translatedRawStrings\":"<<rawHits.load()<<",\"translatedInterfaceLookups\":"<<nativeHits.load()<<",\"translatedWideApiCalls\":"<<wideApiHits.load()<<",\"localizedNewsNavigations\":"<<newsHits.load()<<",\"clientExecutableModified\":false,\"scriptPvfModified\":false}";
 }
 static DWORD WINAPI AuditWorker(void*)
 {
@@ -329,8 +329,10 @@ static DWORD WINAPI Initialize(void*)
     const BYTE newsSignature[] = {0x55,0x8B,0xEC,0x8B,0x45,0x0C,0x8B,0x4D,0x08,0x50,0x51};
     if (nt->OptionalHeader.SizeOfImage != 0x2C1F000 || memcmp(newsTarget, newsSignature, sizeof(newsSignature)))
     { Log("unsupported-client"); return 0; }
+    if (!AradClientExitTrace::Install(image, installation.c_str())) Log("client-exit-trace-unavailable");
     if (AradWindowInput::Install(image))
     {
+        Log(AradSkillListWheel::available ? "skill-list-wheel-ready" : "skill-list-wheel-unavailable");
         if (!AradGameSettings::Install(image, locale.c_str())) Log("game-settings-bridge-unavailable");
         else if (!AradGameSettings::InstallTownMovement()) Log("town-movement-unavailable");
     }

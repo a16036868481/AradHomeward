@@ -14,6 +14,8 @@ ELIXIR_ITEM = 7440
 RETIRED_ELIXIR_ITEM = 7377
 TOWER_CUBE = 6515
 GROUND_GOLD = 1199
+REVIVAL_COIN_ITEM = 42
+LEGACY_REVIVAL_COIN = 1
 MAIL_ATTACHMENT_LIMIT = 9999
 RULES_PATH = Path(__file__).with_name('item-grant-rules.json')
 DISPLAY_TAGS = {b'[name]', b'[name2]', b'[explain]', b'[flavor text]'}
@@ -109,8 +111,10 @@ def audit_grants(catalog, client, server, now):
 def load_grant_rules():
     rules = json.loads(RULES_PATH.read_text(encoding='utf-8'))
     # Tower cubes and ground gold are created by the game for their respective scenes.
-    blocked = frozenset(rules['disabled']).union(rules.get('unopenablePackages', ()), (TOWER_CUBE, GROUND_GOLD))
-    return ({int(item): replacement for item, replacement in rules['replacements'].items()},
+    blocked = frozenset(rules['disabled']).union(rules.get('unopenablePackages', ()), (2, TOWER_CUBE, GROUND_GOLD))
+    replacements = {int(item): replacement for item, replacement in rules['replacements'].items()}
+    replacements[LEGACY_REVIVAL_COIN] = REVIVAL_COIN_ITEM
+    return (replacements,
             blocked,
             {int(item): expiry for item, expiry in rules['expiry'].items()})
 

@@ -6,7 +6,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-`AradHomeward-v2.6.0-preview.56-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.57-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
 
 退出游戏并等待后台服务关闭后，可将新版完整包直接解压覆盖旧目录。新版包不包含活动存档；首次启动会备份并迁移旧存档到根目录的 `saves`。双击最外层的 `AradHomeward.exe` 启动。
 
@@ -36,7 +36,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 ## 当前版本说明
 
-**v2.6.0-preview.56** 将存档移到根目录 `saves` 并保护覆盖更新，修复服务一小时后停服和手柄只能移动的问题，累计包含此前聊天设置及玩法修复。验证使用 Windows 11；受影响 Win10、Win7 和实体手柄仍需确认。 [验证记录](VALIDATION.json)
+**v2.6.0-preview.57** 修复背包里的异常复活币，先备份再按原数量转换为正常可使用道具；GM 背包清理仅显示有效区域，并提示具体错误。累计包含近期技能列表滚轮、GM 浏览筛选及客户端诊断修复，继续保留根目录 `saves`。 [验证记录](VALIDATION.json)
 
 **v2.6.0-preview.53** 把底栏五个图标居中，悬停和按下时图标位置固定。同一账号的角色可以通过账号仓库存取绑定装备。来宾在房间内可以用 GM 工具给自己的角色发放物品。 [验证记录](VALIDATION.json)
 

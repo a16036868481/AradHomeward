@@ -130,7 +130,7 @@ foreach($taskFile in @('AradHomeward.exe','AradTrainer.exe','CheckStartup.exe','
 foreach($taskFile in @('runtime/gamepad/SDL2.dll','runtime/gamepad/gamecontrollerdb.txt')){
     $taskData.runtimeHashes | Add-Member -NotePropertyName $taskFile -NotePropertyValue '' -Force
 }
-foreach($taskFile in @('trainer/save_paths.py','trainer/save_bootstrap.py')){
+foreach($taskFile in @('trainer/save_paths.py','trainer/save_bootstrap.py','trainer/catalog_browse.py','trainer/inventory_repair.py')){
     $taskData.runtimeHashes | Add-Member -NotePropertyName $taskFile -NotePropertyValue '' -Force
 }
 $taskData.runtimeHashes.PSObject.Properties.Remove('localization/sprites/hud-button-rims.img')

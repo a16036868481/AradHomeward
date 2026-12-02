@@ -158,9 +158,16 @@ if __name__ == '__main__':
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from item_unlock import install as install_item_unlock
         from pet_evolution import install as install_pet_evolution
+        from inventory_repair import repair_legacy_coins
 
         from save_bootstrap import prepare
         database = prepare(ROOT)
+        inventory_repair = repair_legacy_coins(ROOT)
+        if inventory_repair['quantity'] or inventory_repair['deferred']:
+            try:
+                atomic(ROOT/'logs/inventory-repair.json', json.dumps(inventory_repair,ensure_ascii=False).encode('utf-8'))
+            except OSError:
+                pass
         ensure_identity(legacy_pfx='--legacy-pfx' in sys.argv[1:])
         install_item_unlock(database)
         install_pet_evolution(database)

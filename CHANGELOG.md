@@ -1,5 +1,18 @@
 # Changes
 
+## v2.6.0-preview.57 · 2026-12-03
+
+- Back up and convert legacy physical revival-coin item 1 into the usable consumable 42 while offline. Preserve quantities, locks, mail gold, other items and existing currency balances; repeat runs do not duplicate coins.
+- Normalize legacy GM grants to the usable coin and exclude the internal PvP-currency placeholder from item grants. Character currency editing remains available.
+- Limit GM cleanup filters to supported native inventory regions and preserve the native service's detailed error message. Deleting inventory items still requires leaving the character.
+- Include recent skill-list wheel focus recovery, quest grouping and item filters, and guarded display-device transitions with local client-exit diagnostics. These do not establish that every Windows 10 crash has been fixed.
+- 异常复活币在服务关闭时先备份，再按原数量转换为可用道具。保留锁定、邮件金币、其他物品与已有货币余额，重复运行不重复发币。
+- GM 发放旧编号时自动使用正常复活币，不再提供内部胜点占位道具；角色属性里的货币编辑仍可使用。
+- 背包清理去掉无效区域并显示实际错误原因，删除仍要求先退出角色，避免在线缓存覆盖修改。
+- 累计包含技能列表滚轮焦点恢复、任务分组和物品筛选，以及显示设备切换保护和本地退出诊断。未将其视为所有 Win10 闪退均已解决。
+- Verification includes actual use of a converted coin, GM inventory queries, backed-up migration and rollback, both bundled Python variants and archive save exclusions. The affected player's save and separate Windows 7/10 hosts were unavailable.
+- 已实测转换后的复活币使用到账、GM 背包查询、备份迁移与失败回滚，并检查两套 Python 和压缩包的存档排除。未取得该玩家原存档，也未在独立 Win7/Win10 电脑复测。
+
 ## v2.6.0-preview.56 · 2026-12-02
 
 - Store player progress in the top-level `saves` folder. Full packages exclude active saves and personal settings. First launch backs up and migrates legacy saves, retains the original database and can recover from verified automatic backups.

@@ -17,6 +17,7 @@ from login_service import management_request
 from item_grants import ELIXIR_ITEM, MAIL_ATTACHMENT_LIMIT, load_grant_rules, mail_attachment_amounts, restore_elixir_attachments
 from skill_progression import earned_skill_points, parse_skill_point_gains
 from save_paths import save_directory
+from catalog_browse import item_page, QuestBrowser
 
 HERE=Path(__file__).resolve().parent
 PORT=8787
@@ -377,8 +378,8 @@ def grant_catalog():
 
 def grant_item(item_id):
     # Explicit IDs outside the elixir family may be used by existing recipes or tools.
-    if REPLACEMENTS.get(item_id) == ELIXIR_ITEM:
-        item_id = ELIXIR_ITEM
+    if item_id == 1 or REPLACEMENTS.get(item_id) == ELIXIR_ITEM:
+        item_id = REPLACEMENTS[item_id]
     item = ITEMS.get(item_id)
     if (not item or not item.get('sendable') or item_id in DISABLED_GRANTS
             or GRANT_EXPIRY.get(item_id, float('inf')) <= time.time()):
@@ -408,7 +409,7 @@ async def give_items(body, *, guest=None):
     requests=[]
     for entry in requested:
         if not isinstance(entry,dict):raise ValueError('物品发放参数无效')
-        item=grant_item(integer(entry.get('id'),'物品编号',3,2147483647))
+        item=grant_item(integer(entry.get('id'),'物品编号',1,2147483647))
         count=integer(entry.get('count',1),'数量',1,1000000)
         level,type,value=item_options(entry)
         if item.get('stackable'):
@@ -583,12 +584,11 @@ def admin_read(path,locale='zh-Hans'):
     route=urlparse(path);q={key:values[0] for key,values in parse_qs(route.query).items()}
     if route.path=='/api/items/detail':return item_detail(int(q['id']))
     if route.path=='/api/items/page':
-        words=q.get('q','').casefold().split();category=q.get('category','all');translations=locale_names(locale)
-        rows=[item for item in grant_catalog() if (category=='all' or item['category']==category) and locale_matches(item,words,translations)]
-        sort=q.get('sort','id');sort=sort if sort in ('id','name','rarity','level') else 'id'
-        rows.sort(key=lambda item:(item.get(sort,0),item['id']))
-        page=max(0,int(q.get('page','0')));size=max(1,min(100,int(q.get('pageSize','20'))))
-        return {'items':[compact_item(item) for item in rows[page*size:(page+1)*size]],'page':page,'pages':max(1,(len(rows)+size-1)//size),'total':len(rows)}
+        words=q.get('q','').casefold().split();translations=locale_names(locale)
+        result=item_page(grant_catalog(),q,lambda item:locale_matches(item,words,translations),first_page=0,default_size=50,names=translations)
+        return dict(result,items=[compact_item(item) for item in result['items']])
+    if route.path=='/api/quests':
+        return QUEST_BROWSER.page(q,locale_names(locale))
     result=locale_public_page(path,locale,ADMIN.get,ITEMS)
     if route.path in ('/api/avatars/page','/api/avatars/detail','/api/inventory/page'):
         rows=result.get('items',[]) if route.path.endswith('/page') else [result]
@@ -600,6 +600,7 @@ def admin_read(path,locale='zh-Hans'):
     return result
 
 ADMIN=AdminService(gm_api,record,BRIDGE)
+QUEST_BROWSER=QuestBrowser(ADMIN.get,save_directory(ROOT)/'gm_quests.json')
 
 class Handler(BaseHTTPRequestHandler):
     server_version='AradReturnLocal/2.5'
@@ -645,11 +646,10 @@ class Handler(BaseHTTPRequestHandler):
                 id=int(q['id']);r=role(id);r['online']=id in online_ids();r['attached']=bool(BRIDGE.session(id));r['inventory']=inventory(id)
                 return self.send(200,r)
             if p=='/api/items':
-                text=q.get('q','').casefold().strip();category=q.get('category','');rarity=q.get('rarity','');subtype=q.get('subtype','')
+                text=q.get('q','').casefold().strip()
                 translations=locale_names(q.get('lang','zh-Hans'))
-                filtered=[i for i in grant_catalog() if locale_matches(i,text.split(),translations) and (not category or i['category']==category) and (not rarity or i['rarity']==int(rarity)) and (not subtype or i.get('subtype')==subtype)]
-                page=max(1,int(q.get('page','1')));size=48
-                return self.send(200,{'total':len(filtered),'page':page,'pages':max(1,(len(filtered)+size-1)//size),'items':[compact_item(i) for i in filtered[(page-1)*size:page*size]]})
+                result=item_page(grant_catalog(),q,lambda item:locale_matches(item,text.split(),translations),names=translations)
+                return self.send(200,dict(result,items=[compact_item(i) for i in result['items']]))
             if p=='/api/item':
                 return self.send(200,item_detail(int(q['id'])))
             if p=='/api/history':return self.send(200,HISTORY)
@@ -678,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path in ('/api/mail/send', '/api/mail/preview-all', '/api/schedules/mail') and isinstance(payload, dict):
                     field = 'mailItem' if path == '/api/schedules/mail' else 'item'
                     value = str(payload.get(field, ''))
-                    if value.isdecimal() and int(value) >= 3:
+                    if value.isdecimal() and int(value) >= 1:
                         item = grant_item(int(value))
                         payload[field] = item['id']
                         if path == '/api/mail/send' and item.get('stackable'):
@@ -689,7 +689,10 @@ class Handler(BaseHTTPRequestHandler):
                                 total = integer(count, '数量', 1, min(1000000, item.get('stackLimit', 1000000)))
                                 amounts = tuple(mail_attachment_amounts(total))
                                 return self.send(200, ADMIN.post(path, payload, attachment_amounts=amounts))
-                return self.send(200,ADMIN.post(path,payload))
+                result=ADMIN.post(path,payload)
+                if path.startswith('/api/quests/') or path in ('/api/character/edit','/api/backups/restore','/api/backups/character-restore'):
+                    QUEST_BROWSER.invalidate()
+                return self.send(200,result)
             routes={'/api/profile':profile,'/api/give':give_items,'/api/inventory':edit_inventory,
                     '/api/lan/status':room_status,'/api/lan/open':ROOM.open,'/api/lan/close':ROOM.close}
             if self.path=='/api/shutdown':

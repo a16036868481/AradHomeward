@@ -32,7 +32,7 @@ namespace Dnf60Desktop
                 case "背包清理列表":
                     TrainerLanguage.LocalizeGrid(grid,null,new[]{"name","space","count"});break;
                 case "任务列表":
-                    TrainerLanguage.LocalizeGrid(grid,new[]{"status"},new[]{"name","choice"});break;
+                    TrainerLanguage.LocalizeGrid(grid,new[]{"status","group"},new[]{"name","choice"});break;
                 case "频道开关":
                     TrainerLanguage.LocalizeGrid(grid,null,new[]{"name","port"});break;
                 case "玩法参数":

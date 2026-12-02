@@ -238,7 +238,10 @@ def management_request(root, path, body=None, *, timeout=12, binary=False, port=
         response = connection.getresponse()
         if response.status != 200:
             try:
-                message = json.loads(response.read(65536)).get('error')
+                detail = json.loads(response.read(65536))
+                message = detail.get('error') or detail.get('message')
+                if not isinstance(message, str):
+                    message = None
             except (ValueError, AttributeError):
                 message = None
             raise ValueError(message or '本机管理接口返回 HTTP %d' % response.status)

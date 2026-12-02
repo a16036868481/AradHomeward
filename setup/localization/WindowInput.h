@@ -82,6 +82,7 @@ namespace AradWindowInput
     static HRESULT WINAPI PresentFullFrame(void* device, const RECT* source, const RECT* destination,
         HWND target, const RGNDATA* dirty)
     {
+        if (AradPixelPresentation::InDeviceTransition()) return S_OK;
         constexpr size_t presentSlot = 15; // IDirect3DDevice8::Present
         constexpr HRESULT invalidCall = static_cast<HRESULT>(0x8876086c);
         const auto present = (*static_cast<DevicePresent**>(device))[presentSlot];
@@ -101,7 +102,7 @@ namespace AradWindowInput
                 !ClientArea(window, client))
             {
                 if (pixelPresentationAvailable) AradPixelPresentation::CloseWindow(isChat);
-                return present(device, source, destination, target, dirty);
+                return AradClientExitTrace::PresentResult(present(device, source, destination, target, dirty));
             }
             if (pixelPresentationAvailable)
             {
@@ -111,9 +112,9 @@ namespace AradWindowInput
                     return S_OK;
             }
             const HRESULT result = present(device, &canvas, &client, target, dirty);
-            if (result != invalidCall) return result;
+            if (result != invalidCall) return AradClientExitTrace::PresentResult(result);
         }
-        return present(device, source, destination, target, dirty);
+        return AradClientExitTrace::PresentResult(present(device, source, destination, target, dirty));
     }
 
     template <size_t length>
@@ -187,10 +188,25 @@ namespace AradWindowInput
         return clientToScreen(window, point);
     }
 
+    static void PrepareSkillWheel(HWND target, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        if (message != WM_MOUSEWHEEL || !gameWindow ||
+            (target != gameWindow && !IsChild(gameWindow, target)) ||
+            GetForegroundWindow() != gameWindow ||
+            !GET_WHEEL_DELTA_WPARAM(wParam) ||
+            (GET_KEYSTATE_WPARAM(wParam) & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON))) return;
+        // WM_MOUSEWHEEL uses signed screen coordinates, including on monitors
+        // to the left of the primary display. Convert exactly once to the canvas.
+        POINT point = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+        if (GameScreenToClient(gameWindow, &point)) AradSkillListWheel::Queue(point);
+    }
+
     static LRESULT CALLBACK ViewportProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
         const bool isChat = window == chatWindow;
+        if (!isChat) AradClientExitTrace::WindowMessage(message, wParam, lParam);
         WNDPROC previous = isChat ? chatProcedure : gameProcedure;
+        if (!isChat) PrepareSkillWheel(window, message, wParam, lParam);
         if (!isChat && message == WM_COPYDATA && lParam)
         {
             const auto packet = reinterpret_cast<const COPYDATASTRUCT*>(lParam);
@@ -202,7 +218,10 @@ namespace AradWindowInput
             }
         }
         if (!isChat && (message == WM_KILLFOCUS || (message == WM_ACTIVATEAPP && !wParam)))
+        {
+            AradSkillListWheel::Clear();
             AradGameSettings::SuspendInput();
+        }
         if (!isChat && message == WM_SIZE) AradGameSettings::PublishScreenMode(AradGameSettings::Config());
         if (isChat && message == WM_SIZE && wParam != SIZE_MINIMIZED)
         {
@@ -242,6 +261,7 @@ namespace AradWindowInput
                 RemovePropW(window, widthProperty);
                 RemovePropW(window, sizeProperty);
                 AradGameSettings::ClearViewport();
+                AradSkillListWheel::Clear();
                 gameWindow = nullptr;
                 gameProcedure = nullptr;
             }
@@ -295,6 +315,7 @@ namespace AradWindowInput
         // The game settles its window size after creating it. Subclass on its
         // own UI thread once it dispatches messages for the native viewport.
         if (message && (!gameWindow || !chatWindow)) Attach(message->hwnd);
+        if (message) PrepareSkillWheel(message->hwnd, message->message, message->wParam, message->lParam);
         return dispatchMessage(message);
     }
 
@@ -352,6 +373,7 @@ namespace AradWindowInput
             }
         }
         installed = found == 15;
+        if (installed) AradSkillListWheel::Initialize(image);
         return installed;
     }
 }

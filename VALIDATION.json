@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.56",
-  "checkedOn": "2026-12-02, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.56",
-  "automatedTestsPassed": 64,
+  "version": "2.6.0-preview.57",
+  "checkedOn": "2026-12-03, Windows 11 build 26300",
+  "automatedTestsCheckedIn": "2.6.0-preview.57",
+  "automatedTestsPassed": 83,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -834,5 +834,122 @@
     },
     "targetWindows7MachineTested": false,
     "targetWindows10MachineTested": false
+  },
+  "preview57Checks": {
+    "standardPythonTestsPassed": 83,
+    "python38RelatedTestsPassed": 19,
+    "tests": [
+      {
+        "runtime": "3.14",
+        "test": "test_save_update.py",
+        "passed": true,
+        "count": 8
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_lan_save.py",
+        "passed": true,
+        "count": 4
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_login_startup.py",
+        "passed": true,
+        "count": 16
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_save_transfer.py",
+        "passed": true,
+        "count": 4
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_session_lifecycle.py",
+        "passed": true,
+        "count": 11
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_item_grants.py",
+        "passed": true,
+        "count": 3
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_lan_room.py",
+        "passed": true,
+        "count": 12
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_account_vault.py",
+        "passed": true,
+        "count": 6
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_inventory_repair.py",
+        "passed": true,
+        "count": 6
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_management_errors.py",
+        "passed": true,
+        "count": 4
+      },
+      {
+        "runtime": "3.14",
+        "test": "test_catalog_browse.py",
+        "passed": true,
+        "count": 9
+      },
+      {
+        "runtime": "3.8",
+        "test": "test_inventory_repair.py",
+        "passed": true,
+        "count": 6
+      },
+      {
+        "runtime": "3.8",
+        "test": "test_management_errors.py",
+        "passed": true,
+        "count": 4
+      },
+      {
+        "runtime": "3.8",
+        "test": "test_catalog_browse.py",
+        "passed": true,
+        "count": 9
+      }
+    ],
+    "inventoryRepair": {
+      "repairedCoinConsumed": 1,
+      "revivalCoinsBefore": 1,
+      "revivalCoinsAfter": 2,
+      "totalPhysicalCoinsBefore": 3,
+      "totalPhysicalCoinsAfter": 2,
+      "normalExitCode": "0x00000000",
+      "inventoryFlashReproducedOnOriginalPlayerSave": false
+    },
+    "migrationCases": [
+      "preview.55",
+      "preview.56",
+      "preview.56-python3.8",
+      "write-failure-rollback",
+      "invalid-count-rollback"
+    ],
+    "gmInventoryPageVerified": true,
+    "onlineDeletionReasonPreserved": true,
+    "onlineDeletionRemainsBlocked": true,
+    "backupAndRollbackVerified": true,
+    "repeatedMigrationIdempotent": true,
+    "legacyGrantMapsToUsableCoin": true,
+    "affectedPlayerComputerRetested": false,
+    "separateWindows7OrWindows10HostTested": false,
+    "priorComponentChecksPassed": 8,
+    "releaseArchives": "Per-file hashes and save exclusions are checked separately before publication.",
+    "nativeRuntimeSha256": "989ea3fb57c5a28b7f8b37381eeb6cbe8ac0ab580fce645bf9b0cd7d79d67911"
   }
 }

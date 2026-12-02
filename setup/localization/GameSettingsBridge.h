@@ -7,6 +7,7 @@
 #include "HoldRepeat.h"
 #include "TownPace.h"
 #include "GamepadKeyboard.h"
+#include "SkillListWheel.h"
 
 namespace AradGameSettings
 {
@@ -510,6 +511,7 @@ namespace AradGameSettings
         // windows. Do it during the normal update, before any frame owns the
         // renderer's device, surfaces or swap chains.
         SynchronizeChatPlacement();
+        AradSkillListWheel::Drain(viewport);
         const HRESULT result = pollOriginal(keyboard);
         if (FAILED(result) || !Field<BYTE>(keyboard, 4)) { repeat.Suspend(); return result; }
         // Process the same DirectInput snapshot as the game's shortcut handlers.

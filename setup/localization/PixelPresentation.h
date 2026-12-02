@@ -5,10 +5,23 @@
 #include <d3d9types.h>
 #include <new>
 #include <vector>
+#include <atomic>
+#include "ClientExitTrace.h"
 #include "PixelShaders.h"
 
 namespace AradPixelPresentation
 {
+    // Reset/final Release can synchronously dispatch window messages. A paint
+    // callback must not enter D3D again until the outer transition finishes.
+    static std::atomic<unsigned> deviceTransitions(0);
+    struct DeviceTransition
+    {
+        DeviceTransition() { ++deviceTransitions; }
+        ~DeviceTransition() { --deviceTransitions; }
+        DeviceTransition(const DeviceTransition&) = delete;
+        DeviceTransition& operator=(const DeviceTransition&) = delete;
+    };
+    static bool InDeviceTransition() { return deviceTransitions.load() != 0; }
     // D3D8's COM interface and presentation structures differ from D3D9.
     // Use the D3D8 slots here with the fixed-function constants shared by both.
     enum DeviceMethod : size_t
@@ -152,14 +165,22 @@ namespace AradPixelPresentation
 
     static HRESULT WINAPI ResetDevice(void* device, SwapChainParameters* parameters)
     {
+        const DeviceTransition transition;
+        AradClientExitTrace::Record(AradClientExitTrace::ResetBegin);
         ClearDevice(device);
-        return Call<Reset>(device, parameters);
+        const HRESULT result = Call<Reset>(device, parameters);
+        AradClientExitTrace::Record(AradClientExitTrace::ResetEnd, static_cast<DWORD>(result));
+        return result;
     }
 
     static ULONG WINAPI ReleaseDevice(IUnknown* device)
     {
+        const DeviceTransition transition;
+        AradClientExitTrace::Record(AradClientExitTrace::ReleaseBegin);
         ClearDevice(device);
-        return device->Release();
+        const ULONG result = device->Release();
+        AradClientExitTrace::Record(AradClientExitTrace::ReleaseEnd, result);
+        return result;
     }
 
     static bool CreateTargetTexture(void* device, UINT width, D3DFORMAT format,
@@ -442,6 +463,7 @@ namespace AradPixelPresentation
 
     static bool PresentScaled(void* device, HWND window, const RECT& canvas, const RECT& client, bool isChat)
     {
+        if (InDeviceTransition()) return false;
         // Leave device-loss handling to the game's ordinary Present/Reset path.
         if (FAILED(Call<TestCooperativeLevel>(device))) return false;
         if (renderer && renderer != device) ClearDevice(renderer);
