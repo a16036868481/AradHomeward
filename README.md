@@ -4,9 +4,9 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.57)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.58)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-`AradHomeward-v2.6.0-preview.57-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.58-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Close the game and its services before extracting the new full ZIP over an existing installation. Active saves are excluded from the ZIP. The first launch backs up and migrates legacy saves into the top-level `saves` folder. Open `AradHomeward.exe` in the top-level folder.
 
@@ -36,7 +36,7 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 
 ## Current release status
 
-**v2.6.0-preview.57** repairs legacy physical revival coins without changing their quantity or existing currency balance. GM inventory cleanup lists supported regions and shows the actual failure reason. It also includes the recent skill-list scrolling, GM browsing and client diagnostics fixes. Active saves remain in `saves`. [Validation](VALIDATION.json)
+**v2.6.0-preview.58** repairs party first-clear access, prophecy-book quest rooms and town stall traffic leaking into dungeons. Adds merchant visibility/location search and deduplicates NPC auction supply before paging. Retains revival-coin, inventory and save-layout fixes. [Validation](VALIDATION.json) · [Changes and test scope](docs/GROUP-FEEDBACK-20261204.md)
 
 **v2.6.0-preview.53** centers the five bottom toolbar icons and keeps their positions fixed on hover and press. Characters on the same account can share a vault, including bound equipment. Guests can use the desktop trainer to grant items to their own character in a room. [Validation](VALIDATION.json)
 

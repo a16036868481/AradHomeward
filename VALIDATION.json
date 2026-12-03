@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.57",
-  "checkedOn": "2026-12-03, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.57",
-  "automatedTestsPassed": 83,
+  "version": "2.6.0-preview.58",
+  "checkedOn": "2026-12-04, Windows 11 build 26300",
+  "automatedTestsCheckedIn": "2.6.0-preview.58",
+  "automatedTestsPassed": 125,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -951,5 +951,43 @@
     "priorComponentChecksPassed": 8,
     "releaseArchives": "Per-file hashes and save exclusions are checked separately before publication.",
     "nativeRuntimeSha256": "989ea3fb57c5a28b7f8b37381eeb6cbe8ac0ab580fce645bf9b0cd7d79d67911"
+  },
+  "groupFeedback20261204": {
+    "python314Tests": 125,
+    "python38Tests": 125,
+    "nativeFirstClear": {
+      "hostDifficulty": 3,
+      "guestDifficulty": 1,
+      "bothQuestRewards": true
+    },
+    "nativeQuestSpawnCases": 33,
+    "normalQuestTurninsWithRewards": 4,
+    "fixtureMonsterMode": "simple",
+    "nativeMerchantDensityMaps": 33,
+    "stallCounts": [
+      0,
+      4,
+      20
+    ],
+    "nativeVisibilityMerchantCounts": [
+      4,
+      0,
+      1,
+      4
+    ],
+    "ordinaryActorsPreserved": 15,
+    "merchantControlFixture": {
+      "nativeControls": true,
+      "firstLoadRows": 132,
+      "categories": 6,
+      "tabs": 4,
+      "renderReviewed": true
+    },
+    "nativeDungeonStallRebuild": true,
+    "actualAffectedWindows10Computer": false,
+    "actualWindows7Host": false,
+    "localizedAuctionNameInputEndToEnd": false,
+    "allForegroundCrashesClaimedFixed": false,
+    "privateGroupDataPublished": false
   }
 }

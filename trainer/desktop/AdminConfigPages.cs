@@ -203,6 +203,10 @@ namespace Dnf60Desktop
         private async Task BuildConfigs()
         {
             var catalog=J.O(await Get("/api/config/catalog"));var tabs=new ModernTabs();var quickTab=new TabPage("常用设置") {BackColor=Theme.Bg};var iniTab=new TabPage("全部参数") {BackColor=Theme.Bg};var tableTab=new TabPage("摆摊区域、商品与位置表") {BackColor=Theme.Bg};tabs.TabPages.Add(quickTab);tabs.TabPages.Add(iniTab);tabs.TabPages.Add(tableTab);content.Controls.Add(tabs);
+            var merchantsTab=new TabPage("商人位置查询") {BackColor=Theme.Bg};tabs.TabPages.Add(merchantsTab);
+            // Optional merchant controls load on entry. A busy/offline market
+            // must not prevent players from opening the existing config tabs.
+            bool merchantsReady=false;merchantsTab.Enter+=async(s,e)=>{if(merchantsReady)return;await Run(async()=>{await BuildMerchantDirectory(merchantsTab);merchantsReady=true;},TrainerLanguage.T("正在查询商人位置…"));};
             var data=new Dictionary<string,List<Dictionary<string,object>>>();foreach(string file in new[]{"features.ini","ai_companions.ini","fake_market.ini"})data[file]=J.Rows(J.O(await Get("/api/config/ini?file="+file))["entries"]);
             var quick=new FormSheet();var quickSpecs=new Dictionary<string,List<string[]>>();
             string[][] switches={new[]{"master","功能总开关","features.ini","features","Enabled"},new[]{"companions","组队与街道假人","ai_companions.ini","companions","Enabled","features.ini","companions","Enabled"},new[]{"pvp","假人决斗","ai_companions.ini","pvp","Enabled","features.ini","pvp","Enabled"},new[]{"pvpApc","决斗 APC 替换","ai_companions.ini","pvp","ApcReplacementEnabled"},new[]{"scammer","骗子活动","fake_market.ini","scammer_event","Enabled","features.ini","market","ScammerEvent"}};
@@ -267,6 +271,37 @@ namespace Dnf60Desktop
             isDirty=()=>quick.Dirty||iniDirty()||tableText.Text!=originalText;
         }
         private static string ConfigValue(List<Dictionary<string,object>> entries,string section,string key,string fallback="0"){var e=entries.FirstOrDefault(x=>J.S(x,"section")==section&&J.S(x,"key")==key);return e==null?fallback:J.S(e,"value");}
+        private async Task BuildMerchantDirectory(TabPage tab)
+        {
+            var search=Theme.TextBox("搜索商品、编号、商人或地图","");search.Width=260;
+            var category=Theme.Combo("商人分类",170);category.Items.Add(new Choice(0,"全部分类"));
+            string[] keys={"","potion","bead","material","cube","puppet","special"};
+            string[] names={"药剂投掷","附魔宝珠","地区材料","晶体材料","人偶","特殊补给"};
+            for(int i=0;i<names.Length;i++)category.Items.Add(new Choice(i+1,names[i]));category.SelectedIndex=0;
+            var preferences=J.O(await Get("/api/market/visibility"));var selected=AdminUi.Array(preferences["categories"]).Select(Convert.ToString).ToArray();
+            var visible=new List<CheckBox>();for(int i=0;i<names.Length;i++)visible.Add(new CheckBox {Text=TrainerLanguage.T(names[i]),Tag=keys[i+1],Checked=selected.Contains(keys[i+1]),AutoSize=true,Margin=new Padding(5,9,8,0)});
+            var visibility=AdminUi.Bar(visible.Cast<Control>().Concat(new[]{Button("应用商人显示",async()=>{await Post("/api/market/visibility",J.D("categories",visible.Where(c=>c.Checked).Select(c=>Convert.ToString(c.Tag)).ToArray()));status(TrainerLanguage.T("商人显示已保存，仅调整本机画面；约 2 秒后生效。"),false);},true)}).ToArray());
+            var grid=AdminUi.Grid("商人及其位置","商人","分类","所在地图","坐标","出售商品");
+            grid.ReadOnly=true;grid.MultiSelect=false;int generation=0;
+            var note=AdminUi.Note("查询当前服务的常驻假人摊位，支持按商品名称或编号查找。重建摊位后请刷新；未启动服务时没有在售摊位。双击查看该摊商品。");
+            Func<Task> reload=async()=>{
+                int version=++generation;
+                var data=J.O(await Get("/api/market/directory?q="+Uri.EscapeDataString(search.Text.Trim())+"&category="+keys[category.SelectedIndex]));
+                if(version!=generation||tab.IsDisposed)return;grid.Rows.Clear();
+                foreach(var merchant in J.Rows(data["items"])){
+                    var goods=J.Rows(merchant["goods"]);
+                    int index=grid.Rows.Add(J.S(merchant,"name"),J.S(merchant,"title")==""?J.S(merchant,"categoryText"):J.S(merchant,"title"),J.S(merchant,"location"),J.S(merchant,"x")+", "+J.S(merchant,"y"),String.Join("、",goods.Select(g=>J.S(g,"name")).ToArray()));
+                    grid.Rows[index].Tag=merchant;
+                }
+                note.Text=TrainerLanguage.F("当前查询找到 {0} 个常驻摊位。双击可看全部商品、库存和价格；按商品名称或编号也能搜索。",J.N(data,"total"));
+            };
+            grid.CellDoubleClick+=(s,e)=>{if(e.RowIndex<0)return;var merchant=J.O(grid.Rows[e.RowIndex].Tag);AdminUi.Dialog(this,TrainerLanguage.T("摊位商品"),J.S(merchant,"location")+" ("+J.S(merchant,"x")+", "+J.S(merchant,"y")+")\r\n\r\n"+String.Join("\r\n",J.Rows(merchant["goods"]).Select(g=>J.S(g,"id")+"  "+J.S(g,"name")+"  ×"+J.S(g,"count")+"  "+J.S(g,"price")+TrainerLanguage.T(" 金币")).ToArray()));};
+            await reload();
+            tab.Controls.Add(grid);tab.Controls.Add(note);tab.Controls.Add(AdminUi.Bar(search,category,Button("查询商人",reload,true)));tab.Controls.Add(visibility);
+            // Load on demand; a transient stall query must not block unrelated settings.
+            tab.Enter+=async(s,e)=>await Run(reload,TrainerLanguage.T("正在查询商人位置…"));
+            await Task.FromResult(0);
+        }
         private static bool ConfigEdited(DataGridViewRow row){var e=J.O(row.Tag);return !J.B(e,"locked")&&Convert.ToString(row.Cells["value"].Value,CultureInfo.InvariantCulture)!=J.S(e,"value");}
         private async Task BuildBackups()
         {

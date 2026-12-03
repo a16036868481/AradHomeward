@@ -15,6 +15,7 @@ from fix_population_settings import (
     fallback_code, local_code, relative_branch,
 )
 from patch_market_stalls import install_adapter, strip_adapter
+from patch_auction_catalog import install_auction, strip_auction
 from retire_ground_gold import SERVER_PVF, retire_ground_gold
 
 
@@ -146,14 +147,29 @@ ROOM_MOVE_PATCHES = tuple(
     )
 )
 
+# BuildQuestRoom already examines every member's active quests. Its caller
+# incorrectly skipped the entire operation whenever the party had >1 member,
+# including the ordinary AI companions. Keep tutorial/tower/hell exclusions.
+QUEST_PARTY_PATCHES = ((0x7B3466 - TEXT_START + TEXT_FILE_OFFSET,
+                        bytes.fromhex('0f 85 61 00 00 00'), b'\x90' * 6),)
+
+# Settlement is reached only after a genuine dungeon clear. A new party
+# member can clear King with an experienced leader before ever clearing
+# Normal. The old rank-up-only return value was zero in that case, leaving
+# their first-clear town gate locked. Record at least Normal's unlock (1),
+# while preserving the existing B/S requirements for higher unlocks.
+DUNGEON_CLEAR_PATCHES = ((0x7DAE6A - TEXT_START + TEXT_FILE_OFFSET,
+                          bytes.fromhex('32 c0'), bytes.fromhex('b0 01')),)
+
 
 def patch_server(current):
     if (not current.startswith(b'MZ') or current[0x100:0x104] != b'PE\0\0'
             or current[0x1F8:0x210] != struct.pack('<8s4I', *EXPECTED_TEXT)):
         raise ValueError('Unexpected ACT12 executable layout.')
-    previous = bytearray(strip_adapter(current))
-    patch_groups = (PVP_PATCHES, MARKET_PATCHES, ROOM_MOVE_PATCHES)
-    for offset, original, replacement in PVP_PATCHES + MARKET_PATCHES + ROOM_MOVE_PATCHES:
+    without_auction = strip_auction(current)
+    previous = bytearray(strip_adapter(without_auction))
+    patch_groups = (PVP_PATCHES, MARKET_PATCHES, ROOM_MOVE_PATCHES, QUEST_PARTY_PATCHES, DUNGEON_CLEAR_PATCHES)
+    for offset, original, replacement in sum(patch_groups, ()):
         end = offset + len(original)
         if previous[offset:end] not in (original, replacement):
             raise ValueError(f'Unexpected ACT12 settings code at offset {offset:#x}.')
@@ -168,10 +184,15 @@ def patch_server(current):
         for offset, original, replacement in patches:
             previous[offset:offset + len(original)] = replacement
         recorded_versions.add(hashlib.sha256(previous).hexdigest())
+        if patches in (ROOM_MOVE_PATCHES, QUEST_PARTY_PATCHES):
+            # preview.54-.57 already carry the exact-count market section.
+            recorded_versions.add(hashlib.sha256(install_adapter(bytes(previous))).hexdigest())
     exact = install_adapter(bytes(previous))
     recorded_versions.add(hashlib.sha256(exact).hexdigest())
-    if len(current) > len(previous) and current != exact:
+    if len(without_auction) > len(previous) and without_auction[len(previous):] != exact[len(previous):]:
         raise ValueError('The staged game uses different market code. Rebuild from the supported release.')
+    exact = install_auction(exact)
+    recorded_versions.add(hashlib.sha256(exact).hexdigest())
     return recorded_versions, exact
 
 

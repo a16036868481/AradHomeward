@@ -17,8 +17,11 @@ from input_scene import InputScene
 from runtime_compat import to_thread
 from town_access import STARTER_TOWN, restore_saved_town, town_access
 from save_paths import database_path, save_directory
+from market_view import MarketViewSettings, MerchantView
+from town_scene import TownSceneGuard
 
 DB = database_path(GAME.parent)
+MARKET_SETTINGS = MarketViewSettings(GAME.parent)
 KEY = b'7:;:78675;51;385'
 ENC = bytes((((v ^ 0xb5)<<2)|((v ^ 0xb5)>>6))&255 for v in range(256))
 DEC = bytes((((v<<6)|(v>>2))&255)^0xb5 for v in range(256))
@@ -199,6 +202,9 @@ class Session:
         self.item_commands_done = asyncio.Event()
         self.item_commands_done.set()
         self.scene_changed = scene_changed or (InputScene(GAME.parent).set if bridge else None)
+        self.market_view = MerchantView(bridge.market_view) if bridge and hasattr(bridge, 'market_view') else None
+        # LAN guests also pass through Session(None) on the room host.
+        self.town_guard = TownSceneGuard(MARKET_SETTINGS)
 
     def publish_scene(self):
         if self.scene_changed:
@@ -532,6 +538,14 @@ class Session:
                         h = struct.pack('<BHI', type, id, 7 + len(encrypted))
             elif type==0 and (id in (3, FINISH_LOADING_NOTICE, CHANGE_CHARAC_LIVE) or id in DUNGEON_LOAD_NOTICES):
                 self.observe_scene(id, encrypted.translate(DEC))
+            if type == 0:
+                before = encrypted.translate(DEC)
+                isolated = self.town_guard.filter(id, before, self.in_dungeon)
+                if isolated is None:
+                    continue
+                if isolated != before:
+                    encrypted = isolated.translate(ENC)
+                    h = struct.pack('<BHI', type, id, 7 + len(encrypted))
             packet = h + encrypted + unlock_notice
             if type == 0 and self.account_id and self.character_id:
                 if id == ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
@@ -554,7 +568,17 @@ class Session:
                     # its creature UID. Refresh that instance's saved state.
                     packet += self.pet_refresh
                     self.pet_refresh = b''
-            await self.send_to_client(packet)
+            if type == 0 and self.market_view and not self.in_dungeon:
+                before = encrypted.translate(DEC)
+                visible, view_events = self.market_view.filter(id, before)
+                if visible is None:
+                    packet = b''
+                elif visible != before:
+                    # The filtered native body already retains its checksum tail.
+                    packet = struct.pack('<BHI', type, id, 7 + len(visible)) + visible.translate(ENC)
+                packet += b''.join(notification(kind, body) for kind, body in view_events)
+            if packet:
+                await self.send_to_client(packet)
             if type == 1 and id in self.native_item_commands:
                 self.native_item_commands.remove(id)
                 if not self.native_item_commands:
@@ -605,6 +629,9 @@ class Session:
             self.death_state = None
             self.pet_refresh = b''
             self.shared_vault, self.vault_serial = False, 0
+            if self.market_view:
+                self.market_view.reset()
+            self.town_guard.reset()
             LOG.info('local online character=%s account=%s', self.character_id, self.account_id)
             self.publish_scene()
         elif opcode == RETURN_SELECT_CHARACTER and body[:2] == b'\x01\x00':
@@ -613,6 +640,9 @@ class Session:
             self.death_state = None
             self.pet_refresh = b''
             self.shared_vault, self.vault_serial = False, 0
+            self.town_guard.reset()
+            if self.market_view:
+                self.market_view.reset()
             self.publish_scene()
         elif opcode == 38 and body[:2] == b'\0\0':
             # The native server acknowledges area changes only after leaving a dungeon.
@@ -624,6 +654,10 @@ class Session:
         if not self.character_id:
             return
         if opcode in DUNGEON_LOAD_NOTICES:
+            if not self.in_dungeon and self.market_view:
+                # Town stalls may be rebuilt while this player is in a dungeon.
+                # Returning town supplies a fresh roster; never restore old IDs.
+                self.market_view.reset()
             self.in_dungeon = True
             self.publish_scene()
         elif opcode == CHANGE_CHARAC_LIVE:
@@ -710,6 +744,7 @@ class Bridge:
     def __init__(self):
         self.sessions=set(); self.servers={}; self.loop=None; self.error=''; self.running=True
         self.connections = {}
+        self.market_view = MARKET_SETTINGS
 
     def accept(self, reader, writer, port):
         if not self.running:
@@ -724,6 +759,15 @@ class Bridge:
         try:
             while self.running:
                 try:
+                    await to_thread(self.market_view.refresh)
+                    for session in tuple(self.sessions):
+                        if not session.in_dungeon and session.market_view and not session.closed:
+                            try:
+                                updates = session.market_view.sync()
+                                if updates:
+                                    await session.send_to_client(b''.join(notification(kind, body) for kind, body in updates))
+                            except (ConnectionError, OSError):
+                                pass
                     ports=local_server_ports()
                     for port in ports-self.servers.keys():
                         self.servers[port]=await asyncio.start_server(lambda r,w,p=port:self.accept(r,w,p),'127.0.0.2',port)

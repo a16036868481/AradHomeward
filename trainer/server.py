@@ -18,6 +18,7 @@ from item_grants import ELIXIR_ITEM, MAIL_ATTACHMENT_LIMIT, load_grant_rules, ma
 from skill_progression import earned_skill_points, parse_skill_point_gains
 from save_paths import save_directory
 from catalog_browse import item_page, QuestBrowser
+from market_directory import directory as market_directory
 
 HERE=Path(__file__).resolve().parent
 PORT=8787
@@ -589,6 +590,11 @@ def admin_read(path,locale='zh-Hans'):
         return dict(result,items=[compact_item(item) for item in result['items']])
     if route.path=='/api/quests':
         return QUEST_BROWSER.page(q,locale_names(locale))
+    if route.path=='/api/market/directory':
+        return market_directory(PROFILES.database,save_directory(ROOT)/'fake_market_locations.tsv',
+                                ITEMS,q,BRIDGE.market_view.captions)
+    if route.path=='/api/market/visibility':
+        return BRIDGE.market_view.read()
     result=locale_public_page(path,locale,ADMIN.get,ITEMS)
     if route.path in ('/api/avatars/page','/api/avatars/detail','/api/inventory/page'):
         rows=result.get('items',[]) if route.path.endswith('/page') else [result]
@@ -675,6 +681,10 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(length))
             if self.path=='/api/admin':
                 path, payload = body.get('path'), body.get('body')
+                if path=='/api/market/visibility':
+                    checked_path(path,'POST')
+                    if not isinstance(payload,dict):raise ValueError('商人显示设置无效。')
+                    return self.send(200,BRIDGE.market_view.save(payload.get('categories')))
                 if path in ('/api/mail/send', '/api/mail/preview-all', '/api/schedules/mail') and isinstance(payload, dict):
                     field = 'mailItem' if path == '/api/schedules/mail' else 'item'
                     value = str(payload.get(field, ''))

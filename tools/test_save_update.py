@@ -73,6 +73,26 @@ class SaveUpdateTests(unittest.TestCase):
         bootstrap.prepare(self.root)
         self.assertEqual(target.read_bytes(),before)
 
+    def test_auxiliary_mentor_scripts_follow_native_data_directory(self):
+        for name in bootstrap.NATIVE_SCRIPT_FILES:
+            original=legacy_database_path(self.root).parent/name
+            original.parent.mkdir(parents=True,exist_ok=True)
+            original.write_bytes(('qa-'+name).encode())
+        target=bootstrap.prepare(self.root)
+        before=target.read_bytes()
+        for name in bootstrap.NATIVE_SCRIPT_FILES:
+            self.assertEqual((self.root/'saves'/name).read_bytes(),('qa-'+name).encode())
+        bootstrap.prepare(self.root)
+        self.assertEqual(target.read_bytes(),before)
+
+    def test_nested_native_asset_paths_are_restricted(self):
+        descriptor=self.root/'runtime/defaults/save-template.json'
+        data=json.loads(descriptor.read_text('utf-8'))
+        data['serverFiles'].append(dict(name='../outside.tbl',mutable=False))
+        descriptor.write_text(json.dumps(data),'utf-8')
+        with self.assertRaisesRegex(ValueError,'Invalid save data template path'):
+            bootstrap.prepare(self.root)
+
     def test_migrate_committed_wal_and_keep_all_game_tables(self):
         old=legacy_database_path(self.root)
         database(old,True)
@@ -152,6 +172,8 @@ class SaveUpdateTests(unittest.TestCase):
             z.writestr('localization/selected.ini','Language=zh-Hans')
             z.writestr('DNF60_ACT12/ACT12_Server/server.ini','[network]\nport=7001\n')
             z.writestr('DNF60_ACT12/ACT12_Server/gm_quests.json','{"quests":[]}')
+            for name in packager.NATIVE_SCRIPT_FILES:
+                z.writestr(packager.SERVER+name,b'0 99 1\n')
             z.writestr('localization/manifest.json',json.dumps(dict(runtimeHashes={})))
             z.writestr('setup/package-sha256.json',json.dumps(dict(schema=1,files=[])))
             z.writestr('release-info.json','{}')
@@ -160,6 +182,8 @@ class SaveUpdateTests(unittest.TestCase):
         packager.create_patch(base,output,update)
         with ZipFile(update) as z:
             self.assertIn('DNF60_ACT12/ACT12_Server/gm_quests.json',z.namelist())
+            for name in packager.NATIVE_SCRIPT_FILES:
+                self.assertIn(packager.SERVER+name,z.namelist())
         install=self.root/'installed'
         database(database_path(install),True)
         settings=install/'setup/gameplay.ini';settings.parent.mkdir();settings.write_text('WindowScale=200','utf-8')
@@ -170,6 +194,8 @@ class SaveUpdateTests(unittest.TestCase):
             z.extractall(install)
         bootstrap.prepare(install)
         self.assertEqual(database_path(install).read_bytes(),before)
+        for name in packager.NATIVE_SCRIPT_FILES:
+            self.assertEqual((install/'saves'/name).read_bytes(),b'0 99 1\n')
         self.assertEqual(settings.read_text('utf-8'),'WindowScale=200')
         packager.package(output,again)
         with ZipFile(again) as z:

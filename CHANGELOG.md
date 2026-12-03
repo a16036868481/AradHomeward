@@ -1,5 +1,20 @@
 # Changes
 
+## v2.6.0-preview.58 · 2026-12-04
+
+- Repair per-member first-clear permissions when a new guest clears King with a veteran leader. Preserve higher unlocks and existing rank requirements.
+- Generate active prophecy-book quest rooms for human and AI parties; retain the original quest and difficulty conditions.
+- Add six persistent merchant visibility categories, native stock-title matching and a goods/location directory to the existing GM settings tabs.
+- Deduplicate unbid NPC auction supply before count/paging; preserve human listings, active bids and differing price/enhancement variants.
+- Keep town merchant actor/store traffic out of active dungeons and discard stale town restore caches on dungeon entry.
+- Package and migrate the three auxiliary mentor rule files with the saved PVF. Full/update archives continue to preserve player saves and preferences.
+- 修复新来宾跟随老玩家首次通关王者后仍未解锁下一城镇，以及多人/假人队伍跳过预言书任务怪房间的问题。
+- GM 原设置页增加商人分类显示、摊位编号/商品/地图搜索与位置库存查询，显示偏好保存在 saves。
+- 系统拍卖供货先去重再分页，保留真人挂单、已有出价拍品和不同价格/强化的条目。
+- 隔离城镇商人的离场、移动、状态及摊位通知，避免与副本实体编号混用；进入副本清空旧城镇显示缓存。
+- 补齐存档迁移后的三份师徒辅助规则文件。完整包及更新包不覆盖活动存档或个人设置。
+- Validation: 125 regression tests on each bundled Python runtime; native party settlement, 33 quest-spawn cases, four normal quest turn-ins/rewards, 33 maps at three stall counts, live visibility and live dungeon/stall-rebuild checks. See [test scope and outstanding verification](docs/GROUP-FEEDBACK-20261204.md). Separate affected Windows 10/7 hosts and the localized auction-name input path remain unverified.
+
 ## v2.6.0-preview.57 · 2026-12-03
 
 - Back up and convert legacy physical revival-coin item 1 into the usable consumable 42 while offline. Preserve quantities, locks, mail gold, other items and existing currency balances; repeat runs do not duplicate coins.

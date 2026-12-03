@@ -16,7 +16,7 @@ GET_PATHS = frozenset('''/api/overview /api/characters /api/characters/online
 /api/quests/request /api/quests/requests /api/premium /api/dungeons /api/events
 /api/schedules /api/rewards/registration /api/config/catalog /api/config/ini
 /api/config/table /api/channels /api/monsters/difficulty /api/backups
-/api/backups/character'''.split())
+/api/backups/character /api/market/directory /api/market/visibility'''.split())
 POST_PATHS = frozenset('''/api/character/edit /api/account/gm /api/account/password
 /api/mail/send /api/mail/clear /api/mail/preview-all /api/mail/send-all
 /api/avatars/send /api/inventory/delete /api/quests/complete
@@ -24,7 +24,7 @@ POST_PATHS = frozenset('''/api/character/edit /api/account/gm /api/account/passw
 /api/dungeons/set /api/events/set /api/schedules/points /api/schedules/mail
 /api/rewards/registration /api/config/ini /api/config/table /api/channels/set
 /api/monsters/difficulty /api/backups/create /api/backups/restore
-/api/backups/character-restore'''.split())
+/api/backups/character-restore /api/market/visibility'''.split())
 SERVER = save_directory(ROOT)
 MUTATION_LOCK = threading.Lock()
 

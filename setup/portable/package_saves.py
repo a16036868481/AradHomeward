@@ -17,6 +17,15 @@ DESCRIPTOR = 'runtime/defaults/save-template.json'
 SETTINGS = {'setup/gameplay.ini', 'setup/town-speed.txt', 'localization/selected.ini',
             'DNF60_ACT12/ACT12/config/registration.json'}
 SERVER_MUTABLE = {'.ini', '.etc', '.tsv'}
+NATIVE_SCRIPT_FILES = ('script/member_cnt_config.tbl', 'script/member_exp.tbl',
+                       'script/member_reward_config.etc')
+
+
+def stream_digest(stream):
+    digest = hashlib.sha256()
+    for block in iter(lambda: stream.read(1024*1024), b''):
+        digest.update(block)
+    return digest.hexdigest()
 
 
 def safe_path(name):
@@ -84,7 +93,9 @@ def package(base, output, overlays=()):
             if name in SETTINGS:
                 renamed[name] = 'runtime/defaults/settings/' + name
                 settings.add(name)
-            if name.startswith(SERVER) and '/' not in name[len(SERVER):] and PurePosixPath(name).suffix.lower() in ('.ini', '.etc', '.tsv', '.pvf', '.json'):
+            if name.startswith(SERVER) and (
+                    '/' not in name[len(SERVER):] and PurePosixPath(name).suffix.lower() in ('.ini', '.etc', '.tsv', '.pvf', '.json')
+                    or name[len(SERVER):] in NATIVE_SCRIPT_FILES):
                 if name == ACTIVE or name.endswith(('status.json', 'session.json')):
                     continue
                 is_mutable = mutable_server(name)
@@ -155,7 +166,7 @@ def package(base, output, overlays=()):
                 assert archive.testzip() is None
                 for row in manifest['files']:
                     with archive.open(row['path']) as stream:
-                        assert hashlib.file_digest(stream, 'sha256').hexdigest() == row['sha256'], row['path']
+                        assert stream_digest(stream) == row['sha256'], row['path']
             temporary.replace(output)
         finally:
             temporary.unlink(missing_ok=True)

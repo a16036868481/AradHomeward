@@ -17,6 +17,11 @@ import uuid
 
 from save_paths import database_path, legacy_database_path, save_directory
 
+# The native service resolves these relative to its PVF/data directory. They
+# must follow Script.pvf into saves too; root-only migration omitted them.
+NATIVE_SCRIPT_FILES = ('script/member_cnt_config.tbl', 'script/member_exp.tbl',
+                       'script/member_reward_config.etc')
+
 
 def digest(path):
     value = hashlib.sha256()
@@ -220,9 +225,16 @@ def _prepare(root):
         dict(name=p.name, mutable=p.suffix.lower() in ('.ini', '.tsv', '.etc'))
         for p in (server.iterdir() if server.is_dir() else ()) if p.is_file() and p.suffix.lower() in ('.ini', '.tsv', '.etc', '.pvf', '.json')
         and not p.name.endswith(('status.json', 'session.json'))]
+    assets = list(assets)
+    known = {entry['name'] for entry in assets}
+    # Also repair already-extracted older packages whose descriptor omitted
+    # the auxiliary scripts. New packages pin them in the descriptor.
+    for name in NATIVE_SCRIPT_FILES:
+        if name not in known and (server / name).is_file():
+            assets.append(dict(name=name, mutable=False, sha256=digest(server / name)))
     for entry in assets:
         name = entry['name']
-        if Path(name).name != name or '/' in name or '\\' in name:
+        if (Path(name).name != name or '/' in name or '\\' in name) and name not in NATIVE_SCRIPT_FILES:
             raise ValueError('Invalid save data template path')
         destination = folder / name
         packaged = root / 'runtime/defaults/server' / name
@@ -236,6 +248,7 @@ def _prepare(root):
             continue
         if not entry['mutable'] and entry.get('sha256') and digest(candidate) != entry['sha256']:
             raise RuntimeError('[LOGIN-SAVE-ASSETS] 游戏数据模板校验失败，请完整解压新版。存档已保留。')
+        destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_name(destination.name + '.' + uuid.uuid4().hex + '.tmp')
         try:
             shutil.copyfile(candidate, temporary)
