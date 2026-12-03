@@ -13,7 +13,7 @@
 - 系统拍卖供货先去重再分页，保留真人挂单、已有出价拍品和不同价格/强化的条目。
 - 隔离城镇商人的离场、移动、状态及摊位通知，避免与副本实体编号混用；进入副本清空旧城镇显示缓存。
 - 补齐存档迁移后的三份师徒辅助规则文件。完整包及更新包不覆盖活动存档或个人设置。
-- Validation: 125 regression tests on each bundled Python runtime; native party settlement, 33 quest-spawn cases, four normal quest turn-ins/rewards, 33 maps at three stall counts, live visibility and live dungeon/stall-rebuild checks. See [test scope and outstanding verification](docs/GROUP-FEEDBACK-20261204.md). Separate affected Windows 10/7 hosts and the localized auction-name input path remain unverified.
+- Validation: 130 regression tests on each bundled Python runtime; native party settlement, 33 quest-spawn cases, four normal quest turn-ins/rewards, 33 maps at three stall counts, live visibility and live dungeon/stall-rebuild checks. See [test scope and outstanding verification](docs/GROUP-FEEDBACK-20261204.md). Separate affected Windows 10/7 hosts and the localized auction-name input path remain unverified.
 
 ## v2.6.0-preview.57 · 2026-12-03
 

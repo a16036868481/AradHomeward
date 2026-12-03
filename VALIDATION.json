@@ -2,7 +2,7 @@
   "version": "2.6.0-preview.58",
   "checkedOn": "2026-12-04, Windows 11 build 26300",
   "automatedTestsCheckedIn": "2.6.0-preview.58",
-  "automatedTestsPassed": 125,
+  "automatedTestsPassed": 130,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -953,8 +953,8 @@
     "nativeRuntimeSha256": "989ea3fb57c5a28b7f8b37381eeb6cbe8ac0ab580fce645bf9b0cd7d79d67911"
   },
   "groupFeedback20261204": {
-    "python314Tests": 125,
-    "python38Tests": 125,
+    "python314Tests": 130,
+    "python38Tests": 130,
     "nativeFirstClear": {
       "hostDifficulty": 3,
       "guestDifficulty": 1,
@@ -988,6 +988,9 @@
     "actualWindows7Host": false,
     "localizedAuctionNameInputEndToEnd": false,
     "allForegroundCrashesClaimedFixed": false,
-    "privateGroupDataPublished": false
+    "privateGroupDataPublished": false,
+    "merchantIndividualRestoreFrames": true,
+    "merchantReusedActorIdTest": true,
+    "merchantRosterCategoryAndCaptionRefreshTests": true
   }
 }

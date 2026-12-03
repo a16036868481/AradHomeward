@@ -5,6 +5,8 @@
 - A genuine first dungeon clear records at least Normal access for each party member. Joining an experienced leader's King run no longer leaves a new guest's town gate locked. Existing higher unlocks and B/S requirements remain in place.
 - Prophecy-book quest rooms are built for human and AI parties as well as solo play. The existing difficulty and quest conditions still apply.
 - GM → Service settings → Companions and gameplay → Merchant locations provides six visibility categories and searches by goods, item ID, merchant or map. Double-click a row for stock and prices. Visibility changes apply to this PC and persist in `saves/merchant-view.json`.
+- Showing a hidden merchant replays the native identity, cached state, individual-area and store notifications. It does not send a replacement area roster; fresh real-player definitions clear old merchant classifications when actor IDs are reused.
+- Rebuilding merchant stock refreshes existing actor categories and invalidates old observed titles when the goods page changes.
 - Stall page titles are matched to verified native stock groups; a title is not guessed from a generated NPC name. Unknown stock remains searchable by its actual goods and location.
 - Public auction browsing collapses repeated, unbid system-supplier stock before counting and paging. Human listings, active bids, differing prices and enhancements remain individual. Native purchase/settlement handlers are unchanged.
 - Town merchant definitions, movement/state updates, removals and store notices are isolated from active dungeons. Merchant restore caches reset on dungeon entry, preventing an old actor ID from being restored after stalls rebuild.
@@ -13,6 +15,8 @@
 中文：组队首次通关会为每名队员记录基础通行权限，修复新角色跟随老角色打王者级后仍无法进入下一城镇的问题。预言书任务怪房间不再因多人或假人队伍被跳过。
 
 GM 的“服务设置 → 假人与玩法 → 商人位置查询”可以按分类显示/隐藏常驻商人，并按商品、编号、商人或地图查找位置，双击查看库存和价格。显示偏好保存在本机 `saves/merchant-view.json`。每张地图仍按填写的确切人数生成摊位，遵循此前“不要按比例”的设置要求。
+
+商人隐藏后可原位恢复，不会用单个商人的信息覆盖整个区域列表；摊位重建后会刷新分类并清除失效的旧标题，角色编号复用时不会把真人继续当作商人隐藏。
 
 拍卖行同种同价同强化的未出价系统供货合并显示，先去重再分页；真人挂单及已有出价拍品逐条保留。没有删除库存、邮件或玩家拍品。进入副本时隔离城镇摊主的离场、移动及摊位通知，避免它们误作用于副本内编号相同的实体。
 
