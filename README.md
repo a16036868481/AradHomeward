@@ -6,6 +6,8 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.58)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
+**v2.6.0-preview.58** Repairs 92 equipment-ingredient recipes, including Osiris's Will, with verified input/output quantities. Also includes the party quest, merchant visibility/location and NPC auction-supply fixes. [Validation](VALIDATION.json) · [制作修复 / Recipe fix](docs/CRAFTING-FIX.md)
+
 `AradHomeward-v2.6.0-preview.58-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Close the game and its services before extracting the new full ZIP over an existing installation. Active saves are excluded from the ZIP. The first launch backs up and migrates legacy saves into the top-level `saves` folder. Open `AradHomeward.exe` in the top-level folder.

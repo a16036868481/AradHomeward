@@ -2,6 +2,10 @@
 
 ## v2.6.0-preview.58 · 2026-12-04
 
+- 修复奥西里斯神的意志等使用称号/装备作为材料的设计图，保留原生材料扣除、成品发放与事务回滚。
+- 制作材料跳过已锁定、过期及非背包中的物品；103 个原生制作/回滚场景及游戏内制作按钮实测通过。
+
+
 - Repair per-member first-clear permissions when a new guest clears King with a veteran leader. Preserve higher unlocks and existing rank requirements.
 - Generate active prophecy-book quest rooms for human and AI parties; retain the original quest and difficulty conditions.
 - Add six persistent merchant visibility categories, native stock-title matching and a goods/location directory to the existing GM settings tabs.
@@ -13,7 +17,7 @@
 - 系统拍卖供货先去重再分页，保留真人挂单、已有出价拍品和不同价格/强化的条目。
 - 隔离城镇商人的离场、移动、状态及摊位通知，避免与副本实体编号混用；进入副本清空旧城镇显示缓存。
 - 补齐存档迁移后的三份师徒辅助规则文件。完整包及更新包不覆盖活动存档或个人设置。
-- Validation: 130 regression tests on each bundled Python runtime; native party settlement, 33 quest-spawn cases, four normal quest turn-ins/rewards, 33 maps at three stall counts, live visibility and live dungeon/stall-rebuild checks. See [test scope and outstanding verification](docs/GROUP-FEEDBACK-20261204.md). Separate affected Windows 10/7 hosts and the localized auction-name input path remain unverified.
+- Validation: 138 regression tests on each bundled Python runtime; native party settlement, 33 quest-spawn cases, four normal quest turn-ins/rewards, 33 maps at three stall counts, live visibility and live dungeon/stall-rebuild checks. See [test scope and outstanding verification](docs/GROUP-FEEDBACK-20261204.md). Separate affected Windows 10/7 hosts and the localized auction-name input path remain unverified.
 
 ## v2.6.0-preview.57 · 2026-12-03
 

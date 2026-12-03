@@ -16,6 +16,7 @@ from fix_population_settings import (
 )
 from patch_market_stalls import install_adapter, strip_adapter
 from patch_auction_catalog import install_auction, strip_auction
+from patch_crafting import MATERIAL_PATCHES, install_crafting, strip_crafting
 from retire_ground_gold import SERVER_PVF, retire_ground_gold
 
 
@@ -166,9 +167,9 @@ def patch_server(current):
     if (not current.startswith(b'MZ') or current[0x100:0x104] != b'PE\0\0'
             or current[0x1F8:0x210] != struct.pack('<8s4I', *EXPECTED_TEXT)):
         raise ValueError('Unexpected ACT12 executable layout.')
-    without_auction = strip_auction(current)
+    without_auction = strip_auction(strip_crafting(current))
     previous = bytearray(strip_adapter(without_auction))
-    patch_groups = (PVP_PATCHES, MARKET_PATCHES, ROOM_MOVE_PATCHES, QUEST_PARTY_PATCHES, DUNGEON_CLEAR_PATCHES)
+    patch_groups = (PVP_PATCHES, MARKET_PATCHES, ROOM_MOVE_PATCHES, QUEST_PARTY_PATCHES, DUNGEON_CLEAR_PATCHES, MATERIAL_PATCHES)
     for offset, original, replacement in sum(patch_groups, ()):
         end = offset + len(original)
         if previous[offset:end] not in (original, replacement):
@@ -193,6 +194,10 @@ def patch_server(current):
         raise ValueError('The staged game uses different market code. Rebuild from the supported release.')
     exact = install_auction(exact)
     recorded_versions.add(hashlib.sha256(exact).hexdigest())
+    exact = install_crafting(exact)
+    recorded_versions.add(hashlib.sha256(exact).hexdigest())
+    # The input is a supported build only after all code and adapter checks.
+    recorded_versions.add(hashlib.sha256(current).hexdigest())
     return recorded_versions, exact
 
 

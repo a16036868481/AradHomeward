@@ -2,7 +2,7 @@
   "version": "2.6.0-preview.58",
   "checkedOn": "2026-12-04, Windows 11 build 26300",
   "automatedTestsCheckedIn": "2.6.0-preview.58",
-  "automatedTestsPassed": 130,
+  "automatedTestsPassed": 138,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -953,8 +953,8 @@
     "nativeRuntimeSha256": "989ea3fb57c5a28b7f8b37381eeb6cbe8ac0ab580fce645bf9b0cd7d79d67911"
   },
   "groupFeedback20261204": {
-    "python314Tests": 130,
-    "python38Tests": 130,
+    "python314Tests": 138,
+    "python38Tests": 138,
     "nativeFirstClear": {
       "hostDifficulty": 3,
       "guestDifficulty": 1,
@@ -992,5 +992,23 @@
     "merchantIndividualRestoreFrames": true,
     "merchantReusedActorIdTest": true,
     "merchantRosterCategoryAndCaptionRefreshTests": true
+  },
+  "craftingFix20261204": {
+    "recipe": 607,
+    "product": 26162,
+    "ordinaryRecipeDefinitionsAudited": 2675,
+    "equipmentIngredientRecipesPassed": 92,
+    "nativeTransactionCasesPassed": 103,
+    "nativeUiMakeButtonVerified": true,
+    "exactInventoryDeltaVerified": true,
+    "lockedItemsExcluded": true,
+    "instantUnlockRetained": true,
+    "fullBagRollbackVerified": true,
+    "repeatedRequestRejected": true,
+    "python314Tests": 138,
+    "python38Tests": 138,
+    "nativeServerSha256": "547d7f1294efa8c21641590a0d72b24ee384cea841fcb055041ae465c007aeaa",
+    "actualWindows10Host": false,
+    "actualWindows7Host": false
   }
 }
