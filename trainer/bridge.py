@@ -10,6 +10,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from assets import GAME, u32
 import account_vault as vault
+import kagon_event
 from item_unlock import RELEASED_AT
 from pet_evolution import EVOLUTIONS
 from relay_config import relay_tcp_port
@@ -29,15 +30,22 @@ ENC = bytes((((v ^ 0xb5)<<2)|((v ^ 0xb5)>>6))&255 for v in range(256))
 DEC = bytes((((v<<6)|(v>>2))&255)^0xb5 for v in range(256))
 LOG = logging.getLogger('dnf60.bridge')
 REPLY_TIMEOUT_SECONDS = 8
+# A local death report can race a room change and never be acknowledged.
+DEATH_REPORT_GRACE_SECONDS = 2.0
 DISCONNECTED = (asyncio.IncompleteReadError, ConnectionError, asyncio.CancelledError)
 LOGIN = 1
 SELECT_CHARACTER = 4
 RETURN_SELECT_CHARACTER = 7
 FINISH_LOADING_NOTICE = 30
 CHANGE_CHARAC_LIVE = 32
+ACCEPT_QUEST = 33
+SET_QUEST_TRIGGER = 35
 FINISH_QUEST = 36
 DIE_CHARACTER = 43
 MOVE_MAP = 48
+ACCEPTABLE_QUEST_LIST = 21
+CHANNEL_HEARTBEAT = 297
+KAGON_QUEST_COMMANDS = {ACCEPT_QUEST, SET_QUEST_TRIGGER, FINISH_QUEST}
 PET_EVOLUTION_REWARD = 10
 CHARACTER_INFO = 2
 DUNGEON_PERMISSIONS = 5
@@ -198,6 +206,9 @@ class Session:
         self.injecting = False
         self.pending={}; self.closed=False; self.in_dungeon=False
         self.death_state = None
+        self.death_report_until = 0.0
+        self.kagon_quest_list = None
+        self.kagon_open_at_list = False
         self.clear_recovery = DungeonClearRecovery()
         self.clear_recovery_task = None
         self.pet_refresh = b''
@@ -328,15 +339,57 @@ class Session:
             self.writer.write(packet)
             await self.writer.drain()
 
+    def kagon_is_open(self):
+        if not self.account_id or not self.character_id:
+            return False
+        try:
+            with connect_db() as db:
+                return kagon_event.is_open(db)
+        except sqlite3.Error:
+            LOG.exception('could not read Kagon exchange schedule')
+            return False
+
+    def kagon_list_view(self, body):
+        ids = kagon_event.quest_list(body)
+        self.kagon_quest_list = None
+        if ids is None or not kagon_event.QUESTS.intersection(ids):
+            return body
+        self.kagon_quest_list = body
+        self.kagon_open_at_list = self.kagon_is_open()
+        return body if self.kagon_open_at_list else kagon_event.hide_quests(body, ids)
+
+    def refresh_kagon_list(self):
+        body = self.kagon_quest_list
+        if body is None:
+            return b''
+        open_now = self.kagon_is_open()
+        if open_now == self.kagon_open_at_list:
+            return b''
+        self.kagon_open_at_list = open_now
+        if not open_now:
+            body = kagon_event.hide_quests(body, kagon_event.quest_list(body))
+        return struct.pack('<BHI', 0, ACCEPTABLE_QUEST_LIST, 7 + len(body)) + body.translate(ENC)
+
     async def from_client(self):
         while True:
             h=await self.reader.readexactly(13); length=u32(h,3)
             if not 13<=length<=4*1024*1024: raise ValueError('command length')
             encrypted=await self.reader.readexactly(length-13)
             frame_type, id = struct.unpack_from('<BH', h)
-            if frame_type == 1 and id == MOVE_MAP and self.death_state is not None:
-                await self.send_to_client(MOVE_MAP_DENIED)
-                continue
+            if frame_type == 1 and id in KAGON_QUEST_COMMANDS and len(encrypted) >= 16 and len(encrypted) % 16 == 0:
+                operation, quest = struct.unpack_from('<HH', aes(encrypted[:16]))
+                if operation == id and quest in kagon_event.QUESTS:
+                    if self.in_dungeon or not self.kagon_is_open():
+                        await self.send_to_client(reply(id, b'\0\x12') + self.refresh_kagon_list())
+                        continue
+            if frame_type == 1 and id == MOVE_MAP:
+                if self.death_state == 'reported' and time.monotonic() >= self.death_report_until:
+                    # Return authority to the native handler when it never
+                    # confirmed this report. A confirmed death still blocks.
+                    self.death_state = None
+                if self.death_state is not None:
+                    await self.send_to_client(MOVE_MAP_DENIED)
+                    continue
             if frame_type == 1 and id == VAULT_VIEW:
                 await self.select_vault(encrypted)
                 continue
@@ -381,6 +434,7 @@ class Session:
                       and not any(aes(encrypted)[4:])):
                     # A door request can already be queued before the death notice returns.
                     self.death_state = 'reported'
+                    self.death_report_until = time.monotonic() + DEATH_REPORT_GRACE_SECONDS
                 elif id == FINISH_QUEST and encrypted:
                     body = aes(encrypted)
                     if len(body) >= 8:
@@ -560,11 +614,20 @@ class Session:
             encrypted=await self.server_reader.readexactly(length-7)
             type,id=struct.unpack_from('<BH',h)
             unlock_notice = b''
+            activity_notice = b''
             if type==1:
                 body=encrypted.translate(DEC)
                 self.observe_reply(id, body)
                 if self.complete_helper_reply(id, body):
                     continue
+                if id == CHANNEL_HEARTBEAT:
+                    activity_notice = self.refresh_kagon_list()
+                elif id == ACCEPT_QUEST and self.kagon_quest_list and len(body) >= 3 and body[0] == 1:
+                    quest, = struct.unpack_from('<H', body, 1)
+                    if quest in kagon_event.QUESTS:
+                        previous = self.kagon_quest_list
+                        ids = kagon_event.quest_list(previous)
+                        self.kagon_quest_list = kagon_event.hide_quests(previous, ids, {quest})
                 if (id == REQUEST_ITEM_UNLOCK and len(body) >= 8 and body[0] == 1
                         and self.account_id and self.character_id):
                     # Only the native success response follows a committed unlock. Its legacy duration is fixed at 72h.
@@ -581,6 +644,12 @@ class Session:
                 self.observe_scene(id, encrypted.translate(DEC))
             if type == 0:
                 before = encrypted.translate(DEC)
+                if id == ACCEPTABLE_QUEST_LIST:
+                    adjusted = self.kagon_list_view(before)
+                    if adjusted != before:
+                        before = adjusted
+                        encrypted = adjusted.translate(ENC)
+                        h = struct.pack('<BHI', type, id, 7 + len(encrypted))
                 recovery = self.clear_recovery.observe(id, before)
                 if recovery is not None:
                     self.clear_recovery_task = asyncio.create_task(self.recover_boss_clear(recovery))
@@ -592,17 +661,25 @@ class Session:
                         with connect_db() as db:
                             account = db.execute('SELECT gm_enabled FROM accounts WHERE account_id=?',
                                                  (self.account_id,)).fetchone()
-                        before = visible_permissions(before, bool(account and account[0]))
+                            gm_enabled = bool(account and account[0])
+                            earned = {}
+                            if account and not gm_enabled and self.character_id:
+                                earned = dict(db.execute('''
+                                    SELECT p.dungeon_id, p.difficulty FROM character_dungeon_permissions p
+                                    JOIN characters c USING (character_id)
+                                    WHERE c.account_id=? AND c.character_id=?
+                                ''', (self.account_id, self.character_id)))
+                        before = visible_permissions(before, gm_enabled, earned)
                         encrypted = before.translate(ENC)
                     except sqlite3.Error:
-                        LOG.exception('could not read GM dungeon display permission')
+                        LOG.exception('could not read saved dungeon display permissions')
                 isolated = self.town_guard.filter(id, before, self.in_dungeon)
                 if isolated is None:
                     continue
                 if isolated != before:
                     encrypted = isolated.translate(ENC)
                     h = struct.pack('<BHI', type, id, 7 + len(encrypted))
-            packet = h + encrypted + unlock_notice
+            packet = h + encrypted + unlock_notice + activity_notice
             if type == 0 and self.account_id and self.character_id:
                 if id == ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
                     if self.shared_vault:
@@ -680,6 +757,7 @@ class Session:
             if len(body) < 11 or body[0] != 1:
                 return
             self.character_id = u32(body, 1)
+            self.kagon_quest_list = None
             self.reset_clear_recovery()
             self.actor_id = struct.unpack_from('<H', body, 9)[0]
             self.in_dungeon = False
@@ -694,6 +772,7 @@ class Session:
         elif opcode == RETURN_SELECT_CHARACTER and body[:2] == b'\x01\x00':
             self.reset_clear_recovery()
             self.character_id = self.actor_id = self.pending_character = 0
+            self.kagon_quest_list = None
             self.in_dungeon = False
             self.death_state = None
             self.pet_refresh = b''

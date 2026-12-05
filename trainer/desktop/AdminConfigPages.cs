@@ -103,6 +103,8 @@ namespace Dnf60Desktop
                 form.SetFieldVisible("effect", effect.HasOptions);
                 form.SetFieldVisible("effectMultiplier", custom && effect.UsesMultiplier);
                 form.SetFieldVisible("effectPercentage", custom && !effect.UsesMultiplier);
+                form.SetFieldCaption("end", effect.Id == ActivityEffect.KagonExchange
+                    ? "结束时间（不勾选为不限）" : "结束时间（当前版本请留空）");
                 form.ResumeLayout(true);
                 var value = selectedEffect();
                 preview.Text = effect.Describe(value);

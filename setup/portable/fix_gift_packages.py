@@ -1,6 +1,7 @@
 """Restore inventory opening for legacy packages and avatar boosters."""
 
 import argparse
+from bisect import bisect_left
 import hashlib
 import json
 import os
@@ -260,8 +261,16 @@ def encrypt(plain, key):
                     for (word,) in struct.iter_unpack('<I', plain))
 
 
-def replace_scripts(archive, updated):
-    """Rewrite the classic index and append the replacement entries."""
+def script_path_number(name):
+    # The native client searches the index by this hash of the terminated path.
+    number = 5381
+    for byte in name + b'\0':
+        number = (number * 33 + byte) & 0xFFFFFFFF
+    return number
+
+
+def replace_scripts(archive, updated, additions=None):
+    """Rewrite the classic index and append replacement or new entries."""
     if not archive.classic:
         raise ValueError('Expected the classic ACT12 script archive.')
     data = archive.data
@@ -275,8 +284,13 @@ def replace_scripts(archive, updated):
     appended = bytearray()
     remaining = set(updated)
     pos = 4
+    index_numbers = []
+    index_offsets = []
     for _ in range(count):
         number = u32(tree, pos - 4)
+        if additions:
+            index_numbers.append(number)
+            index_offsets.append(pos - 4)
         path_length = u32(tree, pos)
         pos += 4
         path = tree[pos:pos + path_length].rstrip(b'\0').decode('cp949', 'replace').lower().replace('\\', '/')
@@ -296,8 +310,40 @@ def replace_scripts(archive, updated):
         pos += 16
     if remaining:
         raise ValueError(f'Scripts missing from the archive: {sorted(remaining)}')
+    if additions:
+        end = pos - 4
+        if not 4 <= len(tree) - end <= 7 or any(tree[end:]):
+            raise ValueError('Unexpected end of the classic archive index.')
+        if any(left > right for left, right in zip(index_numbers, index_numbers[1:])):
+            raise ValueError('The classic archive index is not sorted by path number.')
+        index_offsets.append(end)
+        occupied = set(index_numbers)
+        new_rows = []
+        for path, raw in sorted(additions.items()):
+            name = path.encode('ascii').lower().replace(b'\\', b'/')
+            number = script_path_number(name)
+            if number in occupied or name.decode('ascii') in archive.entries:
+                raise ValueError(f'New script path or archive number conflicts: {path}')
+            occupied.add(number)
+            padded = raw + bytes(-len(raw) % 4)
+            entry_key = zlib.crc32(padded, number)
+            entry = struct.pack('<2I', number, len(name)) + name
+            entry += struct.pack('<3I', len(raw), entry_key, body_size + len(appended))
+            new_rows.append((number, entry))
+            appended.extend(encrypt(padded, entry_key))
+        new_tree = bytearray()
+        previous = 0
+        for number, entry in sorted(new_rows):
+            position = index_offsets[bisect_left(index_numbers, number)]
+            new_tree.extend(tree[previous:position])
+            new_tree.extend(entry)
+            previous = position
+        new_tree.extend(tree[previous:end])
+        tree = new_tree
+        tree.extend(bytes(4 + (-len(tree) % 4)))
+        count += len(additions)
     new_key = zlib.crc32(tree, count)
-    return data[:header + 8] + struct.pack('<I', new_key) + data[header + 12:tree_start] + \
+    return data[:header + 4] + struct.pack('<3I', len(tree), new_key, count) + \
         encrypt(tree, new_key) + data[archive.base:] + appended
 
 

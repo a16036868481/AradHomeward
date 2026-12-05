@@ -29,6 +29,18 @@ namespace AradWindowInput
     static decltype(&ClientToScreen) clientToScreen;
     using DevicePresent = HRESULT (WINAPI*)(void*, const RECT*, const RECT*, HWND, const RGNDATA*);
 
+    // Window callbacks can reenter Present while Direct3D is still presenting
+    // or while the scaler has temporarily replaced the game's drawing state.
+    static std::atomic_flag presenting = ATOMIC_FLAG_INIT;
+    struct PresentationScope
+    {
+        const bool entered = !presenting.test_and_set();
+        ~PresentationScope() { if (entered) presenting.clear(); }
+        PresentationScope() = default;
+        PresentationScope(const PresentationScope&) = delete;
+        PresentationScope& operator=(const PresentationScope&) = delete;
+    };
+
     static void EnableDpiAwareness()
     {
         // Set awareness before either viewport exists so Windows presents
@@ -83,9 +95,16 @@ namespace AradWindowInput
         HWND target, const RGNDATA* dirty)
     {
         if (AradPixelPresentation::InDeviceTransition()) return S_OK;
+        const PresentationScope frame;
+        if (!frame.entered) return S_OK;
         constexpr size_t presentSlot = 15; // IDirect3DDevice8::Present
         constexpr HRESULT invalidCall = static_cast<HRESULT>(0x8876086c);
         const auto present = (*static_cast<DevicePresent**>(device))[presentSlot];
+        const auto report = [device](HRESULT result)
+        {
+            if (pixelPresentationAvailable) AradPixelPresentation::ObserveDeviceLoss(device, result);
+            return AradClientExitTrace::PresentResult(result);
+        };
         const HWND window = target ? target : gameWindow;
         const LONG nativeWidth = CanvasWidth(window);
         if (pixelPresentationAvailable)
@@ -102,7 +121,7 @@ namespace AradWindowInput
                 !ClientArea(window, client))
             {
                 if (pixelPresentationAvailable) AradPixelPresentation::CloseWindow(isChat);
-                return AradClientExitTrace::PresentResult(present(device, source, destination, target, dirty));
+                return report(present(device, source, destination, target, dirty));
             }
             if (pixelPresentationAvailable)
             {
@@ -112,9 +131,9 @@ namespace AradWindowInput
                     return S_OK;
             }
             const HRESULT result = present(device, &canvas, &client, target, dirty);
-            if (result != invalidCall) return AradClientExitTrace::PresentResult(result);
+            if (result != invalidCall) return report(result);
         }
-        return AradClientExitTrace::PresentResult(present(device, source, destination, target, dirty));
+        return report(present(device, source, destination, target, dirty));
     }
 
     template <size_t length>

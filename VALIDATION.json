@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.60",
-  "checkedOn": "2026-12-06, Windows-11-10.0.26300-SP0",
-  "automatedTestsCheckedIn": "2.6.0-preview.60",
-  "automatedTestsPassed": 170,
+  "version": "2.6.0-preview.61",
+  "checkedOn": "2026-12-06, Windows 11",
+  "automatedTestsCheckedIn": "2.6.0-preview.61",
+  "automatedTestsPassed": 169,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -1084,5 +1084,29 @@
     "windows10MissingBackgroundResolved": false,
     "otherHumanoidStallResolved": false,
     "experimentalNativeApcEnabled": false
+  },
+  "automatedTestsSkipped": 9,
+  "kagonExchange20261206": {
+    "activityId": 60001,
+    "defaultEnabled": false,
+    "levelRequired": 25,
+    "growthBoxOncePerCharacterVerified": true,
+    "legacyCoupons": [
+      2680504,
+      2680697
+    ],
+    "nativeCouponConsumptionAndRewardVerified": true,
+    "scheduleAndDuplicateRejectionVerified": true,
+    "windows11EditorToggleVerified": true,
+    "windows11ClientQuestAndRewardOptionsVerified": true,
+    "actualNpcClickTurnInCompleted": false,
+    "windows10DeviceVerified": false,
+    "windows7DeviceVerified": false,
+    "overlayPreservedTestSaveAndCoupons": true,
+    "automatedTestsPerRuntime": {
+      "collected": 178,
+      "passed": 169,
+      "skipped": 9
+    }
   }
 }

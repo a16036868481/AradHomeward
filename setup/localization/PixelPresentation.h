@@ -31,7 +31,7 @@ namespace AradPixelPresentation
         GetDepthStencilSurface = 33, BeginScene = 34, EndScene = 35, SetViewport = 40, GetViewport = 41,
         SetRenderState = 50, ApplyStateBlock = 54, DeleteStateBlock = 56, CreateStateBlock = 57,
         SetTexture = 61, SetTextureStageState = 63, DrawPrimitiveUP = 72,
-        SetVertexShader = 76, CreatePixelShader = 87, SetPixelShader = 88, DeletePixelShader = 90
+        SetVertexShader = 76, CreatePixelShader = 87, SetPixelShader = 88, GetPixelShader = 89, DeletePixelShader = 90
     };
 
     struct SwapChainParameters
@@ -81,6 +81,9 @@ namespace AradPixelPresentation
 
     enum class ScaleMethod : DWORD { None, Point, PixelCoverage, EdgeReconstruction };
     constexpr wchar_t scaleMethodProperty[] = L"AradHomeward.PixelScaleMethod";
+    constexpr auto lostDevice = static_cast<HRESULT>(0x88760868);
+    constexpr auto needsReset = static_cast<HRESULT>(0x88760869);
+    constexpr auto noDepthSurface = static_cast<HRESULT>(0x88760866);
 
     struct Output
     {
@@ -93,6 +96,7 @@ namespace AradPixelPresentation
         LONG sourceWidth, sourceHeight;
         ULONGLONG retryAt, coverageRetryAt;
         ScaleMethod method;
+        bool retrying;
     };
 
     constexpr UINT textureWidth = 1024, textureHeight = 512;
@@ -110,6 +114,7 @@ namespace AradPixelPresentation
     static IUnknown* textureSurface;
     static Output game, chat;
     static EdgeResources edges;
+    static bool rendererLost, restoreFailed;
 
     static void SetMethod(Output& output, ScaleMethod method)
     {
@@ -146,29 +151,59 @@ namespace AradPixelPresentation
         Release(edges.directions);
         if (edges.shader)
         {
-            Call<SetPixelShader>(device, DWORD{0});
+            DWORD activeShader = 0;
+            if (SUCCEEDED(Call<GetPixelShader>(device, &activeShader)) && activeShader == edges.shader)
+                Call<SetPixelShader>(device, DWORD{0});
             Call<DeletePixelShader>(device, edges.shader);
         }
         edges = {};
     }
 
+    static void ClearSurfaces()
+    {
+        Clear(game);
+        Clear(chat);
+        Release(textureSurface);
+        Release(texture);
+    }
+
     static void ClearDevice(void* device)
     {
         if (renderer != device) return;
-        Clear(game);
-        Clear(chat);
-        ClearEdges(device);
-        Release(textureSurface);
-        Release(texture);
+        ClearSurfaces();
+        if (rendererLost)
+        {
+            // A lost device's shader is reclaimed when the game releases it.
+            Release(edges.directions);
+            edges = {};
+        }
+        else ClearEdges(device);
         renderer = nullptr;
+        rendererLost = restoreFailed = false;
+    }
+
+    static void ObserveDeviceLoss(void* device, HRESULT result)
+    {
+        if (renderer != device || rendererLost || (result != lostDevice && result != needsReset)) return;
+        rendererLost = true;
+        // Keep managed shader resources until Reset or final Release. A lost
+        // device can reject state calls, but can still release these surfaces.
+        ClearSurfaces();
+        AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result));
     }
 
     static HRESULT WINAPI ResetDevice(void* device, SwapChainParameters* parameters)
     {
         const DeviceTransition transition;
         AradClientExitTrace::Record(AradClientExitTrace::ResetBegin);
-        ClearDevice(device);
+        const bool tracked = renderer == device;
+        if (tracked) ClearSurfaces();
         const HRESULT result = Call<Reset>(device, parameters);
+        if (tracked)
+        {
+            rendererLost = FAILED(result);
+            if (!rendererLost) ClearDevice(device);
+        }
         AradClientExitTrace::Record(AradClientExitTrace::ResetEnd, static_cast<DWORD>(result));
         return result;
     }
@@ -289,14 +324,14 @@ namespace AradPixelPresentation
             return false;
         const D3DRENDERSTATETYPE disabled[] = {D3DRS_ZENABLE, D3DRS_STENCILENABLE, D3DRS_ALPHATESTENABLE,
             D3DRS_ALPHABLENDENABLE, D3DRS_FOGENABLE, D3DRS_CLIPPLANEENABLE};
-        for (auto state : disabled) Call<SetRenderState>(device, state, DWORD{0});
-        Call<SetRenderState>(device, D3DRS_FILLMODE, D3DFILL_SOLID);
-        Call<SetRenderState>(device, D3DRS_CULLMODE, D3DCULL_NONE);
-        Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, DWORD{0xf});
-        Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
-        Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_COLORARG1, DWORD{D3DTA_TEXTURE});
-        Call<SetTextureStageState>(device, DWORD{1}, D3DTSS_COLOROP, D3DTOP_DISABLE);
-        return true;
+        for (auto state : disabled)
+            if (FAILED(Call<SetRenderState>(device, state, DWORD{0}))) return false;
+        return SUCCEEDED(Call<SetRenderState>(device, D3DRS_FILLMODE, D3DFILL_SOLID)) &&
+            SUCCEEDED(Call<SetRenderState>(device, D3DRS_CULLMODE, D3DCULL_NONE)) &&
+            SUCCEEDED(Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, DWORD{0xf})) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_COLOROP, D3DTOP_SELECTARG1)) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, DWORD{0}, D3DTSS_COLORARG1, DWORD{D3DTA_TEXTURE})) &&
+            SUCCEEDED(Call<SetTextureStageState>(device, DWORD{1}, D3DTSS_COLOROP, D3DTOP_DISABLE));
     }
 
     static bool BindTexture(void* device, DWORD slot, IUnknown* source,
@@ -304,8 +339,8 @@ namespace AradPixelPresentation
     {
         // In D3D8 sampler states still belong to the texture stage.
         constexpr DWORD addressU = 13, addressV = 14, magFilter = 16, minFilter = 17, mipFilter = 18;
-        Call<SetRenderState>(device, static_cast<D3DRENDERSTATETYPE>(D3DRS_WRAP0 + slot), DWORD{0});
-        return SUCCEEDED(Call<SetTexture>(device, slot, source)) &&
+        return SUCCEEDED(Call<SetRenderState>(device, static_cast<D3DRENDERSTATETYPE>(D3DRS_WRAP0 + slot), DWORD{0})) &&
+            SUCCEEDED(Call<SetTexture>(device, slot, source)) &&
             SUCCEEDED(Call<SetTextureStageState>(device, slot, D3DTSS_TEXCOORDINDEX, slot)) &&
             SUCCEEDED(Call<SetTextureStageState>(device, slot, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE)) &&
             SUCCEEDED(Call<SetTextureStageState>(device, slot, addressU, address)) &&
@@ -318,8 +353,10 @@ namespace AradPixelPresentation
     static bool DrawPass(void* device, IUnknown* target, LONG width, LONG height, IUnknown* source,
         const Vertex* vertices, UINT count, D3DTEXTUREFILTERTYPE filter)
     {
-        if (!BindTexture(device, 0, source, filter) ||
-            FAILED(Call<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
+        // The horizontal pass leaves its output as the render target. Unbind
+        // that target before the vertical pass samples the same texture.
+        if (FAILED(Call<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
+            !BindTexture(device, 0, source, filter) ||
             !SetRasterState(device, width, height, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX1}, 0) ||
             FAILED(Call<BeginScene>(device)))
             return false;
@@ -427,7 +464,22 @@ namespace AradPixelPresentation
             ? ScaleMethod::Point : ScaleMethod::None;
     }
 
-    static ScaleMethod PresentPixels(void* device, HWND window, const RECT& canvas, const RECT& client,
+    struct PresentationResult
+    {
+        ScaleMethod method = ScaleMethod::None;
+        HRESULT error = E_FAIL;
+        bool restoreFailed = false;
+    };
+
+    template <size_t slot, typename... Args>
+    static HRESULT RestoreState(void* device, Args... args)
+    {
+        const HRESULT result = Call<slot>(device, args...);
+        if (SUCCEEDED(result) || result == lostDevice || result == needsReset) return result;
+        return Call<slot>(device, args...);
+    }
+
+    static PresentationResult PresentPixels(void* device, HWND window, const RECT& canvas, const RECT& client,
         Output& output, ULONGLONG now)
     {
         constexpr size_t swapChainPresent = 3, swapChainGetBackBuffer = 4, surfaceGetDesc = 8;
@@ -442,32 +494,43 @@ namespace AradPixelPresentation
             !Prepare(device, window, client, output, description) ||
             FAILED(Call<swapChainGetBackBuffer>(output.chain, 0u, D3DBACKBUFFER_TYPE_MONO, &target.value)) ||
             FAILED(Call<GetRenderTarget>(device, &previous.value)))
-            return ScaleMethod::None;
+            return {};
 
         // Preserve the client's drawing state and both render surfaces.
-        Call<GetDepthStencilSurface>(device, &depth.value);
+        const HRESULT depthResult = Call<GetDepthStencilSurface>(device, &depth.value);
+        if (FAILED(depthResult) && depthResult != noDepthSurface)
+            return {ScaleMethod::None, depthResult};
         D3DVIEWPORT9 previousViewport = {};
-        if (FAILED(Call<GetViewport>(device, &previousViewport))) return ScaleMethod::None;
+        if (FAILED(Call<GetViewport>(device, &previousViewport))) return {};
         DWORD saved = 0;
-        if (FAILED(Call<CreateStateBlock>(device, D3DSBT_ALL, &saved))) return ScaleMethod::None;
-        auto method = DrawFrame(device, source.value, target.value, canvas, client, description.format, output, now);
-        if (FAILED(Call<SetRenderTarget>(device, previous.value, depth.value))) method = ScaleMethod::None;
-        if (FAILED(Call<ApplyStateBlock>(device, saved))) method = ScaleMethod::None;
-        if (FAILED(Call<SetViewport>(device, &previousViewport))) method = ScaleMethod::None;
-        Call<DeleteStateBlock>(device, saved);
-        if (method == ScaleMethod::None ||
-            FAILED(Call<swapChainPresent>(output.chain, noRect, noRect, HWND{}, noDirty)))
-            return ScaleMethod::None;
-        return method;
+        if (FAILED(Call<CreateStateBlock>(device, D3DSBT_ALL, &saved))) return {};
+        const auto method = DrawFrame(device, source.value, target.value, canvas, client, description.format, output, now);
+        const HRESULT restored[] = { RestoreState<SetRenderTarget>(device, previous.value, depth.value),
+            RestoreState<ApplyStateBlock>(device, saved), RestoreState<SetViewport>(device, &previousViewport),
+            Call<DeleteStateBlock>(device, saved) };
+        for (HRESULT result : restored)
+            if (result == lostDevice || result == needsReset) return {ScaleMethod::None, result, true};
+        for (HRESULT result : restored)
+            if (FAILED(result)) return {ScaleMethod::None, result, true};
+        if (method == ScaleMethod::None) return {};
+        const HRESULT result = Call<swapChainPresent>(output.chain, noRect, noRect, HWND{}, noDirty);
+        return {SUCCEEDED(result) ? method : ScaleMethod::None, result};
     }
 
     static bool PresentScaled(void* device, HWND window, const RECT& canvas, const RECT& client, bool isChat)
     {
         if (InDeviceTransition()) return false;
-        // Leave device-loss handling to the game's ordinary Present/Reset path.
-        if (FAILED(Call<TestCooperativeLevel>(device))) return false;
         if (renderer && renderer != device) ClearDevice(renderer);
         renderer = device;
+        const HRESULT cooperative = Call<TestCooperativeLevel>(device);
+        if (FAILED(cooperative))
+        {
+            ObserveDeviceLoss(device, cooperative);
+            return false;
+        }
+        // The main game owns Reset. Never draw into either pane after its
+        // state could not be restored, or while Reset still has to recover.
+        if (rendererLost || restoreFailed) return false;
         auto& output = isChat ? chat : game;
         if (output.window != window || output.width != client.right || output.height != client.bottom)
         {
@@ -478,11 +541,33 @@ namespace AradPixelPresentation
         }
         const auto now = GetTickCount64();
         if (now < output.retryAt) return false;
-        const auto method = PresentPixels(device, window, canvas, client, output, now);
-        SetMethod(output, method);
-        if (method != ScaleMethod::None) return true;
+        const auto result = PresentPixels(device, window, canvas, client, output, now);
+        SetMethod(output, result.method);
+        if (result.method != ScaleMethod::None)
+        {
+            if (output.retrying) AradClientExitTrace::Record(AradClientExitTrace::ScaleResumed,
+                static_cast<DWORD>(result.method), isChat);
+            output.retrying = false;
+            return true;
+        }
+        ObserveDeviceLoss(device, result.error);
+        if (rendererLost) return false;
+        if (result.restoreFailed)
+        {
+            restoreFailed = true;
+            AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result.error),
+                isChat, true);
+            ClearSurfaces();
+            return false;
+        }
         Release(output.chain);
-        output.retryAt = now + 500;
+        Release(output.rowSurface);
+        Release(output.rowTexture);
+        output.retryAt = now + (output.retrying ? 5000 : 500);
+        if (!output.retrying)
+            AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result.error),
+                isChat);
+        output.retrying = true;
         return false;
     }
 }

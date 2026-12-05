@@ -168,7 +168,24 @@ static bool VerifyNativeViewport(void* device, HWND window)
     const auto method = PresentPixels(device, window, {0,0,640,480}, {0,0,800,600}, output, GetTickCount64());
     const bool restored = SUCCEEDED(Call<GetViewport>(device, &after)) && !memcmp(&before, &after, sizeof(before));
     Clear(output);
-    return restored && method == ScaleMethod::EdgeReconstruction;
+    return restored && method.method == ScaleMethod::EdgeReconstruction;
+}
+
+static bool VerifyScalerCleanupPreservesGameShader(void* device)
+{
+    DWORD gameShader = 0, activeShader = 0;
+    if (!PrepareEdges(device) ||
+        FAILED(Call<CreatePixelShader>(device, static_cast<const DWORD*>(edgePixelShader), &gameShader)))
+        return false;
+    const bool gameShaderBound = SUCCEEDED(Call<SetPixelShader>(device, gameShader));
+    ClearEdges(device);
+    const bool keptShader = SUCCEEDED(Call<GetPixelShader>(device, &activeShader)) && activeShader == gameShader;
+    Call<SetPixelShader>(device, DWORD{0});
+    Call<DeletePixelShader>(device, gameShader);
+    if (!gameShaderBound || !keptShader || !PrepareEdges(device) ||
+        FAILED(Call<SetPixelShader>(device, edges.shader))) return false;
+    ClearEdges(device);
+    return SUCCEEDED(Call<GetPixelShader>(device, &activeShader)) && activeShader == 0;
 }
 
 static bool VerifyPaneLifecycle(void* device, HWND window)
@@ -244,6 +261,21 @@ static bool VerifyPaneLifecycle(void* device, HWND window)
     return SUCCEEDED(present(nullptr)) && !chat.chain && scaled(window);
 }
 
+static bool VerifyDeviceLossRecovery(void* device, HWND window, SwapChainParameters& parameters)
+{
+    const RECT canvas = {0, 0, 640, 480}, client = {0, 0, 1280, 960};
+    if (!PresentScaled(device, window, canvas, client, false) || !game.chain || !textureSurface ||
+        !edges.directions || !edges.shader) return false;
+    const DWORD shader = edges.shader;
+    ObserveDeviceLoss(device, lostDevice);
+    if (game.chain || chat.chain || texture || textureSurface || GetPropW(window, scaleMethodProperty) ||
+        edges.shader != shader || PresentScaled(device, window, canvas, client, false))
+        return false;
+    if (FAILED(ResetDevice(device, &parameters)) || renderer || rendererLost || edges.directions || edges.shader)
+        return false;
+    return PresentScaled(device, window, canvas, client, false) && game.method == ScaleMethod::EdgeReconstruction;
+}
+
 int main()
 {
     const auto window = CreateWindowExW(WS_EX_NOACTIVATE, L"STATIC", L"ACT12 presentation test", WS_POPUP,
@@ -292,16 +324,26 @@ int main()
         !VerifySize(device.value, window, source.value, description, canvas, {0,0,800,600}, true, false))
         return 6;
     if (!VerifyNativeViewport(device.value, window)) return 7;
+    if (!VerifyScalerCleanupPreservesGameShader(device.value))
+    {
+        std::puts("Scaler cleanup changed the game's active pixel shader.");
+        return 10;
+    }
     if (!VerifyPaneLifecycle(device.value, window))
     {
         std::puts("Live game/chat presentation lifecycle failed.");
         return 9;
     }
     Release(source.value);
+    if (!VerifyDeviceLossRecovery(device.value, window, parameters))
+    {
+        std::puts("Lost-device cleanup or first scaled frame after reset failed.");
+        return 11;
+    }
     if (FAILED(ResetDevice(device.value, &parameters)) || texture || textureSurface || renderer ||
         edges.directions || edges.shader || game.chain || chat.chain)
         return 8;
-    std::puts("Input coordinates, game/chat hide and restore, viewport restoration, and device reset verified.");
+    std::puts("Input coordinates, game/chat hide and restore, viewport restoration, loss recovery and device reset verified.");
     Release(device.value);
     Release(api.value);
     DestroyWindow(window);

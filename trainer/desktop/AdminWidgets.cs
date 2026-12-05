@@ -41,6 +41,11 @@ namespace Dnf60Desktop
             labels[key].Visible = visible;
             Fields[key].Visible = visible;
         }
+        internal void SetFieldCaption(string key, string caption)
+        {
+            labels[key].Text = TrainerLanguage.T(caption);
+            Fields[key].AccessibleName = labels[key].Text;
+        }
         internal void Set(string key,object value)
         {
             Control c=Fields[key];var n=c as NumericUpDown;var t=c as TextBox;var cb=c as CheckBox;var co=c as ComboBox;

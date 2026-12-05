@@ -15,6 +15,13 @@ class DungeonPermissionTests(unittest.TestCase):
     def test_non_gm_earned_unlocks_are_unchanged(self):
         body=notice([(2,1),(7,2),(10,3)])
         self.assertEqual(visible_permissions(body,False),body)
+    def test_stale_non_gm_notice_preserves_earned_king_without_granting_new_difficulties(self):
+        body = notice([(7, 1), (8, 1), (9, 2)], b'opaque')
+        self.assertEqual(visible_permissions(body, False, {7: 3, 9: 1, 10: 3}),
+                         notice([(7, 3), (8, 1), (9, 2)], b'opaque'))
+    def test_invalid_saved_tier_does_not_grant_any_difficulty(self):
+        body = notice([(7, 1), (8, 2)])
+        self.assertEqual(visible_permissions(body, False, {7: 99, 8: None}), body)
     def test_all_gm_rows_keep_ids_order_and_trailer(self):
         body=notice([(7,0),(2,2),(98,3)],b'opaque')
         self.assertEqual(visible_permissions(body,True),notice([(7,3),(2,3),(98,3)],b'opaque'))

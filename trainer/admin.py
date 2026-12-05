@@ -6,7 +6,8 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, urlencode
 from login_service import management_request
 from assets import ROOT, GAME
-from bridge import local_server_ports
+from bridge import connect_db, local_server_ports
+import kagon_event
 from local_profiles import copy_verified_save
 from save_paths import save_directory
 
@@ -61,7 +62,13 @@ class AdminService:
         self.gm_api,self.record,self.bridge=gm_api,record,bridge
 
     def get(self,path):
-        return self.gm_api(checked_path(path,'GET'))
+        result = self.gm_api(checked_path(path,'GET'))
+        if path == '/api/events':
+            with connect_db() as database:
+                activity = kagon_event.activity_row(database)
+            if activity is not None:
+                return [*result, activity]
+        return result
 
     def post(self,path,body,*,attachment_amounts=None):
         checked_path(path,'POST')
@@ -72,7 +79,10 @@ class AdminService:
         with MUTATION_LOCK:
             backup='' if path=='/api/backups/create' else safety_backup(path)
             try:
-                if attachment_amounts is None:
+                if path == '/api/events/set' and body.get('eventId') == kagon_event.EVENT_ID:
+                    with connect_db() as database:
+                        result = kagon_event.set_activity(database, body)
+                elif attachment_amounts is None:
                     result = self.gm_api(path, body)
                 else:
                     result = self._send_mail_parts(body, attachment_amounts)

@@ -19,6 +19,7 @@ ROOT = WORK.parent
 TRAINER = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else ROOT / 'trainer'
 sys.path[:0] = [str(TRAINER), str(ROOT / 'trainer')]
 import bridge
+import kagon_event
 from local_profiles import ProfileStore
 
 
@@ -155,6 +156,93 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         await self.relay_frames(session, 'server', bridge.notification(30, b'\0' * 4))
         await self.relay_frames(session, 'client', move)
         self.assertEqual(session.server_writer.frames, [death, move])
+
+    async def test_stale_death_report_does_not_block_every_door(self):
+        for editor in (bridge.Bridge(), None):
+            with self.subTest(relay='local' if editor else 'LAN guest'):
+                session = bridge.Session(editor, None, Writer(), 7010)
+                session.server_writer = Writer()
+                session.observe_reply(4, struct.pack('<BIIH', 1, 7, 0, 42))
+                session.observe_scene(29, b'dungeon map')
+                death = bridge.command(43, struct.pack('<HH', 1186, 343), 0)
+                queued = bridge.command(48, b'\2\1' + bytes(78), 1)
+                retry = bridge.command(48, b'\2\1' + bytes(78), 2)
+                await self.relay_frames(session, 'client', death, queued)
+                self.assertEqual(session.server_writer.frames, [death])
+                session.death_report_until = bridge.time.monotonic() - 1
+                teammate_died = bridge.notification(32, struct.pack('<HB', 43, 0))
+                await self.relay_frames(session, 'server', teammate_died)
+                await self.relay_frames(session, 'client', retry)
+                self.assertEqual(len(session.server_writer.frames), 2)
+                self.assertEqual(session.server_writer.frames[-1][:3], retry[:3])
+
+                own_death = bridge.notification(32, struct.pack('<HB', 42, 0))
+                await self.relay_frames(session, 'server', own_death)
+                await self.relay_frames(session, 'client', retry)
+                self.assertEqual(len(session.server_writer.frames), 2)
+                self.assertEqual(session.writer.frames[-1], bridge.MOVE_MAP_DENIED)
+
+    async def test_dungeon_notice_uses_selected_characters_saved_difficulty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'test.sqlite'
+            with closing(sqlite3.connect(path)) as db, db:
+                db.executescript('''
+                    CREATE TABLE accounts (account_id INTEGER PRIMARY KEY, gm_enabled INTEGER);
+                    CREATE TABLE characters (character_id INTEGER PRIMARY KEY, account_id INTEGER);
+                    CREATE TABLE character_dungeon_permissions (
+                        character_id INTEGER, dungeon_id INTEGER, difficulty INTEGER
+                    );
+                    INSERT INTO accounts VALUES (11,0),(12,0);
+                    INSERT INTO characters VALUES (21,11),(22,11),(31,12);
+                    INSERT INTO character_dungeon_permissions VALUES (21,12,3),(31,12,3);
+                ''')
+            stale = bridge.notification(bridge.DUNGEON_PERMISSIONS, struct.pack('<HHB', 1, 12, 1))
+            king = bridge.notification(bridge.DUNGEON_PERMISSIONS, struct.pack('<HHB', 1, 12, 3))
+            with patch.object(bridge, 'DB', path):
+                for editor in (bridge.Bridge(), None):
+                    session = bridge.Session(editor, None, Writer(), 7010)
+                    session.account_id = 11
+                    for character, expected in ((21, king), (22, stale), (31, stale)):
+                        session.observe_reply(4, struct.pack('<BIIH', 1, character, 0, 42))
+                        await self.relay_frames(session, 'server', stale)
+                        self.assertEqual(session.writer.frames[-1], expected)
+
+    async def test_kagon_schedule_updates_offer_and_stops_stale_turn_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'kagon.sqlite'
+            with closing(sqlite3.connect(path)) as db, db:
+                kagon_event.set_activity(db, {'enabled': True, 'start': kagon_event.MAX_TIMESTAMP})
+            quest = min(kagon_event.EXCHANGES)
+            notice = bridge.notification(21, struct.pack('<B3H', 25, 2, 7, quest))
+            ordinary = bridge.notification(21, struct.pack('<B2H', 25, 1, 7))
+            heart = bridge.reply(297, b'\1')
+            turn_in = bridge.command(36, struct.pack('<4H', 36, quest, 1, 1), 0)
+            with patch.object(bridge, 'DB', path):
+                for editor in (bridge.Bridge(), None):
+                    with bridge.connect_db() as db:
+                        kagon_event.set_activity(db, {'enabled': True, 'start': kagon_event.MAX_TIMESTAMP})
+                    session = bridge.Session(editor, None, Writer(), 7010)
+                    session.account_id = 11
+                    session.server_writer = Writer()
+                    session.observe_reply(4, struct.pack('<BIIH', 1, 21, 0, 42))
+                    await self.relay_frames(session, 'server', notice)
+                    self.assertEqual(session.writer.frames[-1], ordinary)
+                    await self.relay_frames(session, 'client', turn_in)
+                    self.assertEqual(session.writer.frames[-1], bridge.reply(36, b'\0\x12'))
+                    self.assertEqual(session.server_writer.frames, [])
+
+                    with bridge.connect_db() as db:
+                        kagon_event.set_activity(db, {'enabled': True})
+                    await self.relay_frames(session, 'server', heart)
+                    self.assertEqual(session.writer.frames[-1], heart + notice)
+                    await self.relay_frames(session, 'client', turn_in)
+                    self.assertEqual(session.server_writer.frames, [turn_in])
+
+                    with bridge.connect_db() as db:
+                        kagon_event.set_activity(db, {'enabled': False})
+                    await self.relay_frames(session, 'client', turn_in)
+                    self.assertEqual(session.writer.frames[-1], bridge.reply(36, b'\0\x12') + ordinary)
+                    self.assertEqual(session.server_writer.frames, [turn_in])
 
     async def test_selection_reply_allows_room_edit_until_dungeon_load(self):
         session = bridge.Session(bridge.Bridge(), None, Writer(), 7010)
