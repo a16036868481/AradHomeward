@@ -256,7 +256,9 @@ class RoomHost:
     def __init__(self, profiles, trainer=None):
         self.profiles = profiles
         self.trainer = trainer
-        self.change = asyncio.Lock()
+        # The helper constructs this host before starting its bridge thread.
+        # Python 3.8 binds a lock to the current loop when it is created.
+        self._change = None
         self.listeners = {}
         self.interfaces = {}
         self.invite = self.invitation_key = self.build = ''
@@ -264,6 +266,13 @@ class RoomHost:
         self.claimed = set()
         self.connections = {}
         self.closing = False
+
+    @property
+    def change(self):
+        if self._change is None:
+            asyncio.get_running_loop()
+            self._change = asyncio.Lock()
+        return self._change
 
     def status(self):
         return {'open': bool(self.listeners), 'invite': self.invite, 'guests': len(self.guests)}

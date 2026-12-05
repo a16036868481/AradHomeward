@@ -1,6 +1,7 @@
 """Exercise invitation authentication, native transport, and room shutdown."""
 import asyncio
 from contextlib import AsyncExitStack, closing
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from ipaddress import IPv4Address
 import json
@@ -60,8 +61,8 @@ def loopback_route(interface, address):
     return lan_network.has_room_route(adapter, address)
 
 
-class GuestAccountTests(unittest.TestCase):
-    def test_room_trainer_tracks_only_the_guest_selected_character(self):
+class GuestAccountTests(unittest.IsolatedAsyncioTestCase):
+    async def test_room_trainer_tracks_only_the_guest_selected_character(self):
         guest = lan_room.RoomGuest('fixture')
         guest.account_id = 21
         guest.portable = SimpleNamespace(character=51)
@@ -75,7 +76,7 @@ class GuestAccountTests(unittest.TestCase):
         guest.finishing = True
         self.assertIsNone(guest.trainer_session())
 
-    def test_returning_guest_keeps_character_after_legacy_gm_promotion(self):
+    async def test_returning_guest_keeps_character_after_legacy_gm_promotion(self):
         with TemporaryDirectory() as directory:
             store = ProfileStore(directory)
             store.database.parent.mkdir(parents=True)
@@ -130,6 +131,32 @@ class GuestAccountTests(unittest.TestCase):
 
 
 class LanRoomTests(unittest.IsolatedAsyncioTestCase):
+    async def test_room_created_before_its_loop_supports_contended_changes(self):
+        def construct_and_contend():
+            # The local helper constructs RoomHost at import, before its bridge
+            # thread starts an event loop. Python 3.8 locks bind at creation.
+            room = lan_room.RoomHost(SimpleNamespace())
+
+            async def exercise():
+                order = []
+
+                async def second_change():
+                    async with room.change:
+                        order.append('second')
+
+                async with room.change:
+                    order.append('first')
+                    task = asyncio.create_task(second_change())
+                    await asyncio.sleep(0)
+                    self.assertFalse(task.done())
+                await asyncio.wait_for(task, 1)
+                self.assertEqual(order, ['first', 'second'])
+
+            asyncio.run(exercise())
+
+        with ThreadPoolExecutor(max_workers=1) as workers:
+            await asyncio.get_running_loop().run_in_executor(workers, construct_and_contend)
+
     async def open_room(self, resources, *, extra_addresses=(), channel_ports=()):
         loop = asyncio.get_running_loop()
         root = Path(resources.enter_context(TemporaryDirectory()))

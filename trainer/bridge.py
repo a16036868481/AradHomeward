@@ -20,6 +20,7 @@ from save_paths import database_path, save_directory
 from market_view import MarketViewSettings, MerchantView
 from town_scene import TownSceneGuard
 from dungeon_permissions import visible_permissions
+from dungeon_clear_recovery import DungeonClearRecovery
 
 DB = database_path(GAME.parent)
 MARKET_SETTINGS = MarketViewSettings(GAME.parent)
@@ -197,6 +198,8 @@ class Session:
         self.injecting = False
         self.pending={}; self.closed=False; self.in_dungeon=False
         self.death_state = None
+        self.clear_recovery = DungeonClearRecovery()
+        self.clear_recovery_task = None
         self.pet_refresh = b''
         self.shared_vault = False
         self.vault_serial = 0
@@ -278,10 +281,43 @@ class Session:
 
     def close_commands(self):
         self.closed = True
+        self.reset_clear_recovery()
         for future in self.pending.values():
             if not future.done():
                 future.set_exception(ConnectionError('游戏连接已断开'))
         self.pending.clear()
+
+    def reset_clear_recovery(self):
+        self.clear_recovery.reset()
+        if self.clear_recovery_task is not None:
+            self.clear_recovery_task.cancel()
+            self.clear_recovery_task = None
+
+    async def recover_boss_clear(self, ticket):
+        try:
+            await asyncio.sleep(DungeonClearRecovery.DELAY_SECONDS)
+            async with self.lock:
+                if (self.closed or not self.in_dungeon or not self.account_id
+                        or not self.character_id or not 0 < self.actor_id < 65535
+                        or self.server_writer is None):
+                    return
+                boss_uid = self.clear_recovery.consume(ticket)
+                if boss_uid is None:
+                    return
+                # Send the ordinary boss-check command, retaining native
+                # actor, room, boss and once-only settlement validation.
+                self.injecting = True
+                self.server_writer.write(command(127, struct.pack('<HHI', self.actor_id, boss_uid, 0), self.seq))
+                self.seq = (self.seq + 1) & 65535
+                await self.server_writer.drain()
+                LOG.info('recovered GBL boss acknowledgement character=%s boss=%s', self.character_id, boss_uid)
+        except asyncio.CancelledError:
+            pass
+        except (ConnectionError, OSError):
+            LOG.info('GBL boss acknowledgement stopped after disconnect character=%s', self.character_id)
+        finally:
+            if self.clear_recovery_task is asyncio.current_task():
+                self.clear_recovery_task = None
 
     def server_disconnected(self):
         reader = self.server_reader
@@ -545,6 +581,12 @@ class Session:
                 self.observe_scene(id, encrypted.translate(DEC))
             if type == 0:
                 before = encrypted.translate(DEC)
+                recovery = self.clear_recovery.observe(id, before)
+                if recovery is not None:
+                    self.clear_recovery_task = asyncio.create_task(self.recover_boss_clear(recovery))
+                elif id == 31 and self.clear_recovery_task is not None:
+                    self.clear_recovery_task.cancel()
+                    self.clear_recovery_task = None
                 if id == DUNGEON_PERMISSIONS and self.account_id:
                     try:
                         with connect_db() as db:
@@ -638,6 +680,7 @@ class Session:
             if len(body) < 11 or body[0] != 1:
                 return
             self.character_id = u32(body, 1)
+            self.reset_clear_recovery()
             self.actor_id = struct.unpack_from('<H', body, 9)[0]
             self.in_dungeon = False
             self.death_state = None
@@ -649,6 +692,7 @@ class Session:
             LOG.info('local online character=%s account=%s', self.character_id, self.account_id)
             self.publish_scene()
         elif opcode == RETURN_SELECT_CHARACTER and body[:2] == b'\x01\x00':
+            self.reset_clear_recovery()
             self.character_id = self.actor_id = self.pending_character = 0
             self.in_dungeon = False
             self.death_state = None
@@ -659,6 +703,7 @@ class Session:
                 self.market_view.reset()
             self.publish_scene()
         elif opcode == 38 and body[:2] == b'\0\0':
+            self.reset_clear_recovery()
             # The native server acknowledges area changes only after leaving a dungeon.
             self.in_dungeon = False
             self.death_state = None
@@ -685,6 +730,7 @@ class Session:
               and struct.unpack_from('<H', body, 1)[0] == self.actor_id
               and body[3] in (0, 5)):
             # Town includes the player's private room and the siege-ghost state.
+            self.reset_clear_recovery()
             self.in_dungeon = False
             self.death_state = None
             self.publish_scene()

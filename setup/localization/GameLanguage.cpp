@@ -11,6 +11,7 @@
 #include "OfflineNews.h"
 #include "WindowInput.h"
 #include "vendor/minhook-1.3.4/include/MinHook.h"
+#include "GameSceneSafety.h"
 #include "HudMenu.h"
 #include "DungeonMinimap.h"
 #include "TownOwl.h"
@@ -79,7 +80,7 @@ static void Log(const char* state)
     wchar_t suffix[80];StringCchPrintfW(suffix,80,L"\\language-client-%lu.json",GetCurrentProcessId());
     std::ofstream out((folder+suffix).c_str(),std::ios::binary|std::ios::trunc);
     std::string id;for(wchar_t c:locale)if(c<128)id.push_back(static_cast<char>(c));
-    out<<"{\"locale\":\""<<id<<"\",\"state\":\""<<state<<"\",\"entries\":"<<translations.Count()<<",\"startupGateObserved\":"<<(startupGateObserved.load()?"true":"false")<<",\"clientExitTraceReady\":"<<(AradClientExitTrace::ready?"true":"false")<<",\"skillListWheelReady\":"<<(AradSkillListWheel::available?"true":"false")<<",\"translatedConversions\":"<<textHits.load()<<",\"translatedRawStrings\":"<<rawHits.load()<<",\"translatedInterfaceLookups\":"<<nativeHits.load()<<",\"translatedWideApiCalls\":"<<wideApiHits.load()<<",\"localizedNewsNavigations\":"<<newsHits.load()<<",\"clientExecutableModified\":false,\"scriptPvfModified\":false}";
+    out<<"{\"locale\":\""<<id<<"\",\"state\":\""<<state<<"\",\"entries\":"<<translations.Count()<<",\"startupGateObserved\":"<<(startupGateObserved.load()?"true":"false")<<",\"clientExitTraceReady\":"<<(AradClientExitTrace::ready?"true":"false")<<",\"skillListWheelReady\":"<<(AradSkillListWheel::available?"true":"false")<<",\"sceneContextGuardReady\":"<<(AradSceneSafety::ready?"true":"false")<<",\"translatedConversions\":"<<textHits.load()<<",\"translatedRawStrings\":"<<rawHits.load()<<",\"translatedInterfaceLookups\":"<<nativeHits.load()<<",\"translatedWideApiCalls\":"<<wideApiHits.load()<<",\"localizedNewsNavigations\":"<<newsHits.load()<<",\"clientExecutableModified\":false,\"scriptPvfModified\":false}";
 }
 static DWORD WINAPI AuditWorker(void*)
 {
@@ -339,6 +340,8 @@ static DWORD WINAPI Initialize(void*)
     if (!InstallSeriaIntroductionHook(image)) Log("seria-introduction-hook-unavailable");
     if (!AradDungeonMinimap::Install(image)) Log("dungeon-minimap-unavailable");
     if (MH_Initialize() != MH_OK) { Log("hook-initialization-failed"); return 0; }
+    if (AradSceneSafety::Install(image)) Log("scene-context-guard-ready");
+    else Log("scene-context-guard-unavailable");
     if (!AradHudMenu::Install(image)) Log("hud-menu-hook-unavailable");
     if (!InstallSeriaQuestVisibilityHook(image)) Log("seria-quest-visibility-hook-unavailable");
     if (!AradTownOwl::Install(image)) Log("town-owl-unavailable");

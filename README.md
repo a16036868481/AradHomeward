@@ -4,11 +4,11 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.59)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.60)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-**v2.6.0-preview.59** Repairs physical skill-style vouchers, repeated account-vault deposits, GM King difficulty display after a clear, cemetery gatekeeper dialogue, and repeated merchant-visibility actions. [Validation](VALIDATION.json) · [本次修复 / Fixes](docs/GROUP-FEEDBACK-20261205.md)
+**v2.6.0-preview.60** Recovers missing GBL boss-clear acknowledgements, guards a reproduced APC-room crash, and repairs Python 3.8 room-lock initialization. [Validation](VALIDATION.json) · [修复范围 / Fix scope](docs/DUNGEON_CLEAR_RECOVERY.md)
 
-`AradHomeward-v2.6.0-preview.59-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.60-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Close the game and its services before extracting the new full ZIP over an existing installation. Active saves are excluded from the ZIP. The first launch backs up and migrates legacy saves into the top-level `saves` folder. Open `AradHomeward.exe` in the top-level folder.
 
@@ -38,7 +38,7 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 
 ## Current release status
 
-**v2.6.0-preview.59** Repairs physical skill-style vouchers, repeated account-vault deposits, GM King difficulty display after a clear, cemetery gatekeeper dialogue, and repeated merchant-visibility actions. [Validation](VALIDATION.json) · [本次修复 / Fixes](docs/GROUP-FEEDBACK-20261205.md)
+**v2.6.0-preview.60** Recovers missing GBL boss-clear acknowledgements, guards a reproduced APC-room crash, and repairs Python 3.8 room-lock initialization. [Validation](VALIDATION.json) · [修复范围 / Fix scope](docs/DUNGEON_CLEAR_RECOVERY.md)
 
 **v2.6.0-preview.53** centers the five bottom toolbar icons and keeps their positions fixed on hover and press. Characters on the same account can share a vault, including bound equipment. Guests can use the desktop trainer to grant items to their own character in a room. [Validation](VALIDATION.json)
 
