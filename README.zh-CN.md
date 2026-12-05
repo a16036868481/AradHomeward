@@ -4,11 +4,11 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.58)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.59)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-**v2.6.0-preview.58** 修复奥西里斯神的意志等 92 张使用装备材料的设计图制作问题，成品与材料数量已测试；并包含组队任务、商人分类/位置查询和拍卖系统供货去重修复。 [Validation](VALIDATION.json) · [制作修复 / Recipe fix](docs/CRAFTING-FIX.md)
+**v2.6.0-preview.59** 修复技能类型扩充券、账号仓库连续存入、GM 通关后王者难度显示、墓地守门人对话及商人显示页重复操作卡住。 [Validation](VALIDATION.json) · [本次修复 / Fixes](docs/GROUP-FEEDBACK-20261205.md)
 
-`AradHomeward-v2.6.0-preview.58-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.59-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页提供单独的 Windows 7 SP1 64 位兼容测试包。
 
 退出游戏并等待后台服务关闭后，可将新版完整包直接解压覆盖旧目录。新版包不包含活动存档；首次启动会备份并迁移旧存档到根目录的 `saves`。双击最外层的 `AradHomeward.exe` 启动。
 
@@ -38,7 +38,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 ## 当前版本说明
 
-**v2.6.0-preview.58** 修复组队首次通关权限、预言书任务怪房间和副本内城镇摊位通知；新增常驻商人分类显示与位置查询，并合并拍卖重复系统供货。累计保留复活币、背包清理、技能列表和根目录存档修复。 [验证记录](VALIDATION.json) · [本次修复及测试范围](docs/GROUP-FEEDBACK-20261204.md)
+**v2.6.0-preview.59** 修复技能类型扩充券、账号仓库连续存入、GM 通关后王者难度显示、墓地守门人对话及商人显示页重复操作卡住。 [Validation](VALIDATION.json) · [本次修复 / Fixes](docs/GROUP-FEEDBACK-20261205.md)
 
 **v2.6.0-preview.53** 把底栏五个图标居中，悬停和按下时图标位置固定。同一账号的角色可以通过账号仓库存取绑定装备。来宾在房间内可以用 GM 工具给自己的角色发放物品。 [验证记录](VALIDATION.json)
 

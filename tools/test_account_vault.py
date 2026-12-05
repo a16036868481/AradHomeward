@@ -154,10 +154,37 @@ class VaultTests(unittest.TestCase):
         with self.assertRaises(vault.VaultError):
             self.move(1, 1, 0, 105, 1001, 9, 2, 0, 1001)
         with self.assertRaises(vault.VaultError):
-            self.move(1, 1, 0, 105, 1001, 2, 2, 0)
+            self.move(1, 1, 0, 105, 1001, 0, 2, 0, 9999)
         self.move(1, 1, 0, 105, 1001, 3, 2, 0, 1001)
         self.move(1, 2, 2, 0, 1001, 5, 0, 110)
         with self.store.connect() as db:
             amounts = [row[0] for row in db.execute('SELECT item_count FROM character_items ORDER BY character_id')]
             self.assertEqual(amounts, [5, 5])
             self.assertEqual(vault.count(vault.account_rows(db, 1)[0]), 2)
+
+    def test_repeated_native_put_in_uses_zero_as_a_hint(self):
+        for slot in (9, 10, 11):
+            self.store_item(1, 0, slot, 1000)
+        for target, source in enumerate((9, 10, 11)):
+            self.assertEqual(self.move(1, 1, 0, source, 1000, 1, 2, 0, 0 if target == 0 else 9999), (2, target, 1))
+        with self.store.connect() as db:
+            rows = vault.account_rows(db, 1)
+            self.assertEqual(list(rows), [0, 1, 2])
+            self.assertTrue(all(record['item']['enhance_value'] == 12 for record in rows.values()))
+        for slot in (2, 1, 0):
+            self.move(1, 2, 2, slot, 1000, 1, 0, 65535)
+        with self.store.connect() as db:
+            self.assertFalse(vault.account_rows(db, 1))
+            self.assertEqual(db.execute('SELECT count(*) FROM character_items WHERE character_id=2 AND item_key=1000').fetchone()[0], 3)
+
+    def test_reorder_still_rejects_a_changed_destination(self):
+        self.store_item(1, 0, 9, 1000)
+        self.store_item(1, 0, 105, 1001, count=2)
+        self.move(1, 1, 0, 9, 1000, 1, 2, 0)
+        self.move(1, 1, 0, 105, 1001, 2, 2, 1)
+        with self.assertRaises(vault.VaultError):
+            self.move(1, 1, 2, 0, 1000, 1, 2, 1, 0)
+        with self.store.connect() as db:
+            rows = vault.account_rows(db, 1)
+            self.assertEqual([(slot, vault.key(item), vault.count(item)) for slot, item in rows.items()],
+                             [(0, 1000, 1), (1, 1001, 2)])

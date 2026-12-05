@@ -298,8 +298,10 @@ namespace Dnf60Desktop
             grid.CellDoubleClick+=(s,e)=>{if(e.RowIndex<0)return;var merchant=J.O(grid.Rows[e.RowIndex].Tag);AdminUi.Dialog(this,TrainerLanguage.T("摊位商品"),J.S(merchant,"location")+" ("+J.S(merchant,"x")+", "+J.S(merchant,"y")+")\r\n\r\n"+String.Join("\r\n",J.Rows(merchant["goods"]).Select(g=>J.S(g,"id")+"  "+J.S(g,"name")+"  ×"+J.S(g,"count")+"  "+J.S(g,"price")+TrainerLanguage.T(" 金币")).ToArray()));};
             await reload();
             tab.Controls.Add(grid);tab.Controls.Add(note);tab.Controls.Add(AdminUi.Bar(search,category,Button("查询商人",reload,true)));tab.Controls.Add(visibility);
-            // Load on demand; a transient stall query must not block unrelated settings.
-            tab.Enter+=async(s,e)=>await Run(reload,TrainerLanguage.T("正在查询商人位置…"));
+            // TabPage.Enter also fires when an action re-enables its child
+            // controls. Querying there re-enters Run while focus is restored
+            // and can freeze the Forms message loop after the first save.
+            // Initial load, Query Merchants and Refresh Page already reload.
             await Task.FromResult(0);
         }
         private static bool ConfigEdited(DataGridViewRow row){var e=J.O(row.Tag);return !J.B(e,"locked")&&Convert.ToString(row.Cells["value"].Value,CultureInfo.InvariantCulture)!=J.S(e,"value");}

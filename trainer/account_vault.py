@@ -255,7 +255,12 @@ def move(db, account, character, source, source_slot, item_key, amount, target, 
         raise VaultError('item has expired')
     if (record['pet'] or record['lock'] is not None) and amount != count(record):
         raise VaultError('cannot split a unique instance')
-    if target == CARGO:
+    # Native Put In sends slot zero and target key zero as a placement hint,
+    # even after that slot has filled. Cross-space deposits then find another
+    # free slot/compatible stack, as the personal warehouse does. The target
+    # key is also only a hint on deposits; no destination item is replaced.
+    # Reordering still requires the expected target snapshot before swapping.
+    if source == target == CARGO:
         current_target = key(rows[target_slot]) if target_slot in rows else 0
         if current_target != target_key:
             raise VaultError('the destination slot has changed')

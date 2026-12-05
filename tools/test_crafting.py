@@ -1,5 +1,6 @@
 """Material selection and supported native adapter boundaries."""
 import os
+import hashlib
 from pathlib import Path
 import sqlite3
 import sys
@@ -9,6 +10,7 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'setup/portable'))
 import patch_crafting as craft
 import fix_native_settings as fixes
+from patch_skill_styles import strip_styles
 
 
 class CraftMaterialTests(unittest.TestCase):
@@ -45,10 +47,12 @@ class CraftAdapterTests(unittest.TestCase):
         cls.original=Path(os.environ['ARAD_NATIVE_FIXTURE']).read_bytes()
         cls.updated=fixes.patch_server(cls.original)[1]
     def test_adapter_roundtrip_and_reinstall(self):
-        stripped=craft.strip_crafting(self.updated)
-        self.assertNotEqual(stripped,self.updated)
-        self.assertEqual(craft.install_crafting(stripped),self.updated)
-        self.assertEqual(fixes.patch_server(self.updated)[1],self.updated)
+        # The style adapter is linked after the crafting data section.
+        crafting_build=strip_styles(self.updated)
+        stripped=craft.strip_crafting(crafting_build)
+        self.assertLess(len(stripped),len(crafting_build))
+        self.assertEqual(hashlib.sha256(craft.install_crafting(stripped)).digest(),hashlib.sha256(crafting_build).digest())
+        self.assertEqual(hashlib.sha256(fixes.patch_server(self.updated)[1]).digest(),hashlib.sha256(self.updated).digest())
     def test_recipe_material_guard_is_removed(self):
         for offset,before,after in craft.MATERIAL_PATCHES:
             self.assertEqual(self.updated[offset:offset+len(after)],after)

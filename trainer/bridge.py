@@ -19,6 +19,7 @@ from town_access import STARTER_TOWN, restore_saved_town, town_access
 from save_paths import database_path, save_directory
 from market_view import MarketViewSettings, MerchantView
 from town_scene import TownSceneGuard
+from dungeon_permissions import visible_permissions
 
 DB = database_path(GAME.parent)
 MARKET_SETTINGS = MarketViewSettings(GAME.parent)
@@ -38,6 +39,7 @@ DIE_CHARACTER = 43
 MOVE_MAP = 48
 PET_EVOLUTION_REWARD = 10
 CHARACTER_INFO = 2
+DUNGEON_PERMISSIONS = 5
 CREATURE_EXPERIENCE = 102
 CREATURE_ITEM_LIST = 105
 ITEM_LIST = 13
@@ -455,6 +457,8 @@ class Session:
         if opcode == MOVE_ITEMSPACE:
             source, source_slot, item, amount, target, target_slot, target_key = struct.unpack_from('<BHIIBHI', body)
             denied = b'\0\x15' + bytes((source, target))
+            LOG.info('account warehouse move character=%s source=%s:%s item=%s amount=%s target=%s:%s expected=%s',
+                     self.character_id, source, source_slot, item, amount, target, target_slot, target_key)
         else:
             denied = b'\0\x12\2'
         if blocked or not self.shared_vault or self.in_dungeon or not self.account_id or not self.character_id:
@@ -471,7 +475,8 @@ class Session:
                     bag = space if source == vault.CARGO else source
                     result = struct.pack('<BBHIBH', 1, source, source_slot, amount, space, slot)
                     refresh = self.vault_inventory(db, bag if bag in vault.BAGS else None, bag == 7)
-        except vault.VaultError:
+        except vault.VaultError as error:
+            LOG.warning('account warehouse operation rejected character=%s reason=%s', self.character_id, error)
             await self.send_to_client(reply(opcode, denied))
         except (sqlite3.Error, ValueError, OSError, KeyError, struct.error, OverflowError):
             LOG.exception('account warehouse operation failed')
@@ -540,6 +545,15 @@ class Session:
                 self.observe_scene(id, encrypted.translate(DEC))
             if type == 0:
                 before = encrypted.translate(DEC)
+                if id == DUNGEON_PERMISSIONS and self.account_id:
+                    try:
+                        with connect_db() as db:
+                            account = db.execute('SELECT gm_enabled FROM accounts WHERE account_id=?',
+                                                 (self.account_id,)).fetchone()
+                        before = visible_permissions(before, bool(account and account[0]))
+                        encrypted = before.translate(ENC)
+                    except sqlite3.Error:
+                        LOG.exception('could not read GM dungeon display permission')
                 isolated = self.town_guard.filter(id, before, self.in_dungeon)
                 if isolated is None:
                     continue

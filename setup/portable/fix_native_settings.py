@@ -17,7 +17,10 @@ from fix_population_settings import (
 from patch_market_stalls import install_adapter, strip_adapter
 from patch_auction_catalog import install_auction, strip_auction
 from patch_crafting import MATERIAL_PATCHES, install_crafting, strip_crafting
+from patch_skill_styles import install_styles, strip_styles
 from retire_ground_gold import SERVER_PVF, retire_ground_gold
+from fix_gatekeeper import install as install_gatekeeper
+from fix_skill_style_vouchers import install as install_style_vouchers, recover as recover_style_vouchers
 
 
 SERVER = 'DNF60_ACT12/ACT12_Server/a12_server.exe'
@@ -167,7 +170,7 @@ def patch_server(current):
     if (not current.startswith(b'MZ') or current[0x100:0x104] != b'PE\0\0'
             or current[0x1F8:0x210] != struct.pack('<8s4I', *EXPECTED_TEXT)):
         raise ValueError('Unexpected ACT12 executable layout.')
-    without_auction = strip_auction(strip_crafting(current))
+    without_auction = strip_auction(strip_crafting(strip_styles(current)))
     previous = bytearray(strip_adapter(without_auction))
     patch_groups = (PVP_PATCHES, MARKET_PATCHES, ROOM_MOVE_PATCHES, QUEST_PARTY_PATCHES, DUNGEON_CLEAR_PATCHES, MATERIAL_PATCHES)
     for offset, original, replacement in sum(patch_groups, ()):
@@ -196,6 +199,8 @@ def patch_server(current):
     recorded_versions.add(hashlib.sha256(exact).hexdigest())
     exact = install_crafting(exact)
     recorded_versions.add(hashlib.sha256(exact).hexdigest())
+    exact = install_styles(exact)
+    recorded_versions.add(hashlib.sha256(exact).hexdigest())
     # The input is a supported build only after all code and adapter checks.
     recorded_versions.add(hashlib.sha256(current).hexdigest())
     return recorded_versions, exact
@@ -209,6 +214,7 @@ def replace_bytes(path, data):
 
 
 def install(root):
+    recover_style_vouchers(root)
     server, marker = root / SERVER, root / GIFT_STATE
     current = server.read_bytes()
     recorded_versions, patched = patch_server(current)
@@ -233,6 +239,8 @@ def install(root):
         updated = config.replace(original.encode('utf-8'), replacement.encode('utf-8'))
         if updated != config:
             replace_bytes(settings, updated)
+    install_gatekeeper(root)
+    install_style_vouchers(root)
 
 
 if __name__ == '__main__':

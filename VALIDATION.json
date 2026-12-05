@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.58",
-  "checkedOn": "2026-12-04, Windows 11 build 26300",
-  "automatedTestsCheckedIn": "2.6.0-preview.58",
-  "automatedTestsPassed": 138,
+  "version": "2.6.0-preview.59",
+  "checkedOn": "2026-12-05, Windows-11-10.0.26300-SP0",
+  "automatedTestsCheckedIn": "2.6.0-preview.59",
+  "automatedTestsPassed": 158,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -1010,5 +1010,41 @@
     "nativeServerSha256": "547d7f1294efa8c21641590a0d72b24ee384cea841fcb055041ae465c007aeaa",
     "actualWindows10Host": false,
     "actualWindows7Host": false
+  },
+  "groupFeedback20261205": {
+    "python314Tests": 158,
+    "python38Tests": 158,
+    "physicalStyleVouchers": [
+      821,
+      838
+    ],
+    "nonGmVoucherTransactionVerified": true,
+    "nativeSkillStyleButtonsAndSwitchVerified": true,
+    "skillsSpAndQuickslotsPreserved": true,
+    "voucherFailureRollbackVerified": true,
+    "accountVaultRepeatedDepositNativeUiScale": 200,
+    "accountVaultProtocolSlotsRoundtrip": 120,
+    "gmKingDisplayPreserved": true,
+    "normalAccountEarnedPermissionsPreserved": true,
+    "gatekeeperDialogueIds": [
+      3650,
+      3651
+    ],
+    "gatekeeperConditionMonsterIds": [
+      50073,
+      50074,
+      50075,
+      50076
+    ],
+    "gatekeeperDataVerified": true,
+    "gatekeeperRenderedDialogueVerified": false,
+    "merchantRepeatedSavesNativeUiVerified": true,
+    "randomQuest180NormalTurnInAndRewardVerified": true,
+    "npcAuctionThreeConsecutivePurchasesVerified": true,
+    "intermittentSummonDoorResolved": false,
+    "actualWindows10Host": false,
+    "actualWindows7Host": false,
+    "physicalTwoComputerLanTested": false,
+    "nativeServerSha256": "df8250360876a7f13cf8287d797ea3c24e36f9695afe43d106341edad69eb363"
   }
 }

@@ -10,6 +10,7 @@ import fix_native_settings as fixes
 from patch_market_stalls import strip_adapter
 from patch_auction_catalog import strip_auction
 from patch_crafting import strip_crafting
+from patch_skill_styles import strip_styles
 
 
 @unittest.skipUnless(os.environ.get('ARAD_NATIVE_FIXTURE'), 'Set ARAD_NATIVE_FIXTURE to a verified staged server')
@@ -26,7 +27,7 @@ class NativeSettingsTests(unittest.TestCase):
         self.assertIn(hashlib.sha256(repeated).hexdigest(), known)
 
     def test_only_reviewed_native_text_regions_change(self):
-        old, new = strip_adapter(strip_auction(strip_crafting(self.original))), strip_adapter(strip_auction(strip_crafting(self.updated)))
+        old, new = strip_adapter(strip_auction(strip_crafting(strip_styles(self.original)))), strip_adapter(strip_auction(strip_crafting(strip_styles(self.updated))))
         changed = {i for i,(a,b) in enumerate(zip(old,new)) if a!=b}
         allowed = {i for group in (fixes.QUEST_PARTY_PATCHES,fixes.DUNGEON_CLEAR_PATCHES,fixes.MATERIAL_PATCHES)
                    for offset,before,after in group for i in range(offset,offset+len(before))}
