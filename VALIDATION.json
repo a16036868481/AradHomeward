@@ -1,7 +1,7 @@
 {
-  "version": "2.6.0-preview.61",
+  "version": "2.6.0-preview.62",
   "checkedOn": "2026-12-06, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.61",
+  "automatedTestsCheckedIn": "2.6.0-preview.62",
   "automatedTestsPassed": 169,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
@@ -1103,6 +1103,22 @@
     "windows10DeviceVerified": false,
     "windows7DeviceVerified": false,
     "overlayPreservedTestSaveAndCoupons": true,
+    "automatedTestsPerRuntime": {
+      "collected": 178,
+      "passed": 169,
+      "skipped": 9
+    }
+  },
+  "companionDungeon20261206": {
+    "rebuiltServerSha256": "504ab547f995703bf044a5a76b16e9282d0a88139b06c266fe0967747a89316a",
+    "reproducibleNativeBuild": true,
+    "nativeStartupAndCleanShutdown": true,
+    "nativeClearedRoomFollowCasesPassed": 54,
+    "nativeCareerPriorityCasesPassed": 302,
+    "baseClasses": 7,
+    "threeCompanionsRecruitedOnBothBuilds": true,
+    "headlessDungeonAdmissionReplyOnBothBuilds": "0x13",
+    "renderedDungeonDoorVerified": false,
     "automatedTestsPerRuntime": {
       "collected": 178,
       "passed": 169,

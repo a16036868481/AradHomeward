@@ -4,11 +4,11 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.61)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.62)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-**v2.6.0-preview.61** Adds Kagon’s Weapon Exchange to the editor’s event management page. Level 25+ characters can claim one Growth Box from Kagon and trade either legacy coupon for a class-appropriate weapon. [Validation / 验证记录](VALIDATION.json)
+**v2.6.0-preview.62** AI dungeon companions keep more space near narrow doors and resume following when the leader has only a short trail. Companions across all seven base classes prioritize supported skills for their advancement. [Validation / 验证记录](VALIDATION.json)
 
-`AradHomeward-v2.6.0-preview.61-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.62-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release includes a separate Windows 7 SP1 x64 compatibility test package.
 
 Close the game and its services before extracting the new full ZIP over an existing installation. Active saves are excluded from the ZIP. The first launch backs up and migrates legacy saves into the top-level `saves` folder. Open `AradHomeward.exe` in the top-level folder.
 
@@ -38,7 +38,7 @@ The standard package requires **Windows 10 (1607 or later) or Windows 11, 64-bit
 
 ## Current release status
 
-**v2.6.0-preview.61** Adds Kagon’s Weapon Exchange to the editor’s event management page. Level 25+ characters can claim one Growth Box from Kagon and trade either legacy coupon for a class-appropriate weapon. [Validation / 验证记录](VALIDATION.json)
+**v2.6.0-preview.62** AI dungeon companions keep more space near narrow doors and resume following when the leader has only a short trail. Companions across all seven base classes prioritize supported skills for their advancement. [Validation / 验证记录](VALIDATION.json)
 
 **v2.6.0-preview.53** centers the five bottom toolbar icons and keeps their positions fixed on hover and press. Characters on the same account can share a vault, including bound equipment. Guests can use the desktop trainer to grant items to their own character in a room. [Validation](VALIDATION.json)
 

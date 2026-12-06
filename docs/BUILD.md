@@ -26,6 +26,17 @@ For a Windows 7 SP1 x64 compatibility test, use a separate staging folder with t
 
 Win7 SP1 64 位兼容测试使用独立的打包目录。该目录需包含嵌入式 Python 3.8、匹配的依赖（含 `async-timeout`）、支持 `unixepoch()` 的 SQLite，以及用 `-Framework net6.0 -Variant x64-compat` 构建的 64 位登录服务。构建时传入 `-Windows7Runtime` 并重新生成包校验清单。测试机需具备 .NET Framework 4.8 和 .NET 6 要求的 Win7 补丁及 Visual C++ 运行库。发布前应在 Win7 上验证启动、账号登录、修改器和存档。
 
+## Companion dungeon behavior
+
+Run the companion patch with Python, Pillow and the x86 Microsoft assembler from Visual Studio C++ Build Tools. Use the server and server-side `Script.pvf` from a verified preview.61 full package as inputs. The script checks the native server hash before applying the patch.
+
+```powershell
+$server = 'D:\Games\AradHomeward-preview.61\DNF60_ACT12\ACT12_Server'
+python .\setup\portable\patch_companion_skill_priority.py (Join-Path $server 'a12_server.exe') (Join-Path $server 'Script.pvf') '.\a12_server.exe'
+```
+
+Stage the rebuilt executable in `DNF60_ACT12/ACT12_Server/` and refresh its hash in the localization, gift repair and package manifests.
+
 ## Game language runtime
 
 After building a clean staged release, create a save-safe full ZIP with `python setup/portable/package_saves.py input.zip output.zip`. This rejects player data in the initial database, moves defaults under `runtime/defaults/`, and excludes both `saves/` and the legacy active database. Keep this packaging step for every future full release. The native server must be launched with `--data-dir` pointing to the install's `saves` folder; the login service and Python tools use the same database.
