@@ -1,8 +1,9 @@
 {
-  "version": "2.6.0-preview.63",
+  "version": "2.6.0-preview.64",
   "checkedOn": "2026-12-07, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.63",
-  "automatedTestsPassed": 175,
+  "automatedTestsCheckedIn": "2.6.0-preview.64",
+  "automatedTestsPassed": 180,
+  "automatedTestsSkipped": 9,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -1145,6 +1146,25 @@
     "automatedTestsPerRuntime": {
       "collected": 184,
       "passed": 175,
+      "skipped": 9
+    }
+  },
+  "deathTowerSettlement20261207": {
+    "testHost": "Windows 11",
+    "dungeon": "Death Tower",
+    "baselineRenderedFloors": 45,
+    "baselineFinalRewardCards": 10,
+    "earlyActionsVerified": [
+      "returnToTown",
+      "chooseOtherMap",
+      "retry"
+    ],
+    "reportedScreenFlickerReproduced": false,
+    "bridgeSha256": "a460f4eda868694b7ea993656e1b0697e05c050455163faac00138d6a3cddea1",
+    "towerExitSha256": "6e392330f0d5b50c8a82a7422e339782376777b689a22c0f67a2f906c76c023c",
+    "automatedTestsPerRuntime": {
+      "collected": 189,
+      "passed": 180,
       "skipped": 9
     }
   }

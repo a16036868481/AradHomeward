@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.64 · 2026-12-07
+
+- 修复死亡之塔结算时，服务器尚在处理奖励就点选「回城」「再次挑战」或「选择其他地图」，按钮可能没有反应的问题。
+- 在 Windows 11 验证三项操作都能在等待服务器就绪后生效。
+- Fixed Death Tower settlement actions that could be dropped while the server was processing rewards. Verified return to town, retry, and choosing another dungeon on Windows 11.
+
 ## v2.6.0-preview.63 · 2026-12-07
 
 - 副本开门后，只计算真人队友是否到达入口。一名玩家带三个假人时，玩家到门就可以带全队换房。
