@@ -154,12 +154,15 @@ def growth_delta(character, job, grow, level, old_level):
 
 @lru_cache(maxsize=1)
 def skill_point_gains():
-    directory = GAME / 'ACT12_Server'
+    directory = save_directory(ROOT)
+    legacy = GAME / 'ACT12_Server'
     try:
-        pvf = Pvf(directory / 'Script.pvf')
+        pvf_path = directory / 'Script.pvf'
+        pvf = Pvf(pvf_path if pvf_path.is_file() else legacy / pvf_path.name)
         text = pvf.text('etc/sptable.etc') if 'etc/sptable.etc' in pvf.entries else ''
         if not text:
-            text = (directory / 'sp_table.etc').read_text(encoding='utf-8-sig')
+            table = directory / 'sp_table.etc'
+            text = (table if table.is_file() else legacy / table.name).read_text(encoding='utf-8-sig')
         return parse_skill_point_gains(text)
     except (OSError, ValueError, struct.error) as error:
         LOG.warning('Skill point progression unavailable: %s', error)

@@ -43,6 +43,7 @@ foreach($taskAsset in @('gamecontrollerdb.txt','SDL2-LICENSE.txt','SDL_GameContr
     Copy-Item -LiteralPath (Join-Path $taskGamepadSource $taskAsset) -Destination $taskGamepadRuntime
 }
 $taskServer=Join-Path $taskInstall 'DNF60_ACT12\ACT12_Server'
+Copy-Item -LiteralPath (Join-Path $taskPortable 'sp_table.etc') -Destination $taskServer
 foreach($taskCheck in @('win10_compat_check.ps1','login_version_check.ps1')){
     $script=[IO.File]::ReadAllText((Join-Path $taskPortable $taskCheck))
     [IO.File]::WriteAllText((Join-Path $taskServer $taskCheck),$script,[Text.UTF8Encoding]::new($true))

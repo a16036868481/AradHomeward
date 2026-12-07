@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.65 · 2026-12-08
+
+- 默认升级 SP 从升到 2 级时的 30 点开始，以后每级多 1 点，至 60 级累计 3,481 点。任务和技能书的 SP 照常，覆盖升级保留角色已累计的 SP。
+- 修复拍卖行把部分汉字误判为数字的问题。搜索「自然亲」可以找到整套自然亲和装备。
+- 修复组假人换房时，玩家召唤物被分配给假人驱动而卡在入口的问题。已在洛兰用一名召唤师和三名假人实测机甲赫德尔换房后继续行动和攻击。
+- Adjusted level-up SP, fixed Unicode partial-name searches in the auction house, and kept player-owned summons active across room transitions with AI teammates.
+
 ## v2.6.0-preview.64 · 2026-12-07
 
 - 修复死亡之塔结算时，服务器尚在处理奖励就点选「回城」「再次挑战」或「选择其他地图」，按钮可能没有反应的问题。

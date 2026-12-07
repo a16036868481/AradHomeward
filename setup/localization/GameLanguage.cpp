@@ -16,6 +16,8 @@
 #include "DungeonMinimap.h"
 #include "TownOwl.h"
 #include "CompanionDoors.h"
+#include "SummonOwnership.h"
+#include "AuctionSearch.h"
 #include "AccountVault.h"
 
 static HMODULE selfModule;
@@ -346,10 +348,13 @@ static DWORD WINAPI Initialize(void*)
     if (!AradHudMenu::Install(image)) Log("hud-menu-hook-unavailable");
     if (!InstallSeriaQuestVisibilityHook(image)) Log("seria-quest-visibility-hook-unavailable");
     if (!AradTownOwl::Install(image)) Log("town-owl-unavailable");
+    if (!AradAuctionSearch::Install(image)) Log("auction-search-hook-unavailable");
     const bool notificationsReady = AradAccountVault::Install();
     if (!notificationsReady) Log("account-vault-unavailable");
     Log(notificationsReady && AradCompanionDoors::Install(image)
         ? "companion-doors-ready" : "companion-doors-unavailable");
+    Log(AradCompanionDoors::available && AradSummonOwnership::Install(image)
+        ? "summon-owner-hook-ready" : "summon-owner-hook-unavailable");
     localNews = OfflineNewsUrl(installation, locale);
     const bool simplified = locale == L"zh-Hans";
     if(!translations.Load(installation+L"\\localization\\packs\\"+locale+L".arlp")&&!simplified){Log("invalid-pack");return 0;}

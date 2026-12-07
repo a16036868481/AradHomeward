@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.64",
-  "checkedOn": "2026-12-07, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.64",
-  "automatedTestsPassed": 180,
+  "version": "2.6.0-preview.65",
+  "checkedOn": "2026-12-08, Windows 11",
+  "automatedTestsCheckedIn": "2.6.0-preview.65",
+  "automatedTestsPassed": 182,
   "automatedTestsSkipped": 9,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
@@ -1086,7 +1086,6 @@
     "otherHumanoidStallResolved": false,
     "experimentalNativeApcEnabled": false
   },
-  "automatedTestsSkipped": 9,
   "kagonExchange20261206": {
     "activityId": 60001,
     "defaultEnabled": false,
@@ -1165,6 +1164,32 @@
     "automatedTestsPerRuntime": {
       "collected": 189,
       "passed": 180,
+      "skipped": 9
+    }
+  },
+  "xiaonianFeedback20261208": {
+    "testHost": "Windows 11",
+    "spAtLevelTwo": 30,
+    "spEarnedThroughLevelSixty": 3481,
+    "previousSpEarnedThroughLevelSixty": 7145,
+    "nativeBothSkillTreesVerified": true,
+    "spTablePolicySource": "https://df.nexon.com/community/news/update/8229",
+    "spTableSha256": "a89f8b2354d925be521d8c1a1d7788e59af4514275d6637981e4e961690cc6a4",
+    "auctionQuery": "自然亲",
+    "auctionMatchesInOldClient": 0,
+    "auctionMatchesInPatchedClient": 5,
+    "summonDungeon": "Lorien",
+    "summon": "Hodor",
+    "aiTeammates": 3,
+    "oldClientMovedSummonAuthorityToAiTeammate": true,
+    "patchedClientHodorRoomTransitionsVerified": 2,
+    "patchedClientKeptSummonAuthorityAndAcquiredNewTargets": true,
+    "independentWindows7HostTested": false,
+    "independentWindows10HostTested": false,
+    "clientRuntimeSha256": "888628e34fc9c200e3959ce3e890ea0315c74a18e412fb88cebd68b1058fc7f5",
+    "automatedTestsPerRuntime": {
+      "collected": 191,
+      "passed": 182,
       "skipped": 9
     }
   }

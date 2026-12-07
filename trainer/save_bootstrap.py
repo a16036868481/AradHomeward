@@ -21,6 +21,7 @@ from save_paths import database_path, legacy_database_path, save_directory
 # must follow Script.pvf into saves too; root-only migration omitted them.
 NATIVE_SCRIPT_FILES = ('script/member_cnt_config.tbl', 'script/member_exp.tbl',
                        'script/member_reward_config.etc')
+LEGACY_SP_TABLE_SHA256 = '3fd0df1ab30dbf05d8f2a3ef00b82e1ee070c2f751162c8ab3040f9f8b297732'
 
 
 def digest(path):
@@ -242,11 +243,19 @@ def _prepare(root):
         candidate = original if entry['mutable'] and original.is_file() and not old_state else packaged
         if not candidate.is_file():
             candidate = original
+        # The previous bundled fallback used the A66 progression curve.
+        # Switch that exact file to the new default, including legacy installs.
+        installed = destination if destination.is_file() else candidate
+        migrate_sp_table = (name == 'sp_table.etc' and packaged.is_file() and installed.is_file()
+                            and entry.get('sha256') not in (None, LEGACY_SP_TABLE_SHA256)
+                            and digest(installed) == LEGACY_SP_TABLE_SHA256)
+        if migrate_sp_table:
+            candidate = packaged
         if not candidate.is_file():
             raise FileNotFoundError('Missing native data template: ' + name)
-        if destination.is_file() and (entry['mutable'] or old_state.get('revision') == revision):
+        if destination.is_file() and not migrate_sp_table and (entry['mutable'] or old_state.get('revision') == revision):
             continue
-        if not entry['mutable'] and entry.get('sha256') and digest(candidate) != entry['sha256']:
+        if (not entry['mutable'] or migrate_sp_table) and entry.get('sha256') and digest(candidate) != entry['sha256']:
             raise RuntimeError('[LOGIN-SAVE-ASSETS] 游戏数据模板校验失败，请完整解压新版。存档已保留。')
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_name(destination.name + '.' + uuid.uuid4().hex + '.tmp')

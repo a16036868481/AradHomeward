@@ -85,6 +85,37 @@ class SaveUpdateTests(unittest.TestCase):
         bootstrap.prepare(self.root)
         self.assertEqual(target.read_bytes(),before)
 
+    def test_only_previous_stock_skill_table_is_replaced_during_prepare(self):
+        old = b'[sp table]\n1 0\n2 55\n[/sp table]\n'
+        custom = old.replace(b'55', b'60')
+        new = (SOURCE/'setup/portable/sp_table.etc').read_bytes()
+        for path, before, after in (
+            ('saves/sp_table.etc', old, new),
+            ('saves/sp_table.etc', custom, custom),
+            ('DNF60_ACT12/ACT12_Server/sp_table.etc', old, new),
+            ('DNF60_ACT12/ACT12_Server/sp_table.etc', custom, custom),
+        ):
+            with self.subTest(path=path, custom=before == custom), tempfile.TemporaryDirectory() as workspace:
+                root = Path(workspace)
+                clean_templates(root)
+                target = database_path(root)
+                database(target, True)
+                save = target.read_bytes()
+                original = root/path
+                original.parent.mkdir(parents=True, exist_ok=True)
+                original.write_bytes(before)
+                packaged = root/'runtime/defaults/server/sp_table.etc'
+                packaged.write_bytes(new)
+                descriptor = root/'runtime/defaults/save-template.json'
+                data = json.loads(descriptor.read_text(encoding='utf-8'))
+                data['serverFiles'].append(dict(name=packaged.name, mutable=True, sha256=bootstrap.digest(packaged)))
+                descriptor.write_text(json.dumps(data), encoding='utf-8')
+                with patch.object(bootstrap, 'LEGACY_SP_TABLE_SHA256', hashlib.sha256(old).hexdigest()):
+                    for _ in range(2):
+                        bootstrap.prepare(root)
+                        self.assertEqual((root/'saves/sp_table.etc').read_bytes(), after)
+                        self.assertEqual(target.read_bytes(), save)
+
     def test_nested_native_asset_paths_are_restricted(self):
         descriptor=self.root/'runtime/defaults/save-template.json'
         data=json.loads(descriptor.read_text('utf-8'))

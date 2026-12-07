@@ -8,6 +8,12 @@ from skill_progression import earned_skill_points, parse_skill_point_gains
 
 
 class SkillProgressionTests(unittest.TestCase):
+    def test_default_has_the_early_experience_curve_through_level_sixty(self):
+        path = Path(__file__).resolve().parents[1] / 'setup/portable/sp_table.etc'
+        gains = parse_skill_point_gains(path.read_text(encoding='utf-8'))
+        self.assertEqual(gains, tuple(range(30, 89)))
+        self.assertEqual(sum(gains), 3481)
+
     def test_awards_points_at_thresholds_and_during_a_level(self):
         gains = parse_skill_point_gains('// header\n[sp table]\n1 0\n2 55\n3 55\n[/sp table]\n')
         thresholds = (1000, 2652)

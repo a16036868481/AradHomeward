@@ -90,6 +90,26 @@ namespace AradCompanionDoors
                !reinterpret_cast<HasStatus>(methods[0x44c / sizeof(void*)])(character, 8);
     }
 
+    static bool IsCompanionCharacter(const BYTE* character, const BYTE* local)
+    {
+        if (!character || !local || character == local || !party.count) return false;
+        const auto group = Read<const BYTE*>(image + 0xdb161c);
+        if (!group) return false;
+
+        int companion = -1;
+        bool localInParty = false;
+        for (unsigned slot = 0; slot < maxMembers; ++slot)
+        {
+            const auto member = Read<const BYTE*>(group + 0x10 + slot * sizeof(void*));
+            if (!member) continue;
+            const auto actor = Read<WORD>(member + 8);
+            const auto person = Read<const BYTE*>(member + 0x2ac);
+            if (person == local) localInParty = actor == party.self;
+            if (person == character) companion = PartyIndex(party, actor);
+        }
+        return localInParty && companion >= 0 && (party.companions & (1u << companion));
+    }
+
     static bool __cdecl SkipCompanion(const BYTE* member)
     {
         if (!party.count) return false;
