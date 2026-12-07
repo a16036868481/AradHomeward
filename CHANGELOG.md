@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.63 · 2026-12-07
+
+- 副本开门后，只计算真人队友是否到达入口。一名玩家带三个假人时，玩家到门就可以带全队换房。
+- 在 Windows 11 的洛兰实测两次四人队伍换房，其中一次三名假人都在门外。
+- Dungeon doors count human party members after opening. A single player can take all three AI companions into the next room.
+- Verified two room transitions in Lorien on Windows 11, including one with all three companions outside the doorway.
+
 ## v2.6.0-preview.62 · 2026-12-06
 
 - 副本房间清怪后，按队伍位置错开假人的跟随点。移动轨迹不足时，现有寻路会用近期轨迹或队长当前位置重新计算跟随点。

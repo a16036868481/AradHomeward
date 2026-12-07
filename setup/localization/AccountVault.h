@@ -94,6 +94,8 @@ namespace AradAccountVault
 
     static int __fastcall ReceiveNotification(void* client, void*, const BYTE* packet)
     {
+        BYTE original[AradCompanionDoors::originalCapacity];
+        packet = AradCompanionDoors::Observe(packet, original);
         DWORD serial = 0;
         bool account = false;
         DWORD keys[maxSlots] = {};

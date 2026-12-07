@@ -22,6 +22,7 @@ from market_view import MarketViewSettings, MerchantView
 from town_scene import TownSceneGuard
 from dungeon_permissions import visible_permissions
 from dungeon_clear_recovery import DungeonClearRecovery
+from companion_doors import PEER_ADDRESSES, companion_door_roles
 
 DB = database_path(GAME.parent)
 MARKET_SETTINGS = MarketViewSettings(GAME.parent)
@@ -644,6 +645,15 @@ class Session:
                 self.observe_scene(id, encrypted.translate(DEC))
             if type == 0:
                 before = encrypted.translate(DEC)
+                if id == PEER_ADDRESSES and self.actor_id and self.account_id:
+                    try:
+                        tagged = await to_thread(companion_door_roles, before, self.actor_id, self.account_id, connect_db)
+                        if tagged != before:
+                            before = tagged
+                            encrypted = tagged.translate(ENC)
+                            h = struct.pack('<BHI', type, id, 7 + len(encrypted))
+                    except sqlite3.Error:
+                        LOG.warning('could not identify managed party companions for actor=%s', self.actor_id)
                 if id == ACCEPTABLE_QUEST_LIST:
                     adjusted = self.kagon_list_view(before)
                     if adjusted != before:

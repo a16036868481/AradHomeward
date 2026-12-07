@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.62",
-  "checkedOn": "2026-12-06, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.62",
-  "automatedTestsPassed": 169,
+  "version": "2.6.0-preview.63",
+  "checkedOn": "2026-12-07, Windows 11",
+  "automatedTestsCheckedIn": "2.6.0-preview.63",
+  "automatedTestsPassed": 175,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,
@@ -1122,6 +1122,29 @@
     "automatedTestsPerRuntime": {
       "collected": 178,
       "passed": 169,
+      "skipped": 9
+    }
+  },
+  "companionDoors20261207": {
+    "dungeon": "Lorien",
+    "testHost": "Windows 11",
+    "controlledGameplayReplay": true,
+    "humanPlayers": 1,
+    "companions": 3,
+    "completedRoomTransitions": 2,
+    "companionsOutsideOnEachTransition": [
+      1,
+      3
+    ],
+    "comparedWithOriginalDoorRule": true,
+    "nativeMixedPartyGateTested": true,
+    "independentWindows7HostTested": false,
+    "independentWindows10HostTested": false,
+    "twoComputerLanTested": false,
+    "clientRuntimeSha256": "ca295d2ec31b094e2951e5ba08312e255e260257623effa771589c861ee1e74b",
+    "automatedTestsPerRuntime": {
+      "collected": 184,
+      "passed": 175,
       "skipped": 9
     }
   }
