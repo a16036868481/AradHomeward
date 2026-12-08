@@ -82,25 +82,25 @@ def career_mask(pvf):
     return bytes(result)
 
 
-def assemble(assembler):
+def assemble(assembler, module='companion_skill_priority'):
     source = Path(__file__).resolve().parent
     with TemporaryDirectory() as temp:
-        obj = Path(temp) / 'companion_skill_priority.obj'
+        obj = Path(temp) / (module + '.obj')
         subprocess.run([
             str(assembler), '/nologo', '/c', '/coff', f'/Fo{obj}', f'/I{source}',
-            str(source / 'companion_skill_priority.asm'),
+            str(source / (module + '.asm')),
         ], cwd=temp, check=True)
         return obj.read_bytes()
 
 
-def link(obj, address, mask):
+def link(obj, address, data, *, hooks=HOOKS, continuations=CONTINUATIONS, data_symbol='CareerMask'):
     machine, count, _, table, number, optional, _ = struct.unpack_from('<HHIIIHH', obj)
     if machine != 0x14C or optional:
         raise ValueError('Expected an x86 COFF object.')
     sections = [offset for offset in range(20, 20 + 40 * count, 40)
                 if obj[offset:offset + 8].startswith(b'.text')]
     if len(sections) != 1:
-        raise ValueError('Expected one companion selector code section.')
+        raise ValueError('Expected one native adapter code section.')
     section = sections[0]
     length, raw, relocs, _, nrel = struct.unpack_from('<4IH', obj, section + 16)
     code = bytearray(obj[raw:raw + length])
@@ -122,17 +122,17 @@ def link(obj, address, mask):
         if section_index == (section - 20) // 40 + 1 and storage == 2:
             exports[name] = offset
         index += aux + 1
-    if exports.get('CareerMask') != length or any(name not in exports for _, _, name, _ in HOOKS):
-        raise ValueError('The career table must follow the assembled entry points.')
+    if exports.get(data_symbol) != length or any(name not in exports for _, _, name, _ in hooks):
+        raise ValueError('The data table must follow the assembled entry points.')
 
     for index in range(nrel):
         offset, symbol_index, kind = struct.unpack_from('<IIH', obj, relocs + 10 * index)
         name, _, _, _, _ = symbol(symbol_index)
-        if kind != 0x14 or name not in CONTINUATIONS:
-            raise ValueError(f'Unexpected native companion relocation {name}.')
+        if kind != 0x14 or name not in continuations or offset+4 > len(code):
+            raise ValueError(f'Unexpected native adapter relocation {name}.')
         addend, = struct.unpack_from('<i', code, offset)
-        struct.pack_into('<i', code, offset, CONTINUATIONS[name] + addend - (address + offset + 4))
-    return bytes(code) + mask, exports
+        struct.pack_into('<i', code, offset, continuations[name] + addend - (address + offset + 4))
+    return bytes(code) + data, exports
 
 
 def patch_server(current, mask, assembler=None):

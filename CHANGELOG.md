@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.66 · 2026-12-08
+
+- 用编号和名称核对了 1,939 条参考单价，并调整假人摊位和拍卖行供货价格。摊位按显示单价和实购数量扣款。
+- 符合条件的普通玩家挂单可由系统按一口价收购。挂单须无人出价，且整单一口价不超过参考总价的 80%。成交邮件扣除手续费并退回押金。
+- Updated NPC stall and auction prices and added automatic purchases of eligible player listings within 80% of the reference lot price.
+
 ## v2.6.0-preview.65 · 2026-12-08
 
 - 默认升级 SP 从升到 2 级时的 30 点开始，以后每级多 1 点，至 60 级累计 3,481 点。任务和技能书的 SP 照常，覆盖升级保留角色已累计的 SP。

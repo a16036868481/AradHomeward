@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.65",
+  "version": "2.6.0-preview.66",
   "checkedOn": "2026-12-08, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.65",
-  "automatedTestsPassed": 182,
+  "automatedTestsCheckedIn": "2.6.0-preview.66",
+  "automatedTestsPassed": 188,
   "automatedTestsSkipped": 9,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
@@ -1190,6 +1190,35 @@
     "automatedTestsPerRuntime": {
       "collected": 191,
       "passed": 182,
+      "skipped": 9
+    }
+  },
+  "marketPricing20261208": {
+    "testHost": "Windows 11",
+    "verifiedReferenceItems": 1939,
+    "npcStallItemsAtReferencePrice": 397,
+    "npcAuctionItemsAtReferencePrice": 565,
+    "sampleStallItem": 1005,
+    "sampleStallUnitGoldBefore": 803,
+    "sampleStallUnitGoldAfter": 112,
+    "sampleAuctionItem": 10060,
+    "sampleAuctionBuyoutBefore": 73920,
+    "sampleAuctionBuyoutAfter": 30692,
+    "nativeStallPurchaseChargedCorrectUnitPrice": true,
+    "buybackMaximumPercentOfReference": 80,
+    "playerListingsSurvivedServiceRestart": true,
+    "eligiblePlayerListingSettledAndProceedsClaimed": true,
+    "aboveThresholdStayedListed": true,
+    "duplicateProceedsClaimRejected": true,
+    "independentWindows7HostTested": false,
+    "independentWindows10HostTested": false,
+    "serverSha256": "0ff9ca9e5c9e0323d24588acd35f06657bc7b424485289aef7d136e47311aba2",
+    "referenceSha256": "879142ba4b2211435c6fd7b26b79a140fbfa3439f92887139db88e97f39fe07f",
+    "marketWorkerSha256": "f0e3503e2e07c62d5c53f69ccba39a598fae5ee470f0c75c8ad8aeefe18aa038",
+    "trainerServiceSha256": "5e4332fddb8e0b91fce57fd1593ea08243c0330e750167ea1ca562265d4efe64",
+    "automatedTestsPerRuntime": {
+      "collected": 197,
+      "passed": 188,
       "skipped": 9
     }
   }

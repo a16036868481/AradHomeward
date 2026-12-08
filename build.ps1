@@ -107,6 +107,7 @@ if($LASTEXITCODE-ne 0){throw 'Trainer compilation failed.'}
 Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'trainer') -File -Filter '*.py' | Copy-Item -Destination (Join-Path $taskInstall 'trainer')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'trainer\item-grant-rules.json') -Destination (Join-Path $taskInstall 'trainer')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'trainer\merchant-caption-index.json') -Destination (Join-Path $taskInstall 'trainer')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'trainer\market-price-reference.tsv') -Destination (Join-Path $taskInstall 'trainer')
 & (Join-Path $taskInstall 'runtime\python\python.exe') -B (Join-Path $taskPortable 'fix_gift_packages.py') $taskInstall --install
 if($LASTEXITCODE-ne 0){throw 'ACT12 gift package repair failed.'}
 if(!$taskGiftReady){Apply-NativeSettingsFixes}
@@ -132,7 +133,7 @@ foreach($taskFile in @('AradHomeward.exe','AradTrainer.exe','CheckStartup.exe','
 foreach($taskFile in @('runtime/gamepad/SDL2.dll','runtime/gamepad/gamecontrollerdb.txt')){
     $taskData.runtimeHashes | Add-Member -NotePropertyName $taskFile -NotePropertyValue '' -Force
 }
-foreach($taskFile in @('trainer/save_paths.py','trainer/save_bootstrap.py','trainer/catalog_browse.py','trainer/inventory_repair.py','trainer/market_directory.py','trainer/market_view.py','trainer/town_scene.py','trainer/merchant-caption-index.json','trainer/dungeon_permissions.py','trainer/companion_doors.py','trainer/tower_exit.py')){
+foreach($taskFile in @('trainer/save_paths.py','trainer/save_bootstrap.py','trainer/catalog_browse.py','trainer/inventory_repair.py','trainer/market_directory.py','trainer/market_view.py','trainer/market_pricing.py','trainer/market-price-reference.tsv','trainer/town_scene.py','trainer/merchant-caption-index.json','trainer/dungeon_permissions.py','trainer/companion_doors.py','trainer/tower_exit.py')){
     $taskData.runtimeHashes | Add-Member -NotePropertyName $taskFile -NotePropertyValue '' -Force
 }
 $taskData.runtimeHashes.PSObject.Properties.Remove('localization/sprites/hud-button-rims.img')

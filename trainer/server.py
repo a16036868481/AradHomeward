@@ -19,6 +19,7 @@ from skill_progression import earned_skill_points, parse_skill_point_gains
 from save_paths import save_directory
 from catalog_browse import item_page, QuestBrowser
 from market_directory import directory as market_directory
+from market_pricing import run as run_market_pricing
 
 HERE=Path(__file__).resolve().parent
 PORT=8787
@@ -813,12 +814,18 @@ def main():
         LOG.exception('Unable to repair old Ancient Spirit elixir attachments')
     server=ThreadingHTTPServer(('127.0.0.1',PORT),Handler)
     thread=threading.Thread(target=lambda:asyncio.run(run_bridge()),daemon=True);thread.start()
+    market_stop = threading.Event()
+    market = threading.Thread(target=run_market_pricing,
+                              args=(PROFILES.database, HERE/'catalog.json', market_stop), daemon=True)
+    market.start()
     print('AradReturn local helper http://127.0.0.1:'+str(PORT),flush=True)
     try:server.serve_forever(poll_interval=.5)
     finally:
         BRIDGE.running = False
+        market_stop.set()
         server.server_close()
         thread.join(timeout=4)
+        market.join(timeout=4)
 
 
 async def room_status(_request):

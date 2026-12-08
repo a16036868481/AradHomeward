@@ -1,0 +1,1941 @@
+# Reference unit prices supplied by a player from a level-70 market table.
+# ACT12 item id | unit gold | name | source. Item id and name are checked against the game catalog.
+1000	125	野草莓	workbook
+1001	530	烤硬的黑面包	workbook
+1002	800	朗姆酒	workbook
+1003	1250	牛排	workbook
+1004	6	苎麻花叶	workbook
+1005	112	冰冻恢复剂	workbook
+1006	2400	加速药剂	workbook
+1007	2400	圣水	workbook
+1008	112	中毒恢复剂	workbook
+1009	600	解冻药水	workbook
+1010	600	解毒药水	workbook
+1011	188	牛头怪的尾巴	workbook
+1013	610	肉干	workbook
+1014	300	萨乌塔的角	workbook
+1015	188	哥布林尘埃	workbook
+1016	5000	锐眼药剂	workbook
+1017	3600	火蜥蜴药水	workbook
+1018	3600	雪杰克药水	workbook
+1019	1250	小世界仪	workbook
+1020	250	火符咒	workbook
+1021	250	冰符咒	workbook
+1022	250	暗符咒	workbook
+1023	250	光符咒	workbook
+1024	1000	天空之海符咒	workbook
+1025	500	狂龙之吼	workbook
+1026	2400	食人魔药剂	workbook
+1027	700	锐眼药水	workbook
+1028	4800	食人魔药水	workbook
+1029	2400	魔力之语药剂	workbook
+1030	4800	魔力之语药水	workbook
+1032	12	索西雅特制的精灵啤酒	workbook
+1047	100	命运硬币	workbook
+1048	900	天空之城泉水	workbook
+1049	900	天空之城露水	workbook
+1050	250	眩晕恢复剂	workbook
+1051	375	石化恢复剂	workbook
+1052	250	失明恢复剂	workbook
+1053	250	混乱恢复剂	workbook
+1054	250	出血恢复剂	workbook
+1059	1000	珊瑚果冻	workbook
+1060	1500	天帷巨兽的鳞片	workbook
+1061	1780	睡眠贝肉	workbook
+1062	300	越桔	workbook
+1063	750	甜瓜	workbook
+1064	1000	熟透的葡萄	workbook
+1065	350	魔力之花	workbook
+1066	550	精灵香精	workbook
+1067	1050	魔力之水	workbook
+1068	1450	黄金圣餐	workbook
+1069	1500	神圣葡萄酒	workbook
+1070	1600	蓝色圣经	workbook
+1071	1600	圣杯	workbook
+1072	1700	邪恶药剂	workbook
+1073	1125	藤蔓种子	workbook
+1074	1900	大世界仪	workbook
+1079	2000	大块肉干	workbook
+1080	2000	暗黑城特产干酪	workbook
+1081	2000	黑色龙舌兰酒	workbook
+1082	1750	暗黑倾向药剂	workbook
+1083	12	刚出炉的小甜饼	workbook
+1084	12	妖精的气息	workbook
+1089	625	突变草莓	workbook
+1090	625	突变苎麻花叶	workbook
+1091	625	浓缩的元素药剂	workbook
+1092	625	跃翔药剂	workbook
+1094	100	灼伤恢复剂	workbook
+1095	2230	冷藏的羊肉	workbook
+1096	562	冷藏的乳袋	workbook
+1097	562	马奶酒	workbook
+1098	562	羊奶酸乳	workbook
+1106	200	诺顿的新手HP药剂	workbook
+1107	500	诺顿的入门HP药剂	workbook
+1108	1000	诺顿的普通HP药剂	workbook
+1109	1500	诺顿的熟练HP药剂	workbook
+1110	2000	诺顿的专家HP药剂	workbook
+1111	1500	诺顿的达人HP药剂	workbook
+1112	240	罗莉安的新手MP药剂	workbook
+1113	500	罗莉安的入门MP药剂	workbook
+1114	1000	罗莉安的普通MP药剂	workbook
+1115	1520	罗莉安的熟练MP药剂	workbook
+1116	2000	罗莉安的专家MP药剂	workbook
+1117	1500	罗莉安的达人MP药剂	workbook
+1118	12	埃菲尔的救急药	workbook
+1119	12	埃菲尔的魔力药	workbook
+1124	12	圣光万灵药	workbook
+1150	250	新手中毒解除药剂	workbook
+1151	625	普通中毒解除药剂	workbook
+1152	3750	专家中毒解除药剂	workbook
+1153	250	新手冰冻解除药剂	workbook
+1154	625	普通冰冻解除药剂	workbook
+1155	3750	专家冰冻解除药剂	workbook
+1156	250	新手眩晕解除药剂	workbook
+1157	625	普通眩晕解除药剂	workbook
+1158	3750	专家眩晕解除药剂	workbook
+1159	250	新手石化解除药剂	workbook
+1160	625	普通石化解除药剂	workbook
+1161	3750	专家石化解除药剂	workbook
+1162	250	新手失明解除药剂	workbook
+1163	625	普通失明解除药剂	workbook
+1164	3750	专家失明解除药剂	workbook
+1165	250	新手混乱解除药剂	workbook
+1166	625	普通混乱解除药剂	workbook
+1167	3750	专家混乱解除药剂	workbook
+1168	250	新手出血解除药剂	workbook
+1169	625	普通出血解除药剂	workbook
+1170	3750	专家出血解除药剂	workbook
+1171	250	新手疾病解除药剂	workbook
+1172	625	普通疾病解除药剂	workbook
+1173	3750	专家疾病解除药剂	workbook
+1174	250	新手精神支配解除药剂	workbook
+1175	625	普通精神支配解除药剂	workbook
+1176	3750	专家精神支配解除药剂	workbook
+1177	250	新手沉默解除药剂	workbook
+1178	625	普通沉默解除药剂	workbook
+1179	3750	专家沉默解除药剂	workbook
+1180	250	新手灼伤解除药剂	workbook
+1181	625	普通灼伤解除药剂	workbook
+1182	3750	专家灼伤解除药剂	workbook
+1183	6060000	异界气息净化书	workbook
+1184	20000000	纯净的力量增幅书	workbook
+1185	20000000	纯净的智力增幅书	workbook
+1186	20000000	纯净的生命增幅书	workbook
+1187	20000000	纯净的魔力增幅书	workbook
+1188	8000000	变异的力量扭转书	workbook
+1189	8000000	变异的智力扭转书	workbook
+1190	8000000	变异的生命扭转书	workbook
+1191	8000000	变异的魔力扭转书	workbook
+1192	250	新手睡眠解除药剂	workbook
+1193	625	普通睡眠解除药剂	workbook
+1194	3750	专家睡眠解除药剂	workbook
+1199	484	金币袋	workbook
+2050	484	红色徽章	workbook
+2051	484	黄色徽章	workbook
+2052	484	绿色徽章	workbook
+2053	484	蓝色徽章	workbook
+2054	484	白金徽章	workbook
+2055	484	红黄徽章	workbook
+2056	484	红黄绿徽章	workbook
+2057	484	双重徽章	workbook
+3012	340	猫妖脚爪	workbook
+3015	171	哥布林手骨	workbook
+3016	5500	魔法师的血液	workbook
+3017	280	莳芽树枝	workbook
+3018	280	车前草	workbook
+3019	2250	紫玛瑙	workbook
+3020	2250	黑曜石	workbook
+3021	2250	血滴石	workbook
+3022	2500	海蓝宝石	workbook
+3023	2500	金刚石	workbook
+3024	280	夹具	workbook
+3025	280	旋转磨石	workbook
+3026	280	缝衣针	workbook
+3027	200	生锈的铁片	workbook
+3028	100	破旧的皮革	workbook
+3029	900	哥布林毛皮	workbook
+3030	100	碎布片	workbook
+3031	3600	银锭	workbook
+3032	3600	法罗湾的珍珠	workbook
+3033	300	黑色小晶块	workbook
+3034	300	白色小晶块	workbook
+3035	330	红色小晶块	workbook
+3036	360	蓝色小晶块	workbook
+3037	125	无色小晶块	workbook
+3038	33000	黑色大晶体	workbook
+3039	39000	白色大晶体	workbook
+3040	36000	红色大晶体	workbook
+3041	38000	蓝色大晶体	workbook
+3042	6000	无色大晶体	workbook
+3043	3600	黑莲	workbook
+3044	3600	星彩石 - 射手座	workbook
+3045	3600	星彩石 - 双鱼座	workbook
+3046	3600	德利拉的教诲 : 战斗	workbook
+3047	3600	林纳斯的火炉使用券	workbook
+3048	50	空药水瓶	workbook
+3049	400	胶水	workbook
+3050	1500	克尔顿的印章	workbook
+3051	2000	斯卡迪女王的印章	workbook
+3052	2500	赫仑皇帝的印章	workbook
+3053	1500	撒勒的印章	workbook
+3054	3600	骸麒的指甲	workbook
+3055	25	空药剂瓶	workbook
+3056	3000	金锭	workbook
+3057	3600	德利拉的教诲 : 决斗	workbook
+3058	3600	德利拉的教诲 : 移动	workbook
+3059	3600	德利拉的教诲 : 组队	workbook
+3060	3600	林纳斯的教诲 : 合成	workbook
+3062	280	煤尘	workbook
+3063	300	冷却水	workbook
+3064	800	十夫长的标记	workbook
+3065	2000	凯诺的毛皮	workbook
+3066	484	哥布林胡须	workbook
+3067	484	萤光猫妖的骨粉	workbook
+3068	484	被诅咒的前齿	workbook
+3069	2500	毒猫王的毒牙	workbook
+3070	4000	牛头怪的毛发	workbook
+3071	300	牛头怪的硬角	workbook
+3074	484	清凉的罗荆果	workbook
+3075	484	熟透的山葡萄	workbook
+3076	41000	索西雅的香水	workbook
+3089	280	下级袖珍罐碎片	workbook
+3090	280	中级袖珍罐碎片	workbook
+3091	280	上级袖珍罐碎片	workbook
+3092	280	极品袖珍罐碎片	workbook
+3093	41000	赫顿玛尔地图	workbook
+3108	1500	坚韧的触须	workbook
+3109	1200	破损的刀刃	workbook
+3110	1200	信徒的头巾	workbook
+3111	1200	锋利的尖刺	workbook
+3112	2000	龙头炮的炮身	workbook
+3113	2000	藤蔓根茎	workbook
+3114	1312	邪恶的结晶	workbook
+3115	1312	耀眼的结晶	workbook
+3116	73000	黑硬的物质	workbook
+3117	140000	次品芯片	workbook
+3118	4375	小型钻石	workbook
+3119	4375	平行之核No.486	workbook
+3120	750	黑色的龙皮	workbook
+3121	3600	燃烧的龙鳞	workbook
+3122	3000	圣痕丝绸	workbook
+3123	1489	尖晶石	workbook
+3124	1000	萤石	workbook
+3125	1000	锆石	workbook
+3126	750	坚固的岩石	workbook
+3127	750	硝化甘油	workbook
+3128	1000	龙人之眼	workbook
+3130	1125	幻觉草种子	workbook
+3131	1125	夜叉的声带	workbook
+3132	3600	罗丁的种子	workbook
+3134	100	粗糙的布片	workbook
+3135	200	普通布片	workbook
+3136	400	厚绒布片	workbook
+3137	800	高级布片	workbook
+3138	100	轻薄的皮革	workbook
+3139	200	普通皮革	workbook
+3140	400	厚重的皮革	workbook
+3141	800	上等皮革	workbook
+3142	150	风化的碎骨	workbook
+3143	2100	加工过的碎骨	workbook
+3144	150	普通碎骨	workbook
+3145	300	粗重的碎骨	workbook
+3146	600	上等碎骨	workbook
+3147	200	偏软的铁片	workbook
+3148	400	普通铁片	workbook
+3149	800	坚硬的铁片	workbook
+3150	1200	钢铁片	workbook
+3151	600	最下级硬化剂	workbook
+3152	600	下级硬化剂	workbook
+3153	900	中级硬化剂	workbook
+3154	1400	上级硬化剂	workbook
+3155	2000	特级硬化剂	workbook
+3156	200	最下级砥石	workbook
+3157	200	下级砥石	workbook
+3158	350	中级砥石	workbook
+3159	550	上级砥石	workbook
+3160	800	特级砥石	workbook
+3165	484	五彩晶体	workbook
+3166	280	下级元素结晶	workbook
+3167	5800	上级元素结晶	workbook
+3168	3250	火焰石	workbook
+3169	3500	冰晶石	workbook
+3170	3375	无重力碎片	workbook
+3171	200	炉岩炭	workbook
+3172	3500	闪光石	workbook
+3173	3250	暗影石	workbook
+3174	3250	透明石	workbook
+3176	1000	魔法师琳恩的印章	workbook
+3177	1000	灵魂碎片	workbook
+3178	902	风之流动	workbook
+3179	411	守护之印记	workbook
+3180	380	冰之水晶	workbook
+3181	1423	炎之内核	workbook
+3182	2000	光之心脏	workbook
+3183	12	格林赛罗斯的果核	workbook
+3184	484	希望种子	workbook
+3185	3600	黄金种子	workbook
+3186	97000	波罗丁的印章	workbook
+3187	3500	灵魂晶石	workbook
+3188	484	单身节‘B’	workbook
+3189	484	单身节‘L’	workbook
+3190	484	单身节‘A’	workbook
+3191	484	单身节‘C’	workbook
+3192	484	单身节‘K’	workbook
+3193	484	单身节‘D’	workbook
+3194	484	单身节‘Y’	workbook
+3195	484	红色气球	workbook
+3196	484	橙色气球	workbook
+3197	484	黄色气球	workbook
+3198	484	绿色气球	workbook
+3199	484	蓝色气球	workbook
+3200	484	深蓝色气球	workbook
+3201	484	紫色气球	workbook
+3203	3700	被污染的蜘蛛腿	workbook
+3205	8000	泰拉石	workbook
+3206	34610	博肯人偶	workbook
+3208	484	吸灵碎片	workbook
+3210	1000	邪念体	workbook
+3211	259	锋利的狼牙	workbook
+3212	365	雪虎的毛皮	workbook
+3216	12	宇宙之眼	workbook
+3217	1526	王之石像碎块	workbook
+3218	169	疯狂盗贼的口罩	workbook
+3221	2500	灾难的征兆	workbook
+3222	293	来自异界的怨恨	workbook
+3227	484	魔力溶解剂	workbook
+3229	1200	混沌魔石碎片	workbook
+3230	1184	垃圾桶盖	workbook
+3235	484	破碎的雕像碎片	workbook
+3236	484	浓缩的能量球	workbook
+3240	13587	光辉之魔石	workbook
+3241	1248	光辉之魔石碎片	workbook
+3242	60000	矛盾的结晶体	workbook
+3243	150000	强烈之痕迹	workbook
+3244	780000	浓缩的纯洁之骸	workbook
+3245	605164	浓缩的异界精髓	workbook
+3249	1345	卡勒特干部的徽章	workbook
+3253	11500	使徒的气息	workbook
+3254	45000	戮蛊的眼睛	workbook
+3255	12000	威严恶魔的挑战书	workbook
+3262	3300	金色小晶块	workbook
+3263	330000	金色大晶体	workbook
+3600	12000000	光之城主赛格哈特  卡片	workbook
+3601	3000000	长脚罗特斯  卡片	workbook
+3602	1000000	邪龙斯皮兹头部  卡片	workbook
+3603	1500000	魔笛使者皮特  卡片	workbook
+3604	10000000	烈焰彼诺修  卡片	workbook
+3605	200000	黄金巨人普拉塔尼  卡片	workbook
+3606	2000000	巨树守护者罗丁  卡片	workbook
+3607	200000	怨恨之摩根  卡片	workbook
+3608	800000	冰齿沙凡特  卡片	workbook
+3609	200000	犬人哈多  卡片	workbook
+3610	8000	十夫长  卡片	workbook
+3611	8000	牛头巨兽  卡片	workbook
+3612	8000	岩石人偶师  卡片	workbook
+3613	8000	夜视镜卡格  卡片	workbook
+3614	8000	GBL教神官  卡片	workbook
+3615	8000	火焰龙头炮  卡片	workbook
+3616	8000	吞灵者  卡片	workbook
+3617	8000	班图女战士  卡片	workbook
+3618	8000	疯狂盗匪  卡片	workbook
+3619	1000	青哥布林  卡片	workbook
+3620	1000	猫妖  卡片	workbook
+3621	1000	牛头护卫  卡片	workbook
+3622	1000	龙人  卡片	workbook
+3623	1000	爆弹卡格  卡片	workbook
+3624	1000	斧之驱逐者  卡片	workbook
+3625	1000	夜叉  卡片	workbook
+3626	1000	GBL教信徒  卡片	workbook
+3627	1000	章鱼怪  卡片	workbook
+3628	1000	蜘蛛  卡片	workbook
+3629	1000	暗精灵护卫  卡片	workbook
+3630	1000	摩震的猎犬  卡片	workbook
+3631	1000	麦特鼠  卡片	workbook
+3632	1000	斯马特鼠  卡片	workbook
+3633	1000	饥饿僵尸  卡片	workbook
+3634	1000	翼龙  卡片	workbook
+3635	1000	瑟冥特克  卡片	workbook
+3636	8000	骸骨投掷兵  卡片	workbook
+3637	200000	光之沃德咯斯  卡片	workbook
+3638	1000	EX多尼尔  卡片	workbook
+3639	1000	巨型黑章鱼  卡片	workbook
+3640	1000	审判者马塞尔  卡片	workbook
+3641	1000	雪崩拉比纳  卡片	workbook
+3642	1000	魔女莉斯  卡片	workbook
+3643	1000	歌利亚  卡片	workbook
+3644	1000	GBL巨像  卡片	workbook
+3645	1000	罗特斯的卵  卡片	workbook
+3646	1000	毒葡萄艾米迪  卡片	workbook
+3647	1000	老鼠商人洛克沙  卡片	workbook
+3648	1000	诡异的书架  卡片	workbook
+3649	1000	奈普·克拉斯  卡片	workbook
+3650	1000	辅修师斯佩特  卡片	workbook
+3651	8000	艾克洛索  卡片	workbook
+3652	8000	寒冰巨人利库  卡片	workbook
+3653	8000	泰坦  卡片	workbook
+3654	8000	塞斯奇  卡片	workbook
+3655	8000	莱里特·拉里  卡片	workbook
+3656	8000	西特拉克  卡片	workbook
+3657	8000	伊沙杜拉  卡片	workbook
+3658	8000	炎之古拉德  卡片	workbook
+3659	8000	倔强的哈尼克  卡片	workbook
+3660	8000	沉默的亨普利  卡片	workbook
+3661	8000	漫游者麦吉  卡片	workbook
+3662	8000	北极风纳斯拉  卡片	workbook
+3663	8000	前锋卫队长波西克  卡片	workbook
+3664	200000	冰雪女王洛丝 卡片	workbook
+3665	200000	范哲利斯  卡片	workbook
+3666	200000	犬使摩震  卡片	workbook
+3667	200000	牛头统帅  卡片	workbook
+3668	200000	火箭侠  卡片	workbook
+3669	200000	魔雷者麦瑟·莫纳亨  卡片	workbook
+3670	200000	骷髅凯恩  卡片	workbook
+3671	200000	纵火犯本汀克  卡片	workbook
+3672	200000	狂乱的伪装者  卡片	workbook
+3673	200000	机动队长苏雷德  卡片	workbook
+3674	200000	莫格尼斯  卡片	workbook
+3675	200000	比特·伯斯提  卡片	workbook
+3676	200000	守护者沃利  卡片	workbook
+3677	1000000	布万加  卡片	workbook
+3678	1000000	锤王波罗丁  卡片	workbook
+3679	1000000	牛头械王  卡片	workbook
+3680	1000000	无头骑士  卡片	workbook
+3681	1000000	虫王戮蛊  卡片	workbook
+3682	1000000	魔剑阿波菲斯  卡片	workbook
+3683	1000000	冰龙斯卡萨  卡片	workbook
+3684	1000000	狄瑞吉的幻影  卡片	workbook
+3685	1000000	暴戾搜捕团祭司诺比斯  卡片	workbook
+3686	1000000	GT-9600  卡片	workbook
+3687	1000000	贝里斯克  卡片	workbook
+3688	1000000	杰森·格里克  卡片	workbook
+3689	1000000	哥布林王高格  卡片	workbook
+4084	3600	燃烧的心脏	workbook
+4328	5000	燃烧恶魔的挑战书	workbook
+4329	5000	蓝冰恶魔的挑战书	workbook
+4330	12000	狂乱恶魔的挑战书	workbook
+4331	25000	强韧恶魔的挑战书	workbook
+4332	3600	灰色水晶	workbook
+5092	62500	异界气息净化书  设计图	workbook
+5093	170000	纯净的力量增幅书  设计图	workbook
+5094	170000	纯净的智力增幅书  设计图	workbook
+5095	170000	纯净的生命增幅书  设计图	workbook
+5096	170000	纯净的魔力增幅书  设计图	workbook
+5097	62500	变异的力量扭转书  设计图	workbook
+5098	62500	变异的智力扭转书  设计图	workbook
+5099	62500	变异的生命扭转书  设计图	workbook
+5100	62500	变异的魔力扭转书  设计图	workbook
+5210	212	复仇灵魂之刀  设计图	workbook
+5211	46800	卡坤的小太刀  设计图	workbook
+5212	337	恶鬼斩刀  设计图	workbook
+5213	175600	神悦  设计图	workbook
+5214	109600	斩龙刀  设计图	workbook
+5215	169200	死亡之刃  设计图	workbook
+5216	145200	白丸  设计图	workbook
+5217	939600	细雪之舞  设计图	workbook
+5218	1015600	赤凰战刀  设计图	workbook
+5219	212	蓝星烁芒剑  设计图	workbook
+5220	131060	极光剑  设计图	workbook
+5221	156120	列特的疾影剑  设计图	workbook
+5222	795870	碧影凝光剑  设计图	workbook
+5223	632490	蛇眼极光剑  设计图	workbook
+5224	582490	邪芒夺目剑  设计图	workbook
+5225	212	疾风剑  设计图	workbook
+5226	275	春阳融雪剑  设计图	workbook
+5227	337	萨乌塔的椎骨剑  设计图	workbook
+5228	400	苍月剑  设计图	workbook
+5229	400	艾米丽的银妆刀  设计图	workbook
+5230	462	震波剑  设计图	workbook
+5231	462	丹砂剑  设计图	workbook
+5232	525	蓝冰弯月剑  设计图	workbook
+5233	525	圣鹰之剑  设计图	workbook
+5234	212	定神棒  设计图	workbook
+5235	11800	强袭者之棒  设计图	workbook
+5236	337	空骨鱼巨棒  设计图	workbook
+5237	400	猛毒爪牙棒  设计图	workbook
+5238	400	千年玄铁棒  设计图	workbook
+5239	462	炙焰巨棒  设计图	workbook
+5240	462	萨乌塔的战斧柄  设计图	workbook
+5241	525	毒蛟钉头槌  设计图	workbook
+5242	525	千年橡木槌  设计图	workbook
+5243	212	千年玄铁剑  设计图	workbook
+5244	146800	梅丽莎的灵夕长剑  设计图	workbook
+5245	104600	芷云双影剑  设计图	workbook
+5246	575600	素喃秘影长剑  设计图	workbook
+5247	503600	血莲鸣凤剑  设计图	workbook
+5248	701200	夺命毒龙剑  设计图	workbook
+5249	495200	蓝月龙吟剑  设计图	workbook
+5260	150	碧玉东方棍  设计图	workbook
+5261	212	鹤落东方棍  设计图	workbook
+5262	275	山魂之棍  设计图	workbook
+5263	337	咆哮者之棍  设计图	workbook
+5264	400	紫云犀角棍  设计图	workbook
+5265	400	闪雷之棍  设计图	workbook
+5266	462	黑石雷鸣棍  设计图	workbook
+5267	462	炎狱凤翼棍  设计图	workbook
+5268	525	地狱暗炎棍  设计图	workbook
+5269	525	怨灵夺命棍  设计图	workbook
+5270	212	凯诺的骨爪  设计图	workbook
+5271	46800	汲血爪  设计图	workbook
+5272	337	沙暴之影  设计图	workbook
+5273	125600	死神暗影爪  设计图	workbook
+5274	125600	克洛库的利爪  设计图	workbook
+5275	462	血玫瑰之刺  设计图	workbook
+5276	462	青龙爪  设计图	workbook
+5277	525	玄狐之爪  设计图	workbook
+5278	525	缚咒之爪  设计图	workbook
+5279	212	十夫长的手套  设计图	workbook
+5280	275	潘利尔的皮手套  设计图	workbook
+5281	337	玄铁手套  设计图	workbook
+5282	400	角斗士手套  设计图	workbook
+5283	400	炽灵手套  设计图	workbook
+5284	462	天璇手套  设计图	workbook
+5285	462	闪灵手套  设计图	workbook
+5286	525	巨熊指虎  设计图	workbook
+5287	525	蜘蛛指虎  设计图	workbook
+5288	212	紫红梦魇拳套  设计图	workbook
+5289	337	圣武幻象拳套  设计图	workbook
+5290	400	贤者拳套  设计图	workbook
+5291	400	狂沙侵袭拳套  设计图	workbook
+5292	462	圣痕拳套  设计图	workbook
+5293	462	风影醉魔拳套  设计图	workbook
+5294	212	酒魂臂铠  设计图	workbook
+5295	275	塞仑的龙骨臂铠  设计图	workbook
+5296	337	蛟龙臂铠  设计图	workbook
+5297	400	冰火臂铠  设计图	workbook
+5298	400	圣光斗士臂铠  设计图	workbook
+5299	462	雷电臂铠  设计图	workbook
+5310	212	马卡罗 - PM  设计图	workbook
+5311	275	毛瑟枪 - C96  设计图	workbook
+5312	12600	怨灵 - 22  设计图	workbook
+5313	75600	毛瑟枪 - 77  设计图	workbook
+5314	400	冰焰 - P226  设计图	workbook
+5315	201200	生命吞噬者 - CZ75  设计图	workbook
+5316	201200	疾射 - K5  设计图	workbook
+5317	689600	沙漠风暴  设计图	workbook
+5318	365600	斯巴达斯 - 诅咒  设计图	workbook
+5319	212	天界战弩  设计图	workbook
+5320	29200	神赐十字弩  设计图	workbook
+5321	337	双翼之弩  设计图	workbook
+5322	50600	鹰眼短弩  设计图	workbook
+5323	45600	紫色诅咒  设计图	workbook
+5324	462	七星连射弩  设计图	workbook
+5325	462	银色三角弩  设计图	workbook
+5326	525	惊魂手弩  设计图	workbook
+5327	525	毒咒手弩  设计图	workbook
+5328	212	柯尔特 - 火蛇  设计图	workbook
+5329	29200	柯尔特 - 黑钻玄芒  设计图	workbook
+5330	337	柯尔特MK3 - 骑兵  设计图	workbook
+5331	125600	柯尔特 - 猎鹰  设计图	workbook
+5332	125600	柯尔特MK5 - 狂蟒  设计图	workbook
+5333	151200	柯尔特 - 和平悍卫者  设计图	workbook
+5334	151200	柯尔特MK5 - 眼镜蛇王  设计图	workbook
+5335	329600	速射左轮枪  设计图	workbook
+5336	329600	狂暴左轮枪  设计图	workbook
+5337	212	千年玄铁步枪  设计图	workbook
+5338	11800	青龙  设计图	workbook
+5339	337	落星  设计图	workbook
+5340	400	烟雾突击步枪  设计图	workbook
+5341	462	灵狐之火  设计图	workbook
+5342	525	异域护卫步枪  设计图	workbook
+5343	525	虚影骑士  设计图	workbook
+5344	212	暗影佣兵  设计图	workbook
+5345	275	炙炎手炮  设计图	workbook
+5346	337	光电手炮  设计图	workbook
+5347	400	冰爆手炮  设计图	workbook
+5348	20870	速射手炮  设计图	workbook
+5349	462	尼克尔激光手炮  设计图	workbook
+5350	212	离火魔杖  设计图	workbook
+5351	275	花神魔杖  设计图	workbook
+5352	337	GBL教的祭祀魔杖  设计图	workbook
+5353	125600	玄水魔杖  设计图	workbook
+5354	125600	紫心魔杖  设计图	workbook
+5355	462	雷光魔杖  设计图	workbook
+5356	462	元素魔杖  设计图	workbook
+5357	525	冰灵魔杖  设计图	workbook
+5358	600000	幽灵魔杖  设计图	workbook
+5359	212	穿云法杖  设计图	workbook
+5360	275	惩恶法杖  设计图	workbook
+5361	337	禁锢法杖  设计图	workbook
+5362	400	魔斗士法杖  设计图	workbook
+5363	400	葡萄藤法杖  设计图	workbook
+5364	462	元素法杖  设计图	workbook
+5365	462	幽灵法杖  设计图	workbook
+5366	525	邪念法杖  设计图	workbook
+5367	450000	混沌法杖  设计图	workbook
+5368	212	银月棍  设计图	workbook
+5369	46800	裂空棍  设计图	workbook
+5370	337	血狱战棍  设计图	workbook
+5371	400	雀舞棍  设计图	workbook
+5372	400	残月棍  设计图	workbook
+5373	462	疾风棍  设计图	workbook
+5374	462	落龙棍  设计图	workbook
+5375	525	修多棍  设计图	workbook
+5376	150000	汲魂棍  设计图	workbook
+5377	212	腾龙长矛  设计图	workbook
+5378	11800	弯月蛇矛  设计图	workbook
+5379	337	赤月长矛  设计图	workbook
+5380	400	鲁卡斯的逐日戟  设计图	workbook
+5381	400	玄光双刃戟  设计图	workbook
+5382	462	圣光战矛  设计图	workbook
+5383	462	海神三叉戟  设计图	workbook
+5384	525	断魂战矛  设计图	workbook
+5385	150000	落日穿云矛  设计图	workbook
+5400	400	玄光十字架  设计图	workbook
+5401	462	永恒的圣灵十字架  设计图	workbook
+5402	525	罗什巴赫家传十字架  设计图	workbook
+5403	400	红莲念珠  设计图	workbook
+5404	462	苍雷连珠  设计图	workbook
+5405	525	暗黑邪珠  设计图	workbook
+5406	400	狂龙图腾  设计图	workbook
+5407	462	幽冥鬼火图腾  设计图	workbook
+5408	525	荒野精灵图腾  设计图	workbook
+5409	400	巨灵战斧  设计图	workbook
+5410	462	战神巨斧  设计图	workbook
+5411	525	裂地战斧  设计图	workbook
+5412	400	蓝芒巨镰  设计图	workbook
+5413	462	幽冥黑莲战镰  设计图	workbook
+5414	525	地狱公爵战镰  设计图	workbook
+5512	150	哥布林冥骨项坠  设计图	workbook
+5513	212	幽冥黑莲项坠  设计图	workbook
+5514	73920	牛头巨兽的项坠  设计图	workbook
+5515	103840	班图的冰晶项坠  设计图	workbook
+5516	140600	艾力斯的星芒项坠  设计图	workbook
+5517	140600	玄冰碧玉项坠  设计图	workbook
+5518	462	天空之炎项坠  设计图	workbook
+5519	462	贝尔玛尔之星  设计图	workbook
+5520	586996	学者腕套  设计图	workbook
+5521	9120	琥珀手镯  设计图	workbook
+5522	2429600	墨竹手镯  设计图	workbook
+5523	96700	食人魔之镯  设计图	workbook
+5524	204008	毒蜥之镯  设计图	workbook
+5525	204008	勿忘草手镯  设计图	workbook
+5526	158004	苍蟒手镯  设计图	workbook
+5527	208004	玫瑰藤手镯  设计图	workbook
+5528	539735	剜心指环  设计图	workbook
+5529	212	幽冥黑莲戒指  设计图	workbook
+5530	70780	法罗湾的珍珠戒指  设计图	workbook
+5531	151560	御魂之戒  设计图	workbook
+5532	278404	花影之戒  设计图	workbook
+5533	278404	蓝月之戒  设计图	workbook
+5534	1198808	血怒指环  设计图	workbook
+5535	4348808	贤者之戒  设计图	workbook
+5539	12500	贤者的智慧项链  设计图	workbook
+5540	12500	敏者的荣誉项链  设计图	workbook
+5541	12500	强者的霸气项链  设计图	workbook
+5542	12500	守护者的意志项链  设计图	workbook
+5543	12500	斗者的信念项链  设计图	workbook
+5544	12500	贤者的智慧手镯  设计图	workbook
+5545	12500	敏者的荣誉手镯  设计图	workbook
+5546	12500	强者的霸气手镯  设计图	workbook
+5547	12500	守护者的意志手镯  设计图	workbook
+5548	12500	斗者的信念手镯  设计图	workbook
+5549	12500	贤者的智慧戒指  设计图	workbook
+5559	212	炎麻长袍  设计图	workbook
+5560	21920	赫顿玛尔贵族长袍  设计图	workbook
+5561	21920	悲鸣草背心  设计图	workbook
+5562	337	贤者的训练上衣  设计图	workbook
+5563	337	冰凌长袍  设计图	workbook
+5564	30600	精灵祝福长袍  设计图	workbook
+5565	30600	牛头怪鬃毛背心  设计图	workbook
+5566	462	七星长袍  设计图	workbook
+5567	462	青龙渡海上衣  设计图	workbook
+5568	462	紫羽定魂长袍  设计图	workbook
+5569	212	炎麻长裤  设计图	workbook
+5570	27600	赫顿玛尔贵族绑腿  设计图	workbook
+5571	27600	精灵凯恩之裤  设计图	workbook
+5572	337	贤者的训练短裤  设计图	workbook
+5573	337	圣神长裤  设计图	workbook
+5574	44008	精灵祝福绑腿  设计图	workbook
+5575	44008	机械师的粗布裤  设计图	workbook
+5576	462	七星护腿  设计图	workbook
+5577	462	青龙渡海绑腿  设计图	workbook
+5578	462	紫羽定魂护腿  设计图	workbook
+5579	150	炎麻护肩  设计图	workbook
+5580	212	赫顿玛尔贵族肩甲  设计图	workbook
+5581	212	印纹护肩  设计图	workbook
+5582	59960	贤者的训练护肩  设计图	workbook
+5583	59960	荣耀者肩甲  设计图	workbook
+5584	23920	精灵祝福斗篷  设计图	workbook
+5585	23920	沙狐护肩  设计图	workbook
+5586	90800	七星护肩  设计图	workbook
+5587	90800	青龙渡海护肩  设计图	workbook
+5588	90800	紫羽定魂护肩  设计图	workbook
+5589	150	炎麻短靴  设计图	workbook
+5590	212	赫顿玛尔贵族短靴  设计图	workbook
+5591	59960	贤者的训练长靴  设计图	workbook
+5592	23920	精灵祝福短靴  设计图	workbook
+5593	90800	七星短靴  设计图	workbook
+5594	90800	青龙渡海短靴  设计图	workbook
+5595	90800	紫羽定魂短靴  设计图	workbook
+5596	150	炎麻腰带  设计图	workbook
+5597	212	赫顿玛尔贵族腰带  设计图	workbook
+5598	59960	贤者的训练腰带  设计图	workbook
+5599	23920	精灵祝福腰带  设计图	workbook
+5605	212	罪恶布法罗胸甲  设计图	workbook
+5606	43920	烈焰骑士胸甲  设计图	workbook
+5607	337	炎蟒胸甲  设计图	workbook
+5608	60600	天帷巨兽的皮胸甲  设计图	workbook
+5609	462	暗袭胸甲  设计图	workbook
+5610	462	聚冥胸甲  设计图	workbook
+5611	212	罪恶布法罗绑腿  设计图	workbook
+5612	49600	烈焰骑士绑腿  设计图	workbook
+5613	337	炎蟒绑腿  设计图	workbook
+5614	74008	天帷巨兽的皮短裤  设计图	workbook
+5615	18004	暗袭护腿  设计图	workbook
+5616	18004	聚冥绑腿  设计图	workbook
+5617	150	罪恶布法罗护肩  设计图	workbook
+5618	212	烈焰骑士护肩  设计图	workbook
+5619	81960	炎蟒护肩  设计图	workbook
+5620	43920	天帷巨兽的皮护肩  设计图	workbook
+5621	120800	暗袭护肩  设计图	workbook
+5622	120800	聚冥护肩  设计图	workbook
+5623	150	罪恶布法罗长靴  设计图	workbook
+5624	212	烈焰骑士长靴  设计图	workbook
+5625	81960	炎蟒长靴  设计图	workbook
+5626	43920	天帷巨兽的皮短靴  设计图	workbook
+5627	120800	暗袭皮靴  设计图	workbook
+5628	120800	聚冥皮靴  设计图	workbook
+5629	150	罪恶布法罗腰带  设计图	workbook
+5630	212	烈焰骑士腰带  设计图	workbook
+5631	81960	炎蟒腰带  设计图	workbook
+5632	43920	天帷巨兽的皮腰带  设计图	workbook
+5633	120800	暗袭腰带  设计图	workbook
+5634	120800	聚冥腰带  设计图	workbook
+5635	212	赤星胸甲  设计图	workbook
+5636	462	翼影胸甲  设计图	workbook
+5637	525	傲凰夹克  设计图	workbook
+5638	525	噬龙夹克  设计图	workbook
+5639	525	暴风雨神长袍  设计图	workbook
+5640	212	赤星绑腿  设计图	workbook
+5641	18004	翼影绑腿  设计图	workbook
+5642	525	傲凰护腿  设计图	workbook
+5643	525	噬龙护腿  设计图	workbook
+5644	525	暴风雨神护腿  设计图	workbook
+5645	212	赤星护肩  设计图	workbook
+5646	120800	翼影护肩  设计图	workbook
+5647	100600	傲凰护肩  设计图	workbook
+5648	100600	噬龙护肩  设计图	workbook
+5649	100600	暴风雨神护肩  设计图	workbook
+5654	212	血灵暗咒胸甲  设计图	workbook
+5655	65600	大地祝福胸甲  设计图	workbook
+5656	7200	玄武岩胸甲  设计图	workbook
+5657	97320	远古冰银胸甲  设计图	workbook
+5658	53640	玛尔的天权胸甲  设计图	workbook
+5659	53640	紫金守护胸甲  设计图	workbook
+5660	53640	幽灵结晶胸甲  设计图	workbook
+5661	212	血灵暗咒绑腿  设计图	workbook
+5662	71000	大地祝福绑腿  设计图	workbook
+5663	24500	玄武岩绑腿  设计图	workbook
+5664	9608	远古冰银绑腿  设计图	workbook
+5665	89204	玛尔的天权绑腿  设计图	workbook
+5666	89204	紫金守护绑腿  设计图	workbook
+5667	89204	幽灵结晶绑腿  设计图	workbook
+5668	150	血灵暗咒肩甲  设计图	workbook
+5669	212	大地祝福肩甲  设计图	workbook
+5670	102800	玄武岩护肩  设计图	workbook
+5671	75600	远古冰银护肩  设计图	workbook
+5672	164160	玛尔的天权肩甲  设计图	workbook
+5673	3554160	紫金守护肩甲  设计图	workbook
+5674	164160	幽灵结晶护肩  设计图	workbook
+5675	150	血灵暗咒长靴  设计图	workbook
+5676	212	大地祝福长靴  设计图	workbook
+5677	102800	玄武岩长靴  设计图	workbook
+5678	75600	远古冰银长靴  设计图	workbook
+5679	164160	玛尔的天权短靴  设计图	workbook
+5680	164160	紫金守护长靴  设计图	workbook
+5681	164160	幽灵结晶长靴  设计图	workbook
+5682	150	血灵暗咒腰带  设计图	workbook
+5683	212	大地祝福腰带  设计图	workbook
+5684	102800	玄武岩腰带  设计图	workbook
+5685	75600	远古冰银腰带  设计图	workbook
+5686	164160	玛尔的天权腰带  设计图	workbook
+5687	164160	紫金守护腰带  设计图	workbook
+5688	164160	幽灵结晶腰带  设计图	workbook
+5689	16240	蛊藤胸甲  设计图	workbook
+5690	16240	黄金战士胸甲  设计图	workbook
+5691	16240	蛟纹胸甲  设计图	workbook
+5692	66200	蛊藤绑腿  设计图	workbook
+5693	66200	黄金战士绑腿  设计图	workbook
+5694	66200	蛟纹绑腿  设计图	workbook
+5695	167320	蛊藤护肩  设计图	workbook
+5696	167320	黄金战士护肩  设计图	workbook
+5697	167320	蛟纹护肩  设计图	workbook
+5698	167320	蛊藤长靴  设计图	workbook
+5699	167320	黄金战士长靴  设计图	workbook
+5708	212	暗黑蛇纹锁甲  设计图	workbook
+5709	63920	碧玉锁甲  设计图	workbook
+5710	3840	闪灵兜甲  设计图	workbook
+5711	1190600	龙鸣链甲  设计图	workbook
+5712	40200	血啸胸甲  设计图	workbook
+5713	40200	赤霞胸甲  设计图	workbook
+5714	40200	鳞岩胸甲  设计图	workbook
+5715	212	暗黑蛇纹护腿  设计图	workbook
+5716	69600	碧玉护腿  设计图	workbook
+5717	21700	闪灵护腿  设计图	workbook
+5718	604008	龙鸣护腿  设计图	workbook
+5719	78004	血啸护腿  设计图	workbook
+5720	78004	赤霞护腿  设计图	workbook
+5721	78004	鳞岩护腿  设计图	workbook
+5722	150	暗黑蛇纹护肩  设计图	workbook
+5723	212	碧玉护肩  设计图	workbook
+5724	101960	闪灵护肩  设计图	workbook
+5725	473920	龙鸣护肩  设计图	workbook
+5726	160800	血啸护肩  设计图	workbook
+5727	160800	赤霞护肩  设计图	workbook
+5728	7450800	鳞岩护肩  设计图	workbook
+5729	150	暗黑蛇纹长靴  设计图	workbook
+5730	212	碧玉长靴  设计图	workbook
+5731	101960	闪灵长靴  设计图	workbook
+5732	323920	龙鸣长靴  设计图	workbook
+5733	160800	血啸长靴  设计图	workbook
+5734	160800	赤霞长靴  设计图	workbook
+5735	160800	鳞岩长靴  设计图	workbook
+5736	150	暗黑蛇纹腰带  设计图	workbook
+5737	212	碧玉腰带  设计图	workbook
+5738	101960	闪灵腰带  设计图	workbook
+5739	273920	龙鸣腰带  设计图	workbook
+5740	160800	血啸腰带  设计图	workbook
+5741	160800	赤霞腰带  设计图	workbook
+5742	160800	鳞岩腰带  设计图	workbook
+5743	525	紫金胸甲  设计图	workbook
+5744	525	蓝水晶胸甲  设计图	workbook
+5745	525	EL-XM25胸甲  设计图	workbook
+5746	43800	紫金护腿  设计图	workbook
+5747	43800	蓝水晶护腿  设计图	workbook
+5748	43800	EL-XM25护腿  设计图	workbook
+5749	160600	紫金护肩  设计图	workbook
+5756	275	蓝色日冕胸甲  设计图	workbook
+5757	337	超合金虎啸胸甲  设计图	workbook
+5758	400	黑玉护魂胸甲  设计图	workbook
+5759	462	寂静灵魂盔甲  设计图	workbook
+5760	275	蓝色日冕胫甲  设计图	workbook
+5761	337	超合金虎啸胫甲  设计图	workbook
+5762	4008	黑玉护魂胫甲  设计图	workbook
+5763	462	寂静灵魂绑腿  设计图	workbook
+5764	212	蓝色日冕肩甲  设计图	workbook
+5765	30960	超合金虎啸肩甲  设计图	workbook
+5766	337	黑玉护魂肩甲  设计图	workbook
+5767	50800	寂静灵魂肩甲  设计图	workbook
+5768	212	蓝色日冕长靴  设计图	workbook
+5769	30960	超合金虎啸长靴  设计图	workbook
+5770	337	黑玉护魂长靴  设计图	workbook
+5771	50800	寂静灵魂长靴  设计图	workbook
+5772	212	蓝色日冕腰带  设计图	workbook
+5773	30960	超合金虎啸腰带  设计图	workbook
+5774	337	黑玉护魂腰带  设计图	workbook
+5775	50800	寂静灵魂腰带  设计图	workbook
+5776	525	幻影死神盔甲  设计图	workbook
+5777	525	幻影死神绑腿  设计图	workbook
+5778	20600	幻影死神肩甲  设计图	workbook
+5779	20600	幻影死神长靴  设计图	workbook
+5780	20600	幻影死神腰带  设计图	workbook
+5786	30960	天帷巨兽 : 赤龙板甲护肩  设计图	workbook
+5787	337	天帷巨兽 : 精灵的碎魄板甲护肩  设计图	workbook
+5788	50800	暗黑城 : 地夕板甲护肩  设计图	workbook
+5789	20600	暗黑城 : 精灵的碎魄板甲护肩  设计图	workbook
+5790	30960	天帷巨兽 : 赤龙板甲腰带  设计图	workbook
+5791	337	天帷巨兽 : 精灵的碎魄板甲腰带  设计图	workbook
+5792	50800	暗黑城 : 地夕板甲腰带  设计图	workbook
+5793	20600	暗黑城 : 精灵的碎魄板甲腰带  设计图	workbook
+5800	12055872	附魔(武器)卷轴 : 光属性	workbook
+5801	3027472	附魔(上衣)卷轴 : 力量 +9	workbook
+5802	1027472	附魔(头肩)卷轴 : 魔法暴击 +3%	workbook
+5803	1527472	附魔(上衣)卷轴 : 智力 +9	workbook
+5804	10042336	附魔(武器)卷轴 : 火属性	workbook
+5805	227936	附魔(下装)卷轴 : 所有属性抗性 +5	workbook
+5806	2013736	附魔(腰带)卷轴 : HP MAX +90	workbook
+5807	213736	附魔(手镯)卷轴 : HP每分钟恢复6	workbook
+5808	813736	附魔(武器)卷轴 : 攻击速度 +0.9%	workbook
+5809	213736	附魔(鞋)卷轴 : 移动速度 +0.9%	workbook
+5810	14668	附魔(武器)卷轴 : 施放速度 +1%	workbook
+5811	14668	附魔(腰带)卷轴 : HP MAX +60	workbook
+5812	14668	附魔(项链)卷轴 : 石化抗性 +8	workbook
+5813	28968	附魔(下装)卷轴 : 暗属性抗性 +4	workbook
+5814	14668	附魔(腰带)卷轴 : MP MAX +60	workbook
+5815	28968	附魔(下装)卷轴 : 火属性抗性 +4	workbook
+5816	14668	附魔(戒指)卷轴 : MP每分钟恢复3	workbook
+5817	14668	附魔(鞋)卷轴 : 回避率 +0.6%	workbook
+5818	14668	附魔(头肩)卷轴 : 物理暴击 +2%	workbook
+5819	7668	附魔(鞋)卷轴 : 回避率 +0.3%	workbook
+5820	7668	附魔(鞋)卷轴 : 跳跃力 +5	workbook
+5821	62500	附魔(腰带)卷轴 : HP MAX +30	workbook
+5822	62500	附魔(手镯)卷轴 : 光属性抗性 +2	workbook
+5823	62500	附魔(头肩)卷轴 : 施放速度 +0.4%	workbook
+5824	62500	附魔(武器)卷轴 : 攻击速度 +0.3%	workbook
+5825	62500	附魔(上衣)卷轴 : 力量 +2	workbook
+5826	62500	附魔(上衣)卷轴 : 智力 +2	workbook
+5827	62500	附魔(项链)卷轴 : 束缚抗性 +5	workbook
+5828	62500	附魔(戒指)卷轴 : 减速抗性 +5	workbook
+5829	62500	附魔(武器)卷轴 : 命中率 +0.3%	workbook
+5830	62500	附魔(下装)卷轴 : 移动速度 +0.3%	workbook
+5831	12550	附魔(鞋)卷轴 : 力量 +2， 移动速度 +0.2%	workbook
+5832	12550	附魔(鞋)卷轴 : 智力 +2， 移动速度 +0.2%	workbook
+5833	280	附魔(项链)卷轴 : 火属性抗性 +3	workbook
+5834	280	附魔(头肩)卷轴 : 物理暴击 +1%， 魔法暴击 +0.5%	workbook
+5835	280	附魔(下装)卷轴 : 硬直 +15	workbook
+5836	484	附魔(腰带)卷轴 : HP MAX +40， MP MAX +40	workbook
+5837	3600	附魔(武器)卷轴 : 攻击速度 +0.6%， 施放速度 +1.2%	workbook
+6001	450	飞盘	workbook
+6002	125	回旋镖	workbook
+6003	12	石头	workbook
+6004	100	天空树果实	workbook
+6005	375	燃烧瓶	workbook
+6006	100	砂砾	workbook
+6007	300	军用回旋镖	workbook
+6008	712	飞盘 2	workbook
+6009	250	飞镖	workbook
+6010	425	裂空镖	workbook
+6011	300	轰雷树果实	workbook
+6012	638	爆弹	workbook
+6013	900	轰爆弹	workbook
+6014	12	下级袖珍罐碎片	workbook
+6015	125	中级袖珍罐碎片	workbook
+6016	250	上级袖珍罐碎片	workbook
+6017	375	极品袖珍罐碎片	workbook
+6018	250	空骨鱼的利齿	workbook
+6019	250	克洛库的利齿	workbook
+6021	188	石头 3	workbook
+6022	275	石头 4	workbook
+6023	362	石头 5	workbook
+6024	450	石头 6	workbook
+6025	538	石头 7	workbook
+6026	475	回旋镖 3	workbook
+6027	650	回旋镖 4	workbook
+6028	825	回旋镖 5	workbook
+6029	1000	回旋镖 6	workbook
+6030	600	飞镖 3	workbook
+6031	775	飞镖 4	workbook
+6032	950	飞镖 5	workbook
+6033	1125	飞镖 6	workbook
+6034	975	飞盘 3	workbook
+6035	1237	飞盘 4	workbook
+6036	1500	飞盘 5	workbook
+6037	550	燃烧瓶 2	workbook
+6038	725	燃烧瓶 3	workbook
+6039	900	燃烧瓶 4	workbook
+6040	1075	燃烧瓶 5	workbook
+6041	1200	爆弹 3	workbook
+6042	1425	爆弹 4	workbook
+6043	1700	爆弹 5	workbook
+6044	1012	哥布林地雷 2	workbook
+6045	1312	哥布林地雷 3	workbook
+6046	1600	哥布林地雷 4	workbook
+6047	1500	诅咒爆弹	workbook
+7105	3600	可乐庇护	workbook
+7108	3600	弯月型南瓜	workbook
+7160	484	新鲜草莓	workbook
+7161	484	美味葡萄	workbook
+7162	484	雪砂糖	workbook
+7165	484	圣诞‘C’	workbook
+7166	484	圣诞‘H’	workbook
+7167	484	圣诞‘R’	workbook
+7168	484	圣诞‘I’	workbook
+7169	484	圣诞‘S’	workbook
+7170	484	圣诞‘T’	workbook
+7171	484	圣诞‘M’	workbook
+7172	484	圣诞‘A’	workbook
+7173	3600	圣诞称号设计图	workbook
+7174	41000	赛丽亚的钱包	workbook
+7177	484	福豆	workbook
+7182	484	福笊篱	workbook
+7187	484	白色情人节糖果	workbook
+7248	3600	奇怪的章鱼	workbook
+7249	3600	生龙活虎的鲨鱼	workbook
+7250	3600	天空之海的藏宝图碎片	workbook
+7253	3600	天空之海的神秘罐  藏宝图	workbook
+7254	3600	天空之海的神秘罐	workbook
+7255	484	中秋米糕盒	workbook
+7270	484	红色南瓜	workbook
+7271	484	蓝色南瓜	workbook
+7272	484	金色南瓜	workbook
+7276	484	可爱豆	workbook
+7278	3600	DNF?福豆设计图	workbook
+7421	50000	镶孔生成器	workbook
+7455	484	网吧token交换券	workbook
+7500	97500	土罐的高级袖珍罐 (首饰)	workbook
+7501	48750	土罐的高级袖珍罐 (布甲)	workbook
+7502	48750	土罐的高级袖珍罐 (皮甲)	workbook
+7503	48750	土罐的高级袖珍罐 (轻甲)	workbook
+7504	48750	土罐的高级袖珍罐 (重甲)	workbook
+7505	48750	土罐的高级袖珍罐 (板甲)	workbook
+7547	484	凯丽丢失的强化秘籍	workbook
+7551	484	G.S.D遗失的究极波动刃	workbook
+9000	1689600	含光斩岩剑  设计图	workbook
+9001	1639600	青光震兽剑  设计图	workbook
+9100	462	石巨人的铁臂铠  设计图	workbook
+9101	525	超合金M5臂铠  设计图	workbook
+9102	525	驱逐者臂铠  设计图	workbook
+9200	462	机械驱逐者  设计图	workbook
+9201	525	铀弹手炮  设计图	workbook
+9202	16420	梦魇汲魂手炮  设计图	workbook
+9400	12500	敏者的荣誉戒指  设计图	workbook
+9401	12500	强者的霸气戒指  设计图	workbook
+9402	12500	守护者的意志戒指  设计图	workbook
+9403	12500	斗者的信念戒指  设计图	workbook
+9500	90800	七星腰带  设计图	workbook
+9501	90800	青龙渡海腰带  设计图	workbook
+9502	90800	紫羽定魂腰带  设计图	workbook
+9503	212	伽毕斯的皓月上衣  设计图	workbook
+9504	337	引魔长袍  设计图	workbook
+9505	462	羽灵长袍  设计图	workbook
+9506	525	梦魇缚灵长袍  设计图	workbook
+9507	525	瞑想者长袍  设计图	workbook
+9508	525	锦鳞上衣  设计图	workbook
+9509	525	星纹长袍  设计图	workbook
+9510	212	伽毕斯的皓月短裤  设计图	workbook
+9511	337	引魔护腿  设计图	workbook
+9512	462	羽灵护腿  设计图	workbook
+9513	525	梦魇缚灵长裤  设计图	workbook
+9514	525	瞑想者护腿  设计图	workbook
+9515	525	锦鳞长裤  设计图	workbook
+9516	525	星纹护腿  设计图	workbook
+9517	212	伽毕斯的皓月肩甲  设计图	workbook
+9518	59960	引魔护肩  设计图	workbook
+9519	550800	羽灵护肩  设计图	workbook
+9520	70600	梦魇缚灵护肩  设计图	workbook
+9521	70600	瞑想者斗篷  设计图	workbook
+9522	70600	锦鳞护肩  设计图	workbook
+9523	70600	星纹斗篷  设计图	workbook
+9524	212	伽毕斯的皓月短靴  设计图	workbook
+9525	59960	引魔短靴  设计图	workbook
+9526	90800	羽灵短靴  设计图	workbook
+9527	70600	梦魇缚灵短靴  设计图	workbook
+9528	70600	瞑想者短靴  设计图	workbook
+9529	70600	锦鳞短靴  设计图	workbook
+9530	70600	星纹短靴  设计图	workbook
+9531	212	伽毕斯的皓月腰带  设计图	workbook
+9532	59960	引魔腰带  设计图	workbook
+9533	90800	羽灵腰带  设计图	workbook
+9534	70600	梦魇缚灵腰带  设计图	workbook
+9535	70600	瞑想者腰带  设计图	workbook
+9536	70600	锦鳞腰带  设计图	workbook
+9537	70600	星纹腰带  设计图	workbook
+9538	90800	自然亲和斗篷  设计图	workbook
+9539	70600	远古旋魔斗篷  设计图	workbook
+9540	90800	自然亲和腰带  设计图	workbook
+9541	70600	远古旋魔腰带  设计图	workbook
+9543	59960	圣日雷影护肩  设计图	workbook
+9544	90800	暗黑战印护肩  设计图	workbook
+9545	59960	圣日雷影腰带  设计图	workbook
+9546	90800	暗黑战印腰带  设计图	workbook
+9547	59960	天帷巨兽 : 逆翎布甲护肩  设计图	workbook
+9548	59960	天帷巨兽 : 破曦布甲护肩  设计图	workbook
+9549	23920	天帷巨兽 : 精灵的雁翎布甲护肩  设计图	workbook
+9550	23920	天帷巨兽 : 精灵的隐灵布甲护肩  设计图	workbook
+9551	90800	暗黑城 : 逆翎布甲护肩  设计图	workbook
+9552	90800	暗黑城 : 破曦布甲护肩  设计图	workbook
+9553	70600	暗黑城 : 精灵的天脊布甲护肩  设计图	workbook
+9554	70600	暗黑城 : 精灵的隐灵布甲护肩  设计图	workbook
+9555	59960	天帷巨兽 : 逆翎布甲腰带  设计图	workbook
+9556	59960	天帷巨兽 : 破曦布甲腰带  设计图	workbook
+9557	23920	天帷巨兽 : 精灵的雁翎布甲腰带  设计图	workbook
+9558	23920	天帷巨兽 : 精灵的隐灵布甲腰带  设计图	workbook
+9559	90800	暗黑城 : 逆翎布甲腰带  设计图	workbook
+9560	90800	暗黑城 : 破曦布甲腰带  设计图	workbook
+9561	70600	暗黑城 : 精灵的天脊布甲腰带  设计图	workbook
+9562	70600	暗黑城 : 精灵的隐灵布甲腰带  设计图	workbook
+9600	212	赤星皮靴  设计图	workbook
+9601	120800	翼影皮靴  设计图	workbook
+9602	100600	傲凰皮靴  设计图	workbook
+9603	100600	噬龙皮靴  设计图	workbook
+9604	100600	暴风雨神皮靴  设计图	workbook
+9605	212	赤星腰带  设计图	workbook
+9606	120800	翼影腰带  设计图	workbook
+9607	100600	傲凰腰带  设计图	workbook
+9608	100600	噬龙腰带  设计图	workbook
+9609	100600	暴风雨神腰带  设计图	workbook
+9617	81960	天帷巨兽 : 赤龙皮甲护肩  设计图	workbook
+9618	81960	天帷巨兽 : 斩影皮甲护肩  设计图	workbook
+9619	43920	天帷巨兽 : 精灵的夜麟皮甲护肩  设计图	workbook
+9620	43920	天帷巨兽 : 精灵的天袭皮甲护肩  设计图	workbook
+9621	120800	暗黑城 : 赤龙皮甲护肩  设计图	workbook
+9622	120800	暗黑城 : 斩影皮甲护肩  设计图	workbook
+9623	100600	暗黑城 : 精灵的夜麟皮甲护肩  设计图	workbook
+9624	100600	暗黑城 : 精灵的天袭皮甲护肩  设计图	workbook
+9625	81960	天帷巨兽 : 赤龙皮甲腰带  设计图	workbook
+9626	81960	天帷巨兽 : 斩影皮甲腰带  设计图	workbook
+9627	43920	天帷巨兽 : 精灵的夜麟皮甲腰带  设计图	workbook
+9628	43920	天帷巨兽 : 精灵的天袭皮甲腰带  设计图	workbook
+9629	120800	暗黑城 : 赤龙皮甲腰带  设计图	workbook
+9630	120800	暗黑城 : 斩影皮甲腰带  设计图	workbook
+9631	100600	暗黑城 : 精灵的夜麟皮甲腰带  设计图	workbook
+9632	100600	暗黑城 : 精灵的天袭皮甲腰带  设计图	workbook
+9633	120800	恐惧女巫的羊皮护肩  设计图	workbook
+9634	100600	燃烧魔女的南瓜护肩  设计图	workbook
+9635	120800	恐惧女巫的羊皮腰带  设计图	workbook
+9636	100600	燃烧魔女的南瓜腰带  设计图	workbook
+9637	120800	卡诺凡恩皮护肩  设计图	workbook
+9638	100600	斯匹奥皮护肩  设计图	workbook
+9639	120800	卡诺凡恩皮腰带  设计图	workbook
+9640	100600	斯匹奥皮腰带  设计图	workbook
+9700	167320	蛟纹长靴  设计图	workbook
+9701	167320	蛊藤腰带  设计图	workbook
+9702	167320	黄金战士腰带  设计图	workbook
+9703	167320	蛟纹腰带  设计图	workbook
+9705	102800	狮鹫护肩  设计图	workbook
+9706	164160	破魔护肩  设计图	workbook
+9707	102800	狮鹫腰带  设计图	workbook
+9708	164160	破魔腰带  设计图	workbook
+9709	102800	天帷巨兽 : 戾龙轻甲护肩  设计图	workbook
+9710	102800	天帷巨兽 : 斩影轻甲护肩  设计图	workbook
+9711	75600	天帷巨兽 : 精灵的奔雷轻甲护肩  设计图	workbook
+9712	75600	天帷巨兽 : 精灵的天袭轻甲护肩  设计图	workbook
+9713	164160	暗黑城 : 戾龙轻甲护肩  设计图	workbook
+9714	164160	暗黑城 : 斩影轻甲护肩  设计图	workbook
+9715	167320	暗黑城 : 精灵的奔雷轻甲护肩  设计图	workbook
+9716	167320	暗黑城 : 精灵的天袭轻甲护肩  设计图	workbook
+9717	102800	天帷巨兽 : 戾龙轻甲腰带  设计图	workbook
+9718	102800	天帷巨兽 : 斩影轻甲腰带  设计图	workbook
+9719	75600	天帷巨兽 : 精灵的奔雷轻甲腰带  设计图	workbook
+9720	75600	天帷巨兽 : 精灵的天袭轻甲腰带  设计图	workbook
+9721	164160	暗黑城 : 戾龙轻甲腰带  设计图	workbook
+9722	164160	暗黑城 : 斩影轻甲腰带  设计图	workbook
+9723	167320	暗黑城 : 精灵的奔雷轻甲腰带  设计图	workbook
+9724	167320	暗黑城 : 精灵的天袭轻甲腰带  设计图	workbook
+9725	164160	拉马斯肩甲  设计图	workbook
+9726	167320	哈勒斯肩甲  设计图	workbook
+9727	164160	拉马斯腰带  设计图	workbook
+9728	167320	哈勒斯腰带  设计图	workbook
+9800	160600	蓝水晶护肩  设计图	workbook
+9801	160600	EL-XM25护肩  设计图	workbook
+9802	160600	紫金长靴  设计图	workbook
+9803	160600	蓝水晶长靴  设计图	workbook
+9804	160600	EL-XM25长靴  设计图	workbook
+9805	160600	紫金腰带  设计图	workbook
+9806	160600	蓝水晶腰带  设计图	workbook
+9807	160600	EL-XM25腰带  设计图	workbook
+9813	30960	正义守护肩甲  设计图	workbook
+9814	50800	黎明七星护肩  设计图	workbook
+9815	30960	正义守护腰带  设计图	workbook
+9816	50800	黎明七星腰带  设计图	workbook
+9817	101960	天帷巨兽 : 戾龙重甲护肩  设计图	workbook
+9818	101960	天帷巨兽 : 斩影重甲护肩  设计图	workbook
+9819	73920	天帷巨兽 : 精灵的银刃重甲护肩  设计图	workbook
+9820	73920	天帷巨兽 : 精灵的苍蟒重甲护肩  设计图	workbook
+9821	160800	暗黑城 : 戾龙重甲护肩  设计图	workbook
+9822	160800	暗黑城 : 斩影重甲护肩  设计图	workbook
+9823	160600	暗黑城 : 精灵的银刃重甲护肩  设计图	workbook
+9824	160600	暗黑城 : 精灵的苍蟒重甲护肩  设计图	workbook
+9825	101960	天帷巨兽 : 戾龙重甲腰带  设计图	workbook
+9826	101960	天帷巨兽 : 斩影重甲腰带  设计图	workbook
+9827	73920	天帷巨兽 : 精灵的银刃重甲腰带  设计图	workbook
+9828	73920	天帷巨兽 : 精灵的苍蟒重甲腰带  设计图	workbook
+9829	160800	暗黑城 : 戾龙重甲腰带  设计图	workbook
+9830	160800	暗黑城 : 斩影重甲腰带  设计图	workbook
+9831	160600	暗黑城 : 精灵的银刃重甲腰带  设计图	workbook
+9832	160600	暗黑城 : 精灵的苍蟒重甲腰带  设计图	workbook
+9900	30960	卡露亚的希望 - 圣日护肩  设计图	workbook
+9901	50800	纯白之甲 - 谐音护肩  设计图	workbook
+9902	30960	卡露亚的希望 - 圣日腰带  设计图	workbook
+9903	50800	纯白之甲 - 谐音腰带  设计图	workbook
+10060	30692	炎麻长袍	recipe-cost
+10064	81280	赫顿玛尔贵族长袍	recipe-cost
+10065	81280	悲鸣草背心	recipe-cost
+10068	106057	贤者的训练上衣	recipe-cost
+10069	106057	冰凌长袍	recipe-cost
+10073	576040	精灵祝福长袍	recipe-cost
+10074	576040	牛头怪鬃毛背心	recipe-cost
+10085	1147342	七星长袍	recipe-cost
+10086	1147342	青龙渡海上衣	recipe-cost
+10087	1147342	紫羽定魂长袍	recipe-cost
+10090	30692	伽毕斯的皓月上衣	recipe-cost
+10091	106057	引魔长袍	recipe-cost
+10092	1147342	羽灵长袍	recipe-cost
+10093	1116285	梦魇缚灵长袍	recipe-cost
+10094	1116285	瞑想者长袍	recipe-cost
+10095	1116285	锦鳞上衣	recipe-cost
+10096	1116285	星纹长袍	recipe-cost
+10451	30692	罪恶布法罗胸甲	recipe-cost
+10454	103280	烈焰骑士胸甲	recipe-cost
+10457	106057	炎蟒胸甲	recipe-cost
+10460	606040	天帷巨兽的皮胸甲	recipe-cost
+10469	1147342	暗袭胸甲	recipe-cost
+10470	1147342	聚冥胸甲	recipe-cost
+10472	30692	赤星胸甲	recipe-cost
+10473	1147342	翼影胸甲	recipe-cost
+10474	1116285	傲凰夹克	recipe-cost
+10475	1116285	噬龙夹克	recipe-cost
+10476	1116285	暴风雨神长袍	recipe-cost
+10850	126692	血灵暗咒胸甲	recipe-cost
+10853	120280	大地祝福胸甲	recipe-cost
+10856	103560	玄武岩胸甲	recipe-cost
+10859	628040	远古冰银胸甲	recipe-cost
+10868	1171080	玛尔的天权胸甲	recipe-cost
+10869	1171080	紫金守护胸甲	recipe-cost
+10870	1171080	幽灵结晶胸甲	recipe-cost
+10871	1057120	蛊藤胸甲	recipe-cost
+10872	1057120	黄金战士胸甲	recipe-cost
+10873	1057120	蛟纹胸甲	recipe-cost
+11250	35492	暗黑蛇纹锁甲	recipe-cost
+11253	135280	碧玉锁甲	recipe-cost
+11256	133560	闪灵兜甲	recipe-cost
+11259	1768040	龙鸣链甲	recipe-cost
+11268	1251080	血啸胸甲	recipe-cost
+11269	1251080	赤霞胸甲	recipe-cost
+11270	1251080	鳞岩胸甲	recipe-cost
+11271	1212285	紫金胸甲	recipe-cost
+11272	1212285	蓝水晶胸甲	recipe-cost
+11273	1212285	EL-XM25胸甲	recipe-cost
+11631	71635	蓝色日冕胸甲	recipe-cost
+11634	130057	超合金虎啸胸甲	recipe-cost
+11637	577840	黑玉护魂胸甲	recipe-cost
+11646	1211342	寂静灵魂盔甲	recipe-cost
+11647	1212285	幻影死神盔甲	recipe-cost
+12059	24612	炎麻长裤	recipe-cost
+12063	79400	赫顿玛尔贵族绑腿	recipe-cost
+12064	79400	精灵凯恩之裤	recipe-cost
+12067	91437	贤者的训练短裤	recipe-cost
+12068	91437	圣神长裤	recipe-cost
+12072	525608	精灵祝福绑腿	recipe-cost
+12073	525608	机械师的粗布裤	recipe-cost
+12084	964062	七星护腿	recipe-cost
+12085	964062	青龙渡海绑腿	recipe-cost
+12086	964062	紫羽定魂护腿	recipe-cost
+12088	24612	伽毕斯的皓月短裤	recipe-cost
+12089	91437	引魔护腿	recipe-cost
+12090	964062	羽灵护腿	recipe-cost
+12091	942325	梦魇缚灵长裤	recipe-cost
+12092	942325	瞑想者护腿	recipe-cost
+12093	942325	锦鳞长裤	recipe-cost
+12094	942325	星纹护腿	recipe-cost
+12451	24612	罪恶布法罗绑腿	recipe-cost
+12454	101400	烈焰骑士绑腿	recipe-cost
+12457	91437	炎蟒绑腿	recipe-cost
+12460	555608	天帷巨兽的皮短裤	recipe-cost
+12469	981604	暗袭护腿	recipe-cost
+12470	981604	聚冥绑腿	recipe-cost
+12472	24612	赤星绑腿	recipe-cost
+12473	981604	翼影绑腿	recipe-cost
+12474	942325	傲凰护腿	recipe-cost
+12475	942325	噬龙护腿	recipe-cost
+12476	942325	暴风雨神护腿	recipe-cost
+12850	103772	血灵暗咒绑腿	recipe-cost
+12853	118900	大地祝福绑腿	recipe-cost
+12856	107800	玄武岩绑腿	recipe-cost
+12859	479008	远古冰银绑腿	recipe-cost
+12868	1028304	玛尔的天权绑腿	recipe-cost
+12869	1028304	紫金守护绑腿	recipe-cost
+12870	1028304	幽灵结晶绑腿	recipe-cost
+12871	945600	蛊藤绑腿	recipe-cost
+12872	945600	黄金战士绑腿	recipe-cost
+12873	945600	蛟纹绑腿	recipe-cost
+13250	28612	暗黑蛇纹护腿	recipe-cost
+13253	131400	碧玉护腿	recipe-cost
+13256	132800	闪灵护腿	recipe-cost
+13259	1112008	龙鸣护腿	recipe-cost
+13268	1094804	血啸护腿	recipe-cost
+13269	1094804	赤霞护腿	recipe-cost
+13270	1094804	鳞岩护腿	recipe-cost
+13271	1065600	紫金护腿	recipe-cost
+13272	1065600	蓝水晶护腿	recipe-cost
+13273	1065600	EL-XM25护腿	recipe-cost
+13631	62075	蓝色日冕胫甲	recipe-cost
+13634	111437	超合金虎啸胫甲	recipe-cost
+13637	512008	黑玉护魂胫甲	recipe-cost
+13646	1017262	寂静灵魂绑腿	recipe-cost
+13647	1022325	幻影死神绑腿	recipe-cost
+14055	10790	炎麻护肩	recipe-cost
+14058	15452	赫顿玛尔贵族肩甲	recipe-cost
+14059	15452	印纹护肩	recipe-cost
+14063	89640	贤者的训练护肩	recipe-cost
+14064	89640	荣耀者肩甲	recipe-cost
+14067	83280	精灵祝福斗篷	recipe-cost
+14068	83280	沙狐护肩	recipe-cost
+14082	335520	七星护肩	recipe-cost
+14083	335520	青龙渡海护肩	recipe-cost
+14084	335520	紫羽定魂护肩	recipe-cost
+14086	15452	伽毕斯的皓月肩甲	recipe-cost
+14087	89640	引魔护肩	recipe-cost
+14088	795520	羽灵护肩	recipe-cost
+14089	616040	梦魇缚灵护肩	recipe-cost
+14090	616040	瞑想者斗篷	recipe-cost
+14091	616040	锦鳞护肩	recipe-cost
+14092	616040	星纹斗篷	recipe-cost
+14097	335520	自然亲和斗篷	recipe-cost
+14098	616040	远古旋魔斗篷	recipe-cost
+14105	89640	圣日雷影护肩	recipe-cost
+14106	335520	暗黑战印护肩	recipe-cost
+14108	89640	天帷巨兽 : 逆翎布甲护肩	recipe-cost
+14109	89640	天帷巨兽 : 破曦布甲护肩	recipe-cost
+14110	83280	天帷巨兽 : 精灵的雁翎布甲护肩	recipe-cost
+14111	83280	天帷巨兽 : 精灵的隐灵布甲护肩	recipe-cost
+14112	335520	暗黑城 : 逆翎布甲护肩	recipe-cost
+14113	335520	暗黑城 : 破曦布甲护肩	recipe-cost
+14114	616040	暗黑城 : 精灵的天脊布甲护肩	recipe-cost
+14115	616040	暗黑城 : 精灵的隐灵布甲护肩	recipe-cost
+14448	11485	罪恶布法罗护肩	recipe-cost
+14451	15452	烈焰骑士护肩	recipe-cost
+14454	111640	炎蟒护肩	recipe-cost
+14457	103280	天帷巨兽的皮护肩	recipe-cost
+14468	365520	暗袭护肩	recipe-cost
+14469	365520	聚冥护肩	recipe-cost
+14471	15452	赤星护肩	recipe-cost
+14472	365520	翼影护肩	recipe-cost
+14473	646040	傲凰护肩	recipe-cost
+14474	646040	噬龙护肩	recipe-cost
+14475	646040	暴风雨神护肩	recipe-cost
+14483	111640	天帷巨兽 : 赤龙皮甲护肩	recipe-cost
+14484	111640	天帷巨兽 : 斩影皮甲护肩	recipe-cost
+14485	103280	天帷巨兽 : 精灵的夜麟皮甲护肩	recipe-cost
+14486	103280	天帷巨兽 : 精灵的天袭皮甲护肩	recipe-cost
+14487	365520	暗黑城 : 赤龙皮甲护肩	recipe-cost
+14488	365520	暗黑城 : 斩影皮甲护肩	recipe-cost
+14489	646040	暗黑城 : 精灵的夜麟皮甲护肩	recipe-cost
+14490	646040	暗黑城 : 精灵的天袭皮甲护肩	recipe-cost
+14494	646040	燃烧魔女的南瓜护肩	recipe-cost
+14495	365520	恐惧女巫的羊皮护肩	recipe-cost
+14505	365520	卡诺凡恩皮护肩	recipe-cost
+14506	646040	斯匹奥皮护肩	recipe-cost
+14847	49205	血灵暗咒肩甲	recipe-cost
+14850	62892	大地祝福肩甲	recipe-cost
+14853	130140	玄武岩护肩	recipe-cost
+14856	130280	远古冰银护肩	recipe-cost
+14867	401520	玛尔的天权肩甲	recipe-cost
+14868	3791520	紫金守护肩甲	recipe-cost
+14869	401520	幽灵结晶护肩	recipe-cost
+14870	698040	蛊藤护肩	recipe-cost
+14871	698040	黄金战士护肩	recipe-cost
+14872	698040	蛟纹护肩	recipe-cost
+14884	130140	狮鹫护肩	recipe-cost
+14885	401520	破魔护肩	recipe-cost
+14887	130140	天帷巨兽 : 戾龙轻甲护肩	recipe-cost
+14888	130140	天帷巨兽 : 斩影轻甲护肩	recipe-cost
+14889	130280	天帷巨兽 : 精灵的奔雷轻甲护肩	recipe-cost
+14890	130280	天帷巨兽 : 精灵的天袭轻甲护肩	recipe-cost
+14891	401520	暗黑城 : 戾龙轻甲护肩	recipe-cost
+14892	401520	暗黑城 : 斩影轻甲护肩	recipe-cost
+14893	698040	暗黑城 : 精灵的奔雷轻甲护肩	recipe-cost
+14894	698040	暗黑城 : 精灵的天袭轻甲护肩	recipe-cost
+14910	401520	拉马斯肩甲	recipe-cost
+14911	698040	哈勒斯肩甲	recipe-cost
+15247	13385	暗黑蛇纹护肩	recipe-cost
+15250	17852	碧玉护肩	recipe-cost
+15253	137640	闪灵护肩	recipe-cost
+15256	545280	龙鸣护肩	recipe-cost
+15267	421520	血啸护肩	recipe-cost
+15268	421520	赤霞护肩	recipe-cost
+15269	7711520	鳞岩护肩	recipe-cost
+15270	738040	紫金护肩	recipe-cost
+15271	738040	蓝水晶护肩	recipe-cost
+15272	738040	EL-XM25护肩	recipe-cost
+15283	66640	正义守护肩甲	recipe-cost
+15284	311520	黎明七星护肩	recipe-cost
+15286	137640	天帷巨兽 : 戾龙重甲护肩	recipe-cost
+15287	137640	天帷巨兽 : 斩影重甲护肩	recipe-cost
+15288	145280	天帷巨兽 : 精灵的银刃重甲护肩	recipe-cost
+15289	145280	天帷巨兽 : 精灵的苍蟒重甲护肩	recipe-cost
+15290	421520	暗黑城 : 戾龙重甲护肩	recipe-cost
+15291	421520	暗黑城 : 斩影重甲护肩	recipe-cost
+15292	738040	暗黑城 : 精灵的银刃重甲护肩	recipe-cost
+15293	738040	暗黑城 : 精灵的苍蟒重甲护肩	recipe-cost
+15629	17852	蓝色日冕肩甲	recipe-cost
+15632	66640	超合金虎啸肩甲	recipe-cost
+15635	71697	黑玉护魂肩甲	recipe-cost
+15646	311520	寂静灵魂肩甲	recipe-cost
+15647	598040	幻影死神肩甲	recipe-cost
+15655	66640	卡露亚的希望 - 圣日护肩	recipe-cost
+15656	311520	纯白之甲 - 谐音护肩	recipe-cost
+15658	66640	天帷巨兽 : 赤龙板甲护肩	recipe-cost
+15659	71697	天帷巨兽 : 精灵的碎魄板甲护肩	recipe-cost
+15660	311520	暗黑城 : 地夕板甲护肩	recipe-cost
+15661	598040	暗黑城 : 精灵的碎魄板甲护肩	recipe-cost
+16048	11485	炎麻腰带	recipe-cost
+16051	15452	赫顿玛尔贵族腰带	recipe-cost
+16055	89640	贤者的训练腰带	recipe-cost
+16058	83280	精灵祝福腰带	recipe-cost
+16069	335520	七星腰带	recipe-cost
+16070	335520	青龙渡海腰带	recipe-cost
+16071	335520	紫羽定魂腰带	recipe-cost
+16072	15452	伽毕斯的皓月腰带	recipe-cost
+16073	89640	引魔腰带	recipe-cost
+16074	335520	羽灵腰带	recipe-cost
+16075	616040	梦魇缚灵腰带	recipe-cost
+16076	616040	瞑想者腰带	recipe-cost
+16077	616040	锦鳞腰带	recipe-cost
+16078	616040	星纹腰带	recipe-cost
+16083	335520	自然亲和腰带	recipe-cost
+16084	616040	远古旋魔腰带	recipe-cost
+16094	89640	圣日雷影腰带	recipe-cost
+16095	335520	暗黑战印腰带	recipe-cost
+16097	89640	天帷巨兽 : 逆翎布甲腰带	recipe-cost
+16098	89640	天帷巨兽 : 破曦布甲腰带	recipe-cost
+16099	83280	天帷巨兽 : 精灵的雁翎布甲腰带	recipe-cost
+16100	83280	天帷巨兽 : 精灵的隐灵布甲腰带	recipe-cost
+16101	335520	暗黑城 : 逆翎布甲腰带	recipe-cost
+16102	335520	暗黑城 : 破曦布甲腰带	recipe-cost
+16103	616040	暗黑城 : 精灵的天脊布甲腰带	recipe-cost
+16104	616040	暗黑城 : 精灵的隐灵布甲腰带	recipe-cost
+16448	11485	罪恶布法罗腰带	recipe-cost
+16451	15452	烈焰骑士腰带	recipe-cost
+16454	111640	炎蟒腰带	recipe-cost
+16457	103280	天帷巨兽的皮腰带	recipe-cost
+16468	365520	暗袭腰带	recipe-cost
+16469	365520	聚冥腰带	recipe-cost
+16470	15452	赤星腰带	recipe-cost
+16471	365520	翼影腰带	recipe-cost
+16472	646040	傲凰腰带	recipe-cost
+16473	646040	噬龙腰带	recipe-cost
+16474	646040	暴风雨神腰带	recipe-cost
+16482	111640	天帷巨兽 : 赤龙皮甲腰带	recipe-cost
+16483	111640	天帷巨兽 : 斩影皮甲腰带	recipe-cost
+16484	103280	天帷巨兽 : 精灵的夜麟皮甲腰带	recipe-cost
+16485	103280	天帷巨兽 : 精灵的天袭皮甲腰带	recipe-cost
+16486	365520	暗黑城 : 赤龙皮甲腰带	recipe-cost
+16487	365520	暗黑城 : 斩影皮甲腰带	recipe-cost
+16488	646040	暗黑城 : 精灵的夜麟皮甲腰带	recipe-cost
+16489	646040	暗黑城 : 精灵的天袭皮甲腰带	recipe-cost
+16493	646040	燃烧魔女的南瓜腰带	recipe-cost
+16494	365520	恐惧女巫的羊皮腰带	recipe-cost
+16504	365520	卡诺凡恩皮腰带	recipe-cost
+16505	646040	斯匹奥皮腰带	recipe-cost
+16847	49205	血灵暗咒腰带	recipe-cost
+16850	62892	大地祝福腰带	recipe-cost
+16853	130140	玄武岩腰带	recipe-cost
+16856	130280	远古冰银腰带	recipe-cost
+16867	401520	玛尔的天权腰带	recipe-cost
+16868	401520	紫金守护腰带	recipe-cost
+16869	401520	幽灵结晶腰带	recipe-cost
+16870	698040	蛊藤腰带	recipe-cost
+16871	698040	黄金战士腰带	recipe-cost
+16872	698040	蛟纹腰带	recipe-cost
+16882	130140	狮鹫腰带	recipe-cost
+16883	401520	破魔腰带	recipe-cost
+16885	130140	天帷巨兽 : 戾龙轻甲腰带	recipe-cost
+16886	130140	天帷巨兽 : 斩影轻甲腰带	recipe-cost
+16887	130280	天帷巨兽 : 精灵的奔雷轻甲腰带	recipe-cost
+16888	130280	天帷巨兽 : 精灵的天袭轻甲腰带	recipe-cost
+16889	401520	暗黑城 : 戾龙轻甲腰带	recipe-cost
+16890	401520	暗黑城 : 斩影轻甲腰带	recipe-cost
+16891	698040	暗黑城 : 精灵的奔雷轻甲腰带	recipe-cost
+16892	698040	暗黑城 : 精灵的天袭轻甲腰带	recipe-cost
+16904	401520	拉马斯腰带	recipe-cost
+16905	698040	哈勒斯腰带	recipe-cost
+17247	13385	暗黑蛇纹腰带	recipe-cost
+17250	17852	碧玉腰带	recipe-cost
+17253	137640	闪灵腰带	recipe-cost
+17256	345280	龙鸣腰带	recipe-cost
+17267	421520	血啸腰带	recipe-cost
+17268	421520	赤霞腰带	recipe-cost
+17269	421520	鳞岩腰带	recipe-cost
+17270	738040	紫金腰带	recipe-cost
+17271	738040	蓝水晶腰带	recipe-cost
+17272	738040	EL-XM25腰带	recipe-cost
+17281	66640	正义守护腰带	recipe-cost
+17282	311520	黎明七星腰带	recipe-cost
+17284	137640	天帷巨兽 : 戾龙重甲腰带	recipe-cost
+17285	137640	天帷巨兽 : 斩影重甲腰带	recipe-cost
+17286	145280	天帷巨兽 : 精灵的银刃重甲腰带	recipe-cost
+17287	145280	天帷巨兽 : 精灵的苍蟒重甲腰带	recipe-cost
+17288	421520	暗黑城 : 戾龙重甲腰带	recipe-cost
+17289	421520	暗黑城 : 斩影重甲腰带	recipe-cost
+17290	738040	暗黑城 : 精灵的银刃重甲腰带	recipe-cost
+17291	738040	暗黑城 : 精灵的苍蟒重甲腰带	recipe-cost
+17629	17852	蓝色日冕腰带	recipe-cost
+17632	66640	超合金虎啸腰带	recipe-cost
+17635	71697	黑玉护魂腰带	recipe-cost
+17646	311520	寂静灵魂腰带	recipe-cost
+17647	598040	幻影死神腰带	recipe-cost
+17653	66640	卡露亚的希望 - 圣日腰带	recipe-cost
+17654	311520	纯白之甲 - 谐音腰带	recipe-cost
+17656	66640	天帷巨兽 : 赤龙板甲腰带	recipe-cost
+17657	71697	天帷巨兽 : 精灵的碎魄板甲腰带	recipe-cost
+17658	311520	暗黑城 : 地夕板甲腰带	recipe-cost
+17659	598040	暗黑城 : 精灵的碎魄板甲腰带	recipe-cost
+18049	11485	炎麻短靴	recipe-cost
+18052	15452	赫顿玛尔贵族短靴	recipe-cost
+18056	89640	贤者的训练长靴	recipe-cost
+18059	83280	精灵祝福短靴	recipe-cost
+18070	335520	七星短靴	recipe-cost
+18071	335520	青龙渡海短靴	recipe-cost
+18072	335520	紫羽定魂短靴	recipe-cost
+18073	15452	伽毕斯的皓月短靴	recipe-cost
+18074	89640	引魔短靴	recipe-cost
+18075	335520	羽灵短靴	recipe-cost
+18076	616040	梦魇缚灵短靴	recipe-cost
+18077	616040	瞑想者短靴	recipe-cost
+18078	616040	锦鳞短靴	recipe-cost
+18079	616040	星纹短靴	recipe-cost
+18449	11485	罪恶布法罗长靴	recipe-cost
+18452	15452	烈焰骑士长靴	recipe-cost
+18455	111640	炎蟒长靴	recipe-cost
+18458	103280	天帷巨兽的皮短靴	recipe-cost
+18469	365520	暗袭皮靴	recipe-cost
+18470	365520	聚冥皮靴	recipe-cost
+18471	15452	赤星皮靴	recipe-cost
+18472	365520	翼影皮靴	recipe-cost
+18473	646040	傲凰皮靴	recipe-cost
+18474	646040	噬龙皮靴	recipe-cost
+18475	646040	暴风雨神皮靴	recipe-cost
+18848	49205	血灵暗咒长靴	recipe-cost
+18851	62892	大地祝福长靴	recipe-cost
+18854	130140	玄武岩长靴	recipe-cost
+18857	130280	远古冰银长靴	recipe-cost
+18868	401520	玛尔的天权短靴	recipe-cost
+18869	401520	紫金守护长靴	recipe-cost
+18870	401520	幽灵结晶长靴	recipe-cost
+18871	698040	蛊藤长靴	recipe-cost
+18872	698040	黄金战士长靴	recipe-cost
+18873	698040	蛟纹长靴	recipe-cost
+19248	13385	暗黑蛇纹长靴	recipe-cost
+19251	17852	碧玉长靴	recipe-cost
+19254	137640	闪灵长靴	recipe-cost
+19257	395280	龙鸣长靴	recipe-cost
+19268	421520	血啸长靴	recipe-cost
+19269	421520	赤霞长靴	recipe-cost
+19270	421520	鳞岩长靴	recipe-cost
+19271	738040	紫金长靴	recipe-cost
+19272	738040	蓝水晶长靴	recipe-cost
+19273	738040	EL-XM25长靴	recipe-cost
+19629	17852	蓝色日冕长靴	recipe-cost
+19632	66640	超合金虎啸长靴	recipe-cost
+19635	71697	黑玉护魂长靴	recipe-cost
+19646	311520	寂静灵魂长靴	recipe-cost
+19647	598040	幻影死神长靴	recipe-cost
+20060	27120	哥布林冥骨项坠	recipe-cost
+20063	35492	幽冥黑莲项坠	recipe-cost
+20067	142280	牛头巨兽的项坠	recipe-cost
+20070	227560	班图的冰晶项坠	recipe-cost
+20074	698040	艾力斯的星芒项坠	recipe-cost
+20075	698040	玄冰碧玉项坠	recipe-cost
+20078	1171342	天空之炎项坠	recipe-cost
+20079	1171342	贝尔玛尔之星	recipe-cost
+20120	16875	贤者的智慧项链	recipe-estimate
+20121	16875	敏者的荣誉项链	recipe-estimate
+20122	16875	强者的霸气项链	recipe-estimate
+20123	16875	守护者的意志项链	recipe-estimate
+20124	16875	斗者的信念项链	recipe-estimate
+22058	610016	学者腕套	recipe-cost
+22061	37520	琥珀手镯	recipe-cost
+22065	2488900	墨竹手镯	recipe-cost
+22068	202800	食人魔之镯	recipe-cost
+22072	695508	毒蜥之镯	recipe-cost
+22073	695508	勿忘草手镯	recipe-cost
+22076	1141554	苍蟒手镯	recipe-cost
+22077	1191554	玫瑰藤手镯	recipe-cost
+22115	16875	贤者的智慧手镯	recipe-estimate
+22116	16875	敏者的荣誉手镯	recipe-estimate
+22117	16875	强者的霸气手镯	recipe-estimate
+22118	16875	守护者的意志手镯	recipe-estimate
+22119	16875	斗者的信念手镯	recipe-estimate
+24060	557700	剜心指环	recipe-cost
+24063	23232	幽冥黑莲戒指	recipe-cost
+24067	117520	法罗湾的珍珠戒指	recipe-cost
+24070	235040	御魂之戒	recipe-cost
+24074	648514	花影之戒	recipe-cost
+24075	648514	蓝月之戒	recipe-cost
+24078	1947028	血怒指环	recipe-cost
+24079	5097028	贤者之戒	recipe-cost
+24125	16875	贤者的智慧戒指	recipe-estimate
+24126	16875	敏者的荣誉戒指	recipe-estimate
+24127	16875	强者的霸气戒指	recipe-estimate
+24128	16875	守护者的意志戒指	recipe-estimate
+24129	16875	斗者的信念戒指	recipe-estimate
+27051	73362	疾风剑	recipe-cost
+27055	128075	春阳融雪剑	recipe-cost
+27058	261937	萨乌塔的椎骨剑	recipe-cost
+27062	931600	苍月剑	recipe-cost
+27063	933600	艾米丽的银妆刀	recipe-cost
+27066	1866862	震波剑	recipe-cost
+27067	1706862	丹砂剑	recipe-cost
+27074	2249325	蓝冰弯月剑	recipe-cost
+27075	2258325	圣鹰之剑	recipe-cost
+27506	81762	千年玄铁剑	recipe-cost
+27509	274600	梅丽莎的灵夕长剑	recipe-cost
+27513	399200	芷云双影剑	recipe-cost
+27517	1428800	素喃秘影长剑	recipe-cost
+27518	1428800	血莲鸣凤剑	recipe-cost
+27522	2407600	夺命毒龙剑	recipe-cost
+27523	2357600	蓝月龙吟剑	recipe-cost
+27529	3588400	含光斩岩剑	recipe-cost
+27530	3538400	青光震兽剑	recipe-cost
+27650	73362	复仇灵魂之刀	recipe-cost
+27654	174600	卡坤的小太刀	recipe-cost
+27657	294937	恶鬼斩刀	recipe-cost
+27661	1028800	神悦	recipe-cost
+27662	1028800	斩龙刀	recipe-cost
+27665	2007600	死亡之刃	recipe-cost
+27666	2007600	白丸	recipe-cost
+27673	3188400	细雪之舞	recipe-cost
+27674	3238400	赤凰战刀	recipe-cost
+27950	82012	定神棒	recipe-cost
+27954	139600	强袭者之棒	recipe-cost
+27957	261937	空骨鱼巨棒	recipe-cost
+27961	853600	猛毒爪牙棒	recipe-cost
+27962	919600	千年玄铁棒	recipe-cost
+27965	1706862	炙焰巨棒	recipe-cost
+27966	1706862	萨乌塔的战斧柄	recipe-cost
+27973	1899325	毒蛟钉头槌	recipe-cost
+27974	1899325	千年橡木槌	recipe-cost
+28227	87342	蓝星烁芒剑	recipe-cost
+28231	280920	极光剑	recipe-cost
+28235	461840	列特的疾影剑	recipe-cost
+28239	1796560	碧影凝光剑	recipe-cost
+28246	2643120	蛇眼极光剑	recipe-cost
+28247	2593120	邪芒夺目剑	recipe-cost
+29053	73362	十夫长的手套	recipe-cost
+29057	128075	潘利尔的皮手套	recipe-cost
+29060	294937	玄铁手套	recipe-cost
+29064	853600	角斗士手套	recipe-cost
+29065	853600	炽灵手套	recipe-cost
+29068	1706862	天璇手套	recipe-cost
+29069	1866862	闪灵手套	recipe-cost
+29076	1899325	巨熊指虎	recipe-cost
+29077	1899325	蜘蛛指虎	recipe-cost
+29650	82012	凯诺的骨爪	recipe-cost
+29654	174600	汲血爪	recipe-cost
+29657	261937	沙暴之影	recipe-cost
+29661	978800	死神暗影爪	recipe-cost
+29662	978800	克洛库的利爪	recipe-cost
+29665	1850862	血玫瑰之刺	recipe-cost
+29673	1899325	玄狐之爪	recipe-cost
+29674	1899325	缚咒之爪	recipe-cost
+29948	59320	碧玉东方棍	recipe-cost
+29951	73362	鹤落东方棍	recipe-cost
+29955	128075	山魂之棍	recipe-cost
+29958	261937	咆哮者之棍	recipe-cost
+29962	853600	紫云犀角棍	recipe-cost
+29963	853600	闪雷之棍	recipe-cost
+29966	1706862	黑石雷鸣棍	recipe-cost
+29967	1838862	炎狱凤翼棍	recipe-cost
+29974	1899325	地狱暗炎棍	recipe-cost
+29975	1899325	怨灵夺命棍	recipe-cost
+30226	87342	紫红梦魇拳套	recipe-cost
+30233	306057	圣武幻象拳套	recipe-cost
+30237	1001090	贤者拳套	recipe-cost
+30238	1001090	狂沙侵袭拳套	recipe-cost
+30244	2011092	圣痕拳套	recipe-cost
+30245	2011092	风影醉魔拳套	recipe-cost
+31052	82602	柯尔特 - 火蛇	recipe-cost
+31056	174600	柯尔特 - 黑钻玄芒	recipe-cost
+31059	261937	柯尔特MK3 - 骑兵	recipe-cost
+31063	978800	柯尔特 - 猎鹰	recipe-cost
+31064	978800	柯尔特MK5 - 狂蟒	recipe-cost
+31068	1857600	柯尔特 - 和平悍卫者	recipe-cost
+31069	1857600	柯尔特MK5 - 眼镜蛇王	recipe-cost
+31075	2228400	速射左轮枪	recipe-cost
+31076	2228400	狂暴左轮枪	recipe-cost
+31350	73362	马卡罗 - PM	recipe-cost
+31354	128075	毛瑟枪 - C96	recipe-cost
+31357	274200	怨灵 - 22	recipe-cost
+31361	928800	毛瑟枪 - 77	recipe-cost
+31362	931600	冰焰 - P226	recipe-cost
+31366	1907600	疾射 - K5	recipe-cost
+31373	2588400	沙漠风暴	recipe-cost
+31374	2588400	斯巴达斯 - 诅咒	recipe-cost
+31649	73362	天界战弩	recipe-cost
+31653	174600	神赐十字弩	recipe-cost
+31656	261937	双翼之弩	recipe-cost
+31660	903800	鹰眼短弩	recipe-cost
+31661	898800	紫色诅咒	recipe-cost
+31664	1706862	七星连射弩	recipe-cost
+31665	1706862	银色三角弩	recipe-cost
+31670	1899325	惊魂手弩	recipe-cost
+31671	1899325	毒咒手弩	recipe-cost
+31950	81762	千年玄铁步枪	recipe-cost
+31954	139600	青龙	recipe-cost
+31957	261937	落星	recipe-cost
+31961	853600	烟雾突击步枪	recipe-cost
+31965	1850862	灵狐之火	recipe-cost
+31971	1899325	异域护卫步枪	recipe-cost
+31972	1899325	虚影骑士	recipe-cost
+32249	97542	暗影佣兵	recipe-cost
+32253	172575	炙炎手炮	recipe-cost
+32256	306057	光电手炮	recipe-cost
+32260	1079340	冰爆手炮	recipe-cost
+32264	2011092	尼克尔激光手炮	recipe-cost
+32265	2011092	机械驱逐者	recipe-cost
+32272	2697285	铀弹手炮	recipe-cost
+32273	2313680	梦魇汲魂手炮	recipe-cost
+33026	73362	腾龙长矛	recipe-cost
+33028	139600	弯月蛇矛	recipe-cost
+33029	261937	赤月长矛	recipe-cost
+33031	933600	鲁卡斯的逐日戟	recipe-cost
+33032	853600	玄光双刃戟	recipe-cost
+33033	1706862	圣光战矛	recipe-cost
+33034	1706862	海神三叉戟	recipe-cost
+33039	1899325	断魂战矛	recipe-cost
+33041	150000	落日穿云矛	recipe-cost
+33326	73362	银月棍	recipe-cost
+33328	174600	裂空棍	recipe-cost
+33329	261937	血狱战棍	recipe-cost
+33331	853600	雀舞棍	recipe-cost
+33332	853600	残月棍	recipe-cost
+33333	1706862	疾风棍	recipe-cost
+33334	1706862	落龙棍	recipe-cost
+33339	2196325	修多棍	recipe-cost
+33341	150000	汲魂棍	recipe-cost
+33626	81762	离火魔杖	recipe-cost
+33628	145675	花神魔杖	recipe-cost
+33629	261937	GBL教的祭祀魔杖	recipe-cost
+33631	978800	玄水魔杖	recipe-cost
+33632	978800	紫心魔杖	recipe-cost
+33633	1706862	雷光魔杖	recipe-cost
+33634	1706862	元素魔杖	recipe-cost
+33639	2249325	冰灵魔杖	recipe-cost
+33641	600000	幽灵魔杖	recipe-cost
+33927	73362	穿云法杖	recipe-cost
+33929	128075	惩恶法杖	recipe-cost
+33930	261937	禁锢法杖	recipe-cost
+33932	853600	魔斗士法杖	recipe-cost
+33933	853600	葡萄藤法杖	recipe-cost
+33934	1706862	元素法杖	recipe-cost
+33935	1706862	幽灵法杖	recipe-cost
+33940	1899325	邪念法杖	recipe-cost
+33942	450000	混沌法杖	recipe-cost
+35030	933600	玄光十字架	recipe-cost
+35033	1706862	永恒的圣灵十字架	recipe-cost
+35036	1899325	罗什巴赫家传十字架	recipe-cost
+35329	925600	红莲念珠	recipe-cost
+35332	1866862	苍雷连珠	recipe-cost
+35335	2196325	暗黑邪珠	recipe-cost
+35629	853600	狂龙图腾	recipe-cost
+35632	1706862	幽冥鬼火图腾	recipe-cost
+35635	1899325	荒野精灵图腾	recipe-cost
+35929	1001090	蓝芒巨镰	recipe-cost
+35932	2011092	幽冥黑莲战镰	recipe-cost
+35935	2297785	地狱公爵战镰	recipe-cost
+36229	853600	巨灵战斧	recipe-cost
+36232	1706862	战神巨斧	recipe-cost
+36235	1899325	裂地战斧	recipe-cost
+39352	73362	酒魂臂铠	recipe-cost
+39356	146885	塞仑的龙骨臂铠	recipe-cost
+39360	261937	蛟龙臂铠	recipe-cost
+39364	853600	冰火臂铠	recipe-cost
+39365	853600	圣光斗士臂铠	recipe-cost
+39368	1866862	雷电臂铠	recipe-cost
+39369	1706862	石巨人的铁臂铠	recipe-cost
+39376	1899325	超合金M5臂铠	recipe-cost
+39377	1899325	驱逐者臂铠	recipe-cost
+2600000	1400	下级生命灵药	workbook
+2600001	1780	下级魔力灵药	workbook
+2600002	3800	下级力量灵药	workbook
+2600003	3800	下级智力灵药	workbook
+2600004	1600	中级生命灵药	workbook
+2600005	3280	中级魔力灵药	workbook
+2600006	4000	中级力量灵药	workbook
+2600007	4000	中级智力灵药	workbook
+2600008	2500	诺顿的大师HP药剂	workbook
+2600009	2500	罗莉安的大师MP药剂	workbook
+2600010	3600	和平的呐喊	workbook
+2600011	3600	强化的命运硬币	workbook
+2600012	7800	上级生命灵药	workbook
+2600013	5400	上级魔力灵药	workbook
+2600014	4000	瞬间移动药剂	workbook
+2600015	11000	上级力量灵药	workbook
+2600016	11000	上级智力灵药	workbook
+2600017	4000	抗魔药剂	workbook
+2600018	4000	财宝猎人的药水	workbook
+2600019	8400	鹰眼药水	workbook
+2600020	4000	神圣祝福药水	workbook
+2600021	54500	精神刺激灵药	workbook
+2600022	29600	霸体护甲药水	workbook
+2600023	35000	天堂的HP药剂	workbook
+2600024	35000	天堂的MP药剂	workbook
+2600025	3600	强化之灵药	workbook
+2600026	3600	缓解疲劳之灵药	workbook
+2600027	51000	神灵的庇佑	workbook
+2600028	40000	天堂的痊愈药剂	workbook
+2600029	280	阿拉德初阶格斗家	workbook
+2600030	280	奥斯巴·格林尼达	workbook
+2600031	280	冰之塔拉库沓团员	workbook
+2600032	280	章鱼猎人	workbook
+2600033	484	疯狂囧克	workbook
+2600034	484	雷剑克鲁斯	workbook
+2600035	484	疾行者霍利奥	workbook
+2600036	484	贤智的萨姆	workbook
+2600037	484	烈炎之手波尔拉	workbook
+2600038	484	克里斯汀·罗纳尔多	workbook
+2600039	484	冻死的剑士歌拉斯	workbook
+2600040	484	爆炎里格哈文	workbook
+2600041	484	猥琐的萨摩拉纳	workbook
+2600042	484	喋喋不休宇郭	workbook
+2600043	484	暴风雪雀瑟	workbook
+2600044	484	天罗的索雅娜	workbook
+2600045	200000	臭水沟公主·帕丽丝	workbook
+2600046	50000	爆头狂人巴迪斯坦	workbook
+2600047	15000	死亡之纳特亚	workbook
+2600048	90000	疯癫的莉莉	workbook
+2600049	120000	长三郎	workbook
+2600050	150000	希苏拉	workbook
+2600051	55000	G.S.D	workbook
+2600052	20000	飓风博尔赫	workbook
+2600053	65000	阿甘左	workbook
+2600065	75000	强化的命运硬币 制作图	workbook
+2600068	484	瞬间移动药剂 制作图	workbook
+2600074	125000	神圣祝福药水 制作图	workbook
+2600075	484	精神刺激灵药 制作图	workbook
+2600080	190000	缓解疲劳之灵药 制作图	workbook
+2600081	484	神灵的庇佑 制作图	workbook
+2600154	30000	德利拉	workbook
+2600182	207472	冰雪女王洛丝 卷轴 : 冰属性强化 +9	workbook
+2600183	207472	范哲利斯 卷轴 : MP MAX +210	workbook
+2600184	207472	犬使摩震 卷轴 : 体力 +15	workbook
+2600185	207472	牛头统帅 卷轴 : 力量 +15	workbook
+2600186	207472	火箭侠 卷轴 : HP MAX +210	workbook
+2600187	207472	魔雷者麦瑟·莫纳亨 卷轴 : 精神 +15	workbook
+2600188	207472	骷髅凯恩 卷轴 : 暗属性强化 +9	workbook
+2600189	207472	纵火犯本汀克 卷轴 : 火属性强化 +9	workbook
+2600190	207472	狂乱的伪装者 卷轴 : 魔法攻击力 +15	workbook
+2600191	207472	机动队长苏雷德 卷轴 : 僵直度 +105	workbook
+2600192	207472	莫格尼斯 卷轴 : 光属性强化 +9	workbook
+2600193	207472	比特·伯斯提 卷轴 : 物理攻击力 +15	workbook
+2600194	207472	守护者沃利 卷轴 : 智力 +15	workbook
+2600195	1007472	布万加 卷轴 : 精神 +20	workbook
+2600196	1007472	锤王波罗丁 卷轴 : MP MAX +280	workbook
+2600197	1007472	牛头械王 卷轴 : 火属性强化 +12	workbook
+2600198	1007472	无头骑士 卷轴 : 僵直度 +140	workbook
+2600199	1007472	虫王戮蛊 卷轴 : 物理攻击力 +20	workbook
+2600200	1007472	魔剑阿波菲斯 卷轴 : 暗属性强化 +12	workbook
+2600201	1007472	冰龙斯卡萨 卷轴 : 冰属性强化 +12	workbook
+2600202	1007472	狄瑞吉的幻影 卷轴 : 智力 +20	workbook
+2600203	1007472	暴戾搜捕团祭司诺比斯 卷轴 : 体力 +20	workbook
+2600204	1007472	GT-9600 卷轴 : HP MAX +280	workbook
+2600205	1007472	贝里斯克 卷轴 : 光属性强化 +12	workbook
+2600206	1007472	杰森·格里克 卷轴 : 魔法攻击力 +20	workbook
+2600207	1007472	哥布林王高格 卷轴 : 力量 +20	workbook
+2600222	12007472	光之城主赛格哈特 卷轴 : 光属性	workbook
+2600228	3007472	长脚罗特斯 卷轴 : 力量 +17	workbook
+2600233	1007472	邪龙斯皮兹头部 卷轴 : 魔法暴击率 +3%	workbook
+2600236	1507472	魔笛使者皮特 卷轴 : 智力 +17	workbook
+2600239	484	炎猫妖 卷轴 : 通用技能 +Lv.1	workbook
+2600240	484	梦幻师 卷轴 : 通用技能 +Lv.1	workbook
+2600241	484	驯兽者伽罗华 卷轴 : 圣职者技能 +Lv.1	workbook
+2600242	484	尚武者伦茨 卷轴 : 神枪手技能 +Lv.1	workbook
+2600243	484	魔法变异者霍伊恩 卷轴 : 魔法师技能 +Lv.1	workbook
+2600244	484	怪力变异者波杰斯 卷轴 : 鬼剑士技能 +Lv.1	workbook
+2600245	484	幻影变异者欧克瑟 卷轴 : 格斗家技能 +Lv.1	workbook
+2600246	484	史莱姆王 卷轴 : 僵直度 +20， 硬直 +20	workbook
+2600247	484	地狱哥布林直升机 卷轴 : 体力 +5， 精神 +5	workbook
+2600248	484	卡姆拉 卷轴 : HP MAX +105， MP MAX +105	workbook
+2600249	484	泽忒斯 卷轴 : 物理攻击力 +7， 魔法攻击力 +7	workbook
+2600250	484	阿加雷斯 卷轴 : 力量 +10， 智力 +10	workbook
+2600294	12007472	光之城主赛格哈特的宝珠	workbook
+2600295	3007472	长脚罗特斯的宝珠	workbook
+2600296	484	邪龙斯皮兹的宝珠	workbook
+2600297	1507472	魔笛使者皮特的宝珠	workbook
+2600298	10007472	烈焰彼诺修的宝珠	workbook
+2600299	207472	黄金巨人普拉塔尼的宝珠	workbook
+2600300	2007472	巨树守护者罗丁的宝珠	workbook
+2600301	207472	怨恨之摩根的宝珠	workbook
+2600302	807472	冰齿沙凡特的宝珠	workbook
+2600303	207472	犬人哈多的宝珠	workbook
+2600304	15472	十夫长的宝珠	workbook
+2600305	15472	牛头巨兽的宝珠	workbook
+2600306	15472	岩石人偶师的宝珠	workbook
+2600307	15472	夜视镜卡格的宝珠	workbook
+2600308	15472	GBL教神官的宝珠	workbook
+2600309	15472	火焰龙头炮的宝珠	workbook
+2600310	15472	吞灵者的宝珠	workbook
+2600311	15472	班图女战士的宝珠	workbook
+2600312	15472	疯狂盗匪的宝珠	workbook
+2600313	8472	青哥布林的宝珠	workbook
+2600314	8472	猫妖的宝珠	workbook
+2600315	8472	牛头护卫的宝珠	workbook
+2600316	8472	龙人的宝珠	workbook
+2600317	8472	爆弹卡格的宝珠	workbook
+2600318	8472	斧之驱逐者的宝珠	workbook
+2600319	8472	夜叉的宝珠	workbook
+2600320	8472	GBL教信徒的宝珠	workbook
+2600321	8472	章鱼怪的宝珠	workbook
+2600322	8472	蜘蛛的宝珠	workbook
+2600323	8472	暗精灵护卫的宝珠	workbook
+2600324	8472	摩震的猎犬的宝珠	workbook
+2600325	1150	EX多尼尔的宝珠	card-estimate
+2600326	8472	巨型黑章鱼的宝珠	workbook
+2600327	8472	审判者马塞尔的宝珠	workbook
+2600328	1150	雪崩拉比纳的宝珠	card-estimate
+2600329	1150	魔女莉斯的宝珠	card-estimate
+2600330	1150	歌利亚的宝珠	card-estimate
+2600331	8472	GBL巨像的宝珠	workbook
+2600332	484	罗特斯的孵化宝珠	workbook
+2600333	8472	毒葡萄艾米迪的宝珠	workbook
+2600334	8472	老鼠商人洛克沙的宝珠	workbook
+2600335	484	诡异的念动力宝珠	workbook
+2600336	1150	奈普·克拉斯的宝珠	card-estimate
+2600337	8472	辅修师斯佩特的宝珠	workbook
+2600338	9200	艾克洛索的宝珠	card-estimate
+2600339	9200	寒冰巨人利库的宝珠	card-estimate
+2600340	15472	泰坦的宝珠	workbook
+2600341	9200	塞斯奇的宝珠	card-estimate
+2600342	15472	莱里特·拉里的宝珠	workbook
+2600343	484	希特拉克的宝珠	workbook
+2600344	15472	伊沙杜拉的宝珠	workbook
+2600345	9200	炎之古拉德的宝珠	card-estimate
+2600346	15472	倔强的哈尼克的宝珠	workbook
+2600347	9200	沉默的亨普利的宝珠	card-estimate
+2600348	15472	漫游者麦吉的宝珠	workbook
+2600349	15472	北极风纳斯拉的宝珠	workbook
+2600350	15472	前锋卫队长波西克的宝珠	workbook
+2600351	230000	冰雪女王洛丝的宝珠	card-estimate
+2600352	207472	范哲利斯的宝珠	workbook
+2600353	207472	犬使摩震的宝珠	workbook
+2600354	207472	牛头统帅的宝珠	workbook
+2600355	207472	火箭侠的宝珠	workbook
+2600356	207472	魔雷者麦瑟·莫纳亨的宝珠	workbook
+2600357	230000	骷髅凯恩的宝珠	card-estimate
+2600358	230000	纵火犯本汀克的宝珠	card-estimate
+2600359	207472	狂乱的伪装者的宝珠	workbook
+2600360	230000	机动队长苏雷德的宝珠	card-estimate
+2600361	230000	莫格尼斯的宝珠	card-estimate
+2600362	207472	比特·伯斯提的宝珠	workbook
+2600363	207472	守护者沃利的宝珠	workbook
+2600364	1007472	布万加的宝珠	workbook
+2600365	1007472	锤王波罗丁的宝珠	workbook
+2600366	1150000	牛头械王的宝珠	card-estimate
+2600367	1150000	无头骑士的宝珠	card-estimate
+2600368	1007472	虫王戮蛊的宝珠	workbook
+2600369	1150000	魔剑阿波菲斯的宝珠	card-estimate
+2600370	1150000	冰龙斯卡萨的宝珠	card-estimate
+2600371	1007472	狄瑞吉的幻影的宝珠	workbook
+2600372	1007472	暴戾搜捕团祭司诺比斯的宝珠	workbook
+2600373	1007472	GT-9600的宝珠	workbook
+2600374	1150000	贝里斯克的宝珠	card-estimate
+2600375	1007472	杰森·格里克的宝珠	workbook
+2600376	1007472	哥布林王高格的宝珠	workbook
+2610001	240	营养蘑菇	workbook
+2610002	1800	蜂蜜	workbook
+2610003	600	天然奶酪	workbook
+2610004	240	亮丽的郁金香	workbook
+2610005	100	香霉菌	workbook
+2610006	240	璀璨玫瑰	workbook
+2610007	790	魔法珍珠	workbook
+2610008	690	粗蒜	workbook
+2610009	240	猛兽的利齿	workbook
+2610010	1750	辣椒	workbook
+2610011	1500	野山参	workbook
+2610012	500	干燥的水仙花	workbook
+2610013	2600	厚实的肉块	workbook
+2610014	750	木瓜	workbook
+2610015	650	五彩珊瑚碎片	workbook
+2610016	240	怪兽的角	workbook
+2610017	100	黑橡果	workbook
+2610018	1100	鲸须	workbook
+2610019	700	怪异的蛋	workbook
+2610020	1500	白萝卜	workbook
+2610021	1700	蜘蛛蘑菇	workbook
+2610022	240	鹳的翅膀	workbook
+2610023	5300	香瓜	workbook
+2610024	3100	生命之息	workbook
+2610025	3500	龙之心	workbook
+2610026	6500	百年野参	workbook
+2610027	4000	黄金粉末	workbook
+2610028	4000	海龟壳	workbook
+2610029	2100	神之印章	workbook
+2610030	4200	魔力结晶	workbook
+2610031	8000	初级蛋白油	workbook
+2610032	11000	中级蛋白油	workbook
+2610033	14700	上级蛋白油	workbook
+2610034	8000	黑色魔力的产物	workbook
+2610035	7500	白色魔力的产物	workbook
+2610036	10000	红色魔力的产物	workbook
+2610037	8000	蓝色魔力的产物	workbook
+2610038	240	无色魔力的产物	workbook
+2610039	2000	平凡的灵魂精髓	workbook
+2610040	30000	淬炼的灵魂精髓	workbook
+2610041	18000	强韧的灵魂精髓	workbook
+2610042	200	平凡的冒险家灵魂	workbook
+2610043	9000	淬炼的冒险家灵魂	workbook
+2610044	4500	强韧的冒险家灵魂	workbook
+2680010	130545	食人魔之镯	recipe-estimate
+2680037	1000	落星	recipe-estimate
