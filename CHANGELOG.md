@@ -1,5 +1,10 @@
 # Changes
 
+## v2.6.0-preview.68 · 2026-12-09
+
+- 炽星魔盒新增雷米的援助和亚米、哈艮地、玛巴斯三种宠物蛋。每次开启消耗 4 把魔锤。
+- Added Remy's Touch and the Amy, Haagenti, and Marbas pet eggs to the standard Amazing Box. Each box uses four hammers.
+
 ## v2.6.0-preview.67 · 2026-12-09
 
 - 拍卖上架时优先填入最近一笔实际成交价。没有成交记录时，使用道具参考价或当前假人拍卖报价，价格仍可手动修改。

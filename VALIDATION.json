@@ -1,7 +1,7 @@
 {
-  "version": "2.6.0-preview.67",
-  "checkedOn": "2026-12-08, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.67",
+  "version": "2.6.0-preview.68",
+  "checkedOn": "2026-12-09, Windows 11",
+  "automatedTestsCheckedIn": "2.6.0-preview.68",
   "automatedTestsPassed": 189,
   "automatedTestsSkipped": 9,
   "preview56Checks": {
@@ -1192,6 +1192,21 @@
       "passed": 182,
       "skipped": 9
     }
+  },
+  "amazingBox20261209": {
+    "item": 200,
+    "hammer": 201,
+    "hammersPerBox": 4,
+    "drawsPerBox": 3,
+    "addedRewardItems": [
+      8,
+      63014,
+      63016,
+      63024
+    ],
+    "clientScriptSha256": "7fcdbd7a26dbbf47032770f3c7fd503153c134e80817fa7d1082b19f7dcfc469",
+    "serverScriptSha256": "959d6ba6f07643381248cb0cdfdc1e036b0ec64739d329dd6953e77baf4b9e19",
+    "combatLibrarySha256": "4a0e55675d46e71fecb4693bbc4ea2dc3d8979df6991a419f15ace6eb6593afd"
   },
   "auctionFollowup20261209": {
     "buybackRangePercentInclusive": [80, 120],
