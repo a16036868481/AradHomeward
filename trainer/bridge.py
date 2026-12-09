@@ -19,6 +19,7 @@ from runtime_compat import to_thread
 from town_access import STARTER_TOWN, restore_saved_town, town_access
 from save_paths import database_path, save_directory
 from market_view import MarketViewSettings, MerchantView
+from market_pricing import auction_unit_price
 from town_scene import TownSceneGuard
 from dungeon_permissions import visible_permissions
 from dungeon_clear_recovery import DungeonClearRecovery
@@ -59,6 +60,7 @@ MOVE_ITEMSPACE = 19
 SORT_ITEM = 20
 MAIL_EXTRACT_ITEM = 98
 MAIL_CHANGE_STATE = 144
+AUCTION_ASK_AVERAGE_PRICE = 192
 INVENTORY_COMMANDS = {MOVE_ITEMSPACE, SORT_ITEM, MAIL_EXTRACT_ITEM, MAIL_CHANGE_STATE}
 ITEM_LOCK_LIST = 270
 REQUEST_ITEM_UNLOCK = 287
@@ -374,12 +376,32 @@ class Session:
             body = kagon_event.hide_quests(body, kagon_event.quest_list(body))
         return struct.pack('<BHI', 0, ACCEPTABLE_QUEST_LIST, 7 + len(body)) + body.translate(ENC)
 
+    async def auction_quote(self, encrypted):
+        if not self.character_id or self.in_dungeon or len(encrypted) != 16:
+            return False
+        body = aes(encrypted)
+        item, grade = struct.unpack_from('<IB', body)
+        if not item or grade > 31 or any(body[5:]):
+            return False
+        try:
+            price = await to_thread(auction_unit_price, DB, item, grade, int(time.time()))
+        except sqlite3.Error:
+            # Native quotes remain available during initial market setup.
+            return False
+        if price is None:
+            return False
+        await self.send_to_client(reply(AUCTION_ASK_AVERAGE_PRICE, struct.pack('<BI', 1, price)))
+        self.injecting = True
+        return True
+
     async def from_client(self):
         while True:
             h=await self.reader.readexactly(13); length=u32(h,3)
             if not 13<=length<=4*1024*1024: raise ValueError('command length')
             encrypted=await self.reader.readexactly(length-13)
             frame_type, id = struct.unpack_from('<BH', h)
+            if frame_type == 1 and id == AUCTION_ASK_AVERAGE_PRICE and await self.auction_quote(encrypted):
+                continue
             if frame_type == 1 and id == EXIT_ACTION and self.tower_exit.waiting and len(encrypted) == 16:
                 body = aes(encrypted)
                 if not any(body[2:]) and self.tower_exit.defer(body[:2]):

@@ -19,7 +19,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("阿拉德·归途 · 启动检查")]
 [assembly: AssemblyCompany("eirros")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 eirros. All rights reserved.")]
-[assembly: AssemblyVersion("2.6.0.66")]
+[assembly: AssemblyVersion("2.6.0.67")]
 
 internal static class StartupDiagnostics
 {

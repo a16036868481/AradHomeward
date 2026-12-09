@@ -4,11 +4,11 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.66)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.67)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-**v2.6.0-preview.66** 按道具参考价格调整假人摊位和拍卖行供货价，并加入符合条件的玩家挂单自动收购。 [验证记录](VALIDATION.json)
+**v2.6.0-preview.67** 上架时按最近实际成交价自动填价，没有成交记录时使用可用的市场参考价。系统收购范围调整为参考价的 ±20%，同时调整了两种埃菲尔药剂的定价。 [验证记录](VALIDATION.json)
 
-`AradHomeward-v2.6.0-preview.66-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页还提供 preview.65 标准版的增量更新包和 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.67-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页还提供 preview.66 标准版的增量更新包和 Windows 7 SP1 64 位兼容测试包。
 
 退出游戏并等待后台服务关闭后，可将新版完整包直接解压覆盖旧目录。新版包不包含活动存档；首次启动会备份并迁移旧存档到根目录的 `saves`。双击最外层的 `AradHomeward.exe` 启动。
 

@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.66",
+  "version": "2.6.0-preview.67",
   "checkedOn": "2026-12-08, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.66",
-  "automatedTestsPassed": 188,
+  "automatedTestsCheckedIn": "2.6.0-preview.67",
+  "automatedTestsPassed": 189,
   "automatedTestsSkipped": 9,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
@@ -1192,6 +1192,14 @@
       "passed": 182,
       "skipped": 9
     }
+  },
+  "auctionFollowup20261209": {
+    "buybackRangePercentInclusive": [80, 120],
+    "referencePotionPrices": {"1118": 13333, "1119": 11667},
+    "serverSha256": "0e797e623d73a9fbaac4c7c144d4072188f3977b3126718175827ef3490dfdb2",
+    "bridgeSha256": "c17c91630b9f8d324e5f9aaf40a48843e300e64fc8ec7098ff99c04784115b79",
+    "workerSha256": "2c41db3e046732a35861bef80d5e04217b1d1aeba0dec2004ee0f1dbef5c6942",
+    "referenceSha256": "ea63864cee539f0dfaded1816378ae9805f08416d35f4b43927b8d02d2f76cb6"
   },
   "marketPricing20261208": {
     "testHost": "Windows 11",

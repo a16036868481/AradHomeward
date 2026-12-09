@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.67 · 2026-12-09
+
+- 拍卖上架时优先填入最近一笔实际成交价。没有成交记录时，使用道具参考价或当前假人拍卖报价，价格仍可手动修改。
+- 普通无人出价的挂单，一口价在参考整单价的 80% 到 120%（含两端）时可被系统收购。系统收购成交不影响下一笔参考价。
+- 埃菲尔的救急药调整为 13,333 金币，埃菲尔的魔力药调整为 11,667 金币。
+- Improved auction price suggestions, expanded buybacks to 80–120% of the reference lot price, and updated the two Elffe potion prices.
+
 ## v2.6.0-preview.66 · 2026-12-08
 
 - 用编号和名称核对了 1,939 条参考单价，并调整假人摊位和拍卖行供货价格。摊位按显示单价和实购数量扣款。
