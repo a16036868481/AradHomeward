@@ -52,6 +52,7 @@ KAGON_QUEST_COMMANDS = {ACCEPT_QUEST, SET_QUEST_TRIGGER, FINISH_QUEST}
 PET_EVOLUTION_REWARD = 10
 CHARACTER_INFO = 2
 DUNGEON_PERMISSIONS = 5
+DUNGEON_PICKUP = 39
 CREATURE_EXPERIENCE = 102
 CREATURE_ITEM_LIST = 105
 ITEM_LIST = 13
@@ -91,6 +92,20 @@ def notification(id,body):
 
 def reply(opcode, body):
     return struct.pack('<BHI', 1, opcode, 7 + len(body)) + body.translate(ENC)
+
+
+def skip_uncontested_pickup_roll(body, actor):
+    # Item notices have 13 data bytes followed by the native eight-byte tail.
+    # Gold uses a separate, longer format with per-member currency amounts.
+    if len(body) != 21 or not 0 < actor < 65535:
+        return body
+    _, picker, dice, winner, slot, flags = struct.unpack_from('<HH4sHHB', body)
+    if (picker == winner == actor and slot != 65535 and flags == 0
+            and dice.count(b'\0') == 3 and max(dice) < 100):
+        # The server already awarded the item. An uncontested roll only
+        # makes the receiving client wait through the dice animation.
+        return body[:4] + bytes(4) + body[8:]
+    return body
 
 
 def inventory_body(space, rows, capacity=8):
@@ -699,6 +714,11 @@ class Session:
                         before = adjusted
                         encrypted = adjusted.translate(ENC)
                         h = struct.pack('<BHI', type, id, 7 + len(encrypted))
+                if id == DUNGEON_PICKUP and self.in_dungeon:
+                    pickup = skip_uncontested_pickup_roll(before, self.actor_id)
+                    if pickup is not before:
+                        before = pickup
+                        encrypted = pickup.translate(ENC)
                 recovery = self.clear_recovery.observe(id, before)
                 if recovery is not None:
                     self.clear_recovery_task = asyncio.create_task(self.recover_boss_clear(recovery))

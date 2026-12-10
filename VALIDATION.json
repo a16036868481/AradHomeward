@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.68",
-  "checkedOn": "2026-12-09, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.68",
-  "automatedTestsPassed": 189,
+  "version": "2.6.0-preview.69",
+  "checkedOn": "2026-12-10, Windows 11",
+  "automatedTestsCheckedIn": "2.6.0-preview.69",
+  "automatedTestsPassed": 192,
   "automatedTestsSkipped": 9,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
@@ -1192,6 +1192,18 @@
       "passed": 182,
       "skipped": 9
     }
+  },
+  "groupFeedback20261210": {
+    "testHost": "Windows 11",
+    "testedDungeon": 25,
+    "aiTeammatesPerGroup": 3,
+    "uncontestedLootRollSkipped": true,
+    "inventoryIncreaseVerified": true,
+    "contestedRollPreservedInRegressionTest": true,
+    "firstSpineClientCrashReproducedDuringRoomTransition": true,
+    "frameContextGuardX86TestsPassed": true,
+    "bridgeSha256": "2adf5142ce6e13082e864f8f63712fa259a646b3c2244cf00c82ea60ed830fe7",
+    "clientRuntimeSha256": "58d112daa824c6380c8a4817202ff1d918d200dc3006ab931ca727e92855f338"
   },
   "amazingBox20261209": {
     "item": 200,

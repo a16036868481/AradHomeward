@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.69 · 2026-12-10
+
+- 修复副本换房时，客户端访问已失效的界面数据而闪退的问题。
+- 修复带假人刷图时，掉落只有一名玩家参与分配却仍需等待掷骰的问题。多人参与时按原规则分配。
+- Fixed a client crash caused by invalid UI context during a dungeon room transition. Uncontested dungeon drops skip the dice animation.
+
 ## v2.6.0-preview.68 · 2026-12-09
 
 - 炽星魔盒新增雷米的援助和亚米、哈艮地、玛巴斯三种宠物蛋。每次开启消耗 4 把魔锤。

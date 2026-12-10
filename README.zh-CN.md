@@ -4,11 +4,11 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.68)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.69)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-**v2.6.0-preview.68** 炽星魔盒补入雷米的援助和亚米、哈艮地、玛巴斯三种宠物蛋。包含拍卖上架自动填价和参考价 ±20% 的系统收购规则。 [验证记录](VALIDATION.json)
+**v2.6.0-preview.69** 修复副本换房时的一处客户端闪退。道具只有一名玩家参与分配时，直接拾取并跳过掷骰等待。 [验证记录](VALIDATION.json)
 
-`AradHomeward-v2.6.0-preview.68-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页还提供 preview.67 标准版的增量更新包和 Windows 7 SP1 64 位兼容测试包。
+`AradHomeward-v2.6.0-preview.69-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页还提供 preview.68 标准版的增量更新包和 Windows 7 SP1 64 位兼容测试包。
 
 退出游戏并等待后台服务关闭后，可将新版完整包直接解压覆盖旧目录。新版包不包含活动存档；首次启动会备份并迁移旧存档到根目录的 `saves`。双击最外层的 `AradHomeward.exe` 启动。
 

@@ -4,11 +4,11 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.68)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.69)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
 
-**v2.6.0-preview.68** Adds Remy’s Touch and the Amy, Haagenti, and Marbas pet eggs to the standard Amazing Box. Auction price suggestions and the ±20% buyback range are included. [Validation / 验证记录](VALIDATION.json)
+**v2.6.0-preview.69** Fixes a dungeon room-transition crash and skips the loot roll when only one player is eligible for the item. [Validation / 验证记录](VALIDATION.json)
 
-`AradHomeward-v2.6.0-preview.68-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release has an incremental update for the preview.67 standard package and a separate Windows 7 SP1 x64 compatibility test package.
+`AradHomeward-v2.6.0-preview.69-win-x64.zip` is the full Windows 10 and 11 package with the game, local server, native editor and LAN rooms. The same release has an incremental update for the preview.68 standard package and a separate Windows 7 SP1 x64 compatibility test package.
 
 Close the game and its services before extracting the new full ZIP over an existing installation. Active saves are excluded from the ZIP. The first launch backs up and migrates legacy saves into the top-level `saves` folder. Open `AradHomeward.exe` in the top-level folder.
 

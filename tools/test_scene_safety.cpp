@@ -40,6 +40,28 @@ static void Check(void* parent, BYTE* output, int expected)
     assert((beforeFlags & 0x8d5) == (afterFlags & 0x8d5));
 }
 
+static void CheckFrameContext(const void* context, DWORD expected)
+{
+    DWORD beforeStack, afterStack, actual, restoredContext, restoredEdx, flags;
+    __asm
+    {
+        mov ecx, context
+        mov edx, 12345678h
+        mov beforeStack, esp
+        call AradSceneSafety::ReadOptionalFrameContext
+        pushfd
+        pop flags
+        mov afterStack, esp
+        mov actual, eax
+        mov restoredContext, ecx
+        mov restoredEdx, edx
+    }
+    assert(beforeStack == afterStack);
+    assert(restoredContext == reinterpret_cast<DWORD>(context) && restoredEdx == 0x12345678);
+    assert(actual == expected);
+    assert(((flags & 0x40) != 0) == (expected == 0));
+}
+
 int main()
 {
     AradSceneSafety::resumeContextCopy = reinterpret_cast<DWORD>(&NormalResume);
@@ -62,5 +84,18 @@ int main()
     assert(AradSceneSafety::Matches(signature, AradSceneSafety::skipSignature));
     signature[1] ^= 1;
     assert(!AradSceneSafety::Matches(signature, AradSceneSafety::skipSignature));
+    AradSceneSafety::resumeFrameContext = reinterpret_cast<DWORD>(&NormalResume);
+    DWORD frameContext[9] = {};
+    CheckFrameContext(frameContext, 0);
+    frameContext[8] = 0x56781234;
+    CheckFrameContext(frameContext, frameContext[8]);
+    CheckFrameContext(nullptr, 0);
+    CheckFrameContext(reinterpret_cast<void*>(0x479c), 0);
+    void* inaccessible = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS);
+    assert(inaccessible);
+    CheckFrameContext(inaccessible, 0);
+    assert(VirtualFree(inaccessible, 0, MEM_RELEASE));
+    assert(AradSceneSafety::skippedFrameContexts == 3);
     std::puts("scene context guard: missing child, valid value, zero value, stack, flags and signature checks passed");
+    std::puts("frame context guard: valid, absent, invalid and inaccessible pointers preserved the native branch");
 }
