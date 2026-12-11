@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.71 · 2026-12-11
+
+- 修改器「游戏玩法 → 任务管理」增加「全选本页」和「清空选择」。已完成的任务自动跳过，翻页保留勾选与所选奖励，并显示本页之外已选的数量。
+- 每批最多 100 项，选满后提示分批选择。确认前可以逐条取消，提交后刷新列表会清掉上一批勾选。
+- The trainer can select unfinished quests on the current page, keep reward choices across pages and clear all picks. Each batch requires confirmation and is capped at 100 quests.
+
 ## v2.6.0-preview.70 · 2026-12-11
 
 - 减少端口扫描、活动读取和摊位刷新引起的等待，改善拾取、接交任务和切换城镇时的响应。

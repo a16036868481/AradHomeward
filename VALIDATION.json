@@ -1,9 +1,41 @@
 {
-  "version": "2.6.0-preview.70",
+  "version": "2.6.0-preview.71",
   "checkedOn": "2026-12-11, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.70",
+  "automatedTestsCheckedIn": "2.6.0-preview.71",
   "automatedTestsPassed": 196,
   "automatedTestsSkipped": 9,
+  "questSelection20261211": {
+    "testHost": "Windows 11",
+    "updateFrom": [
+      "2.6.0-preview.69",
+      "2.6.0-preview.70"
+    ],
+    "trainerSha256": {
+      "standard": "489c77bd610564827be5162d2f6ff5ce0e1b01b64ae795d3f6b25a011edbc6c0",
+      "win7": "a283b22db2f60cf45f079b25069d1a9feb282615162a99de45299ae9cec71531"
+    },
+    "maxPerBatch": 100,
+    "standardUI": {
+      "filteredRows": 9,
+      "selected": 9,
+      "afterDeselect": 8,
+      "confirmationCount": 8,
+      "cancelPreservedSelection": true,
+      "unchangedQuestRecords": true,
+      "crossPageLimitChecked": true,
+      "cleared": 0
+    },
+    "gridChecksBothBuilds": [
+      "completed and empty pages",
+      "reward index after page change",
+      "50 and 200 row pages",
+      "selection limit and refill",
+      "empty selection after reload",
+      "retry payload retained"
+    ],
+    "independentWindows7HostTested": false,
+    "independentWindows10HostTested": false
+  },
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
     "unitTestsPassed": 64,

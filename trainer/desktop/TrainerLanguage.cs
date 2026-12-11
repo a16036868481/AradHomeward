@@ -65,6 +65,10 @@ namespace Dnf60Desktop
         private static readonly string[] supported={"zh-Hans","zh-Hant","en-US","ja-JP","ko-KR"};
         private static readonly string[][] builtInUiText =
         {
+            new[] { "已选 {0} / {1} 项", "已選 {0} / {1} 項", "Selected {0} / {1}", "{0} / {1} 件を選択中", "{0} / {1}개 선택" },
+            new[] { "其中 {0} 项不在本页", "其中 {0} 項不在本頁", "{0} selected elsewhere", "うち {0} 件はこのページ外", "다른 페이지에서 {0}개 선택" },
+            new[] { "本批已满，剩余任务请分批选择。", "本批已滿，剩餘任務請分批選擇。", "Batch full. Select the rest in another batch.", "上限に達しました。残りは次の一括操作で選択してください。", "한도에 도달했습니다. 나머지는 다음에 선택하세요." },
+            new[] { "为当前角色完成选中的 {0} 个任务并结算奖励？职业任务可能改变职业。", "為目前角色完成選取的 {0} 個任務並結算獎勵？職業任務可能改變職業。", "Complete {0} selected quests and grant the rewards to this character? Class quests may change their class.", "このキャラクターで選択した {0} 件のクエストを完了し、報酬を受け取りますか？ 転職クエストで職業が変わる場合があります。", "현재 캐릭터의 선택한 퀘스트 {0}개를 완료하고 보상을 받으시겠습니까? 전직 퀘스트로 직업이 바뀔 수 있습니다." },
             new[] { "商人位置查询", "商人位置查詢", "Merchant locations", "商人の場所", "상인 위치" },
             new[] { "搜索商品、编号、商人或地图", "搜尋商品、編號、商人或地圖", "Search goods, ID, merchant or map", "商品・番号・商人・マップを検索", "상품, 번호, 상인 또는 지도 검색" },
             new[] { "商人分类", "商人分類", "Merchant category", "商人の種類", "상인 분류" },
