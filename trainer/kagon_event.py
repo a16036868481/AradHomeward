@@ -7,7 +7,18 @@ EVENT_ID = 60001
 GIFT_QUEST = 24000
 MIN_LEVEL = 25
 COUPONS = (2680504, 2680697)
-GIFT_BOX = 2680493
+GIFT_LEVEL = 5
+# Indexed by the native base job. The previous, class-independent offer was
+# 24000, followed by the fourteen repeatable coupon quests.
+GIFTS = (
+    (24000, 'swordman', 2680478),
+    (24015, 'fighter', 2680479),
+    (24016, 'gunner', 2680480),
+    (24017, 'mage', 2680482),
+    (24018, 'priest', 2680481),
+    (24019, 'at gunner', 2680699),
+    (24020, 'thief', 2680483),
+)
 # Use the existing growth weapons usable by the full base class.
 WEAPONS = {
     'swordman': (2681196, 2681197, 2681198, 2681199),
@@ -23,9 +34,33 @@ EXCHANGES = {
     for job_index, (job, rewards) in enumerate(WEAPONS.items())
     for coupon_index, coupon in enumerate(COUPONS)
 }
-QUESTS = frozenset(EXCHANGES) | {GIFT_QUEST}
+QUESTS = frozenset(EXCHANGES).union(quest for quest, _, _ in GIFTS)
 MAX_TIMESTAMP = 253402300799
 TABLE = 'dnf60_kagon_weapon_event'
+
+
+def migrate_gift(db, character, job):
+    """Move only this character's former one-time offer before native login."""
+    if not 0 < job < len(GIFTS):
+        return
+    current = GIFTS[job][0]
+    ids = (character, GIFT_QUEST, current)
+    completed = db.execute('''SELECT quest_id FROM character_completed_quests
+        WHERE character_id=? AND quest_id IN (?,?)''', ids).fetchall()
+    active = db.execute('''SELECT quest_id FROM character_quests
+        WHERE character_id=? AND quest_id IN (?,?)''', ids).fetchall()
+    if not any(row[0] == GIFT_QUEST for row in completed + active):
+        return
+    # A completed quest always wins if an imported save contains both states.
+    if completed:
+        db.execute('INSERT OR IGNORE INTO character_completed_quests(character_id,quest_id) VALUES(?,?)',
+                   (character, current))
+        db.execute('DELETE FROM character_completed_quests WHERE character_id=? AND quest_id=?', ids[:2])
+        db.execute('DELETE FROM character_quests WHERE character_id=? AND quest_id IN (?,?)', ids)
+    else:
+        db.execute('UPDATE OR IGNORE character_quests SET quest_id=? WHERE character_id=? AND quest_id=?',
+                   (current, character, GIFT_QUEST))
+        db.execute('DELETE FROM character_quests WHERE character_id=? AND quest_id=?', ids[:2])
 
 
 def schedule(db):

@@ -635,7 +635,14 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/admin/runtime':return self.send(200,ADMIN.runtime())
             if p=='/api/admin/log':return self.send(200,ADMIN.log(q.get('name','游戏服务')))
             if p=='/api/admin/download':return self.send(200,ADMIN.download(q['name']),'application/octet-stream')
-            if p=='/api/status':return self.send(200,{'helperVersion':HELPER_VERSION,'bridge':BRIDGE.status(),'online':list(online_ids()),'uptime':int(time.time()-STARTED)})
+            if p == '/api/status':
+                state = BRIDGE.status()
+                # The trainer polls one selected character. A live channel already
+                # proves that role is online, so avoid another native roster scan.
+                selected = int(q.get('role', 0))
+                online = [selected] if selected in state['characters'] else list(online_ids())
+                return self.send(200, {'helperVersion': HELPER_VERSION, 'bridge': state,
+                                       'online': online, 'uptime': int(time.time()-STARTED)})
             if p=='/api/roles':
                 text=q.get('q','')[:100]
                 account_id=PROFILES.selected_account_id()

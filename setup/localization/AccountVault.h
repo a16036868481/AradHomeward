@@ -1,6 +1,8 @@
 // Copyright (c) 2026 eirros. All rights reserved.
 #pragma once
 
+namespace AradMailbox { static void Observe(const BYTE* packet); }
+
 namespace AradAccountVault
 {
     using namespace AradGameSettings;
@@ -96,6 +98,7 @@ namespace AradAccountVault
     {
         BYTE original[AradCompanionDoors::originalCapacity];
         packet = AradCompanionDoors::Observe(packet, original);
+        AradMailbox::Observe(packet);
         DWORD serial = 0;
         bool account = false;
         DWORD keys[maxSlots] = {};

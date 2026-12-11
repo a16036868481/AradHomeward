@@ -8,10 +8,12 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fix_gift_packages import Pvf, replace_scripts
-from kagon_event import COUPONS, EXCHANGES, GIFT_BOX, GIFT_QUEST, MIN_LEVEL, QUESTS
+from kagon_event import COUPONS, EXCHANGES, GIFT_QUEST, MIN_LEVEL
 
 
 QUEST_INDEX = 'quest/quest.lst'
+GIFT_BOX = 2680493  # Original preview.60 -> .61 archive.
+QUESTS = frozenset(EXCHANGES) | {GIFT_QUEST}
 QUEST_TEXT = 'quest/quest.chn.str'
 NPC = 11
 CLIENT = 'DNF60_ACT12/ACT12/Script.pvf'
@@ -65,7 +67,7 @@ def check_catalog(pvf):
                 raise ValueError(f'Unexpected restrictions on weapon {item}.')
 
 
-def definition(text_key, job, coupon, rewards):
+def definition(text_key, job, coupon, rewards, level=MIN_LEVEL):
     grade = 'normaly repeat' if coupon else 'common unique'
     kind = 'seeking' if coupon else 'meet npc'
     targets = f'{coupon} 1' if coupon else str(NPC)
@@ -73,7 +75,7 @@ def definition(text_key, job, coupon, rewards):
     lines = [
         f'[grade] `[{grade}]`', f'[npc index] {NPC}', f'[complete npc index] {NPC}',
         '[delete npc index] -1', '[event] 0', '[exposed by npc] 1',
-        f'[job] `[{job}]`', '[grow type] -1', f'[level] {MIN_LEVEL} 99',
+        f'[job] `[{job}]`', '[grow type] -1', f'[level] {level} 99',
         '[appear map] -1 -1 -1 -1', f'[type] `[{kind}]`', '[sub type] -1',
         '[int data]', targets, '[/int data]', '[reward type] `[item]`',
         f'[{reward_field}]', *(f'{item} 1' for item in rewards), f'[/{reward_field}]',

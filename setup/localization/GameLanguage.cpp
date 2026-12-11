@@ -19,6 +19,7 @@
 #include "SummonOwnership.h"
 #include "AuctionSearch.h"
 #include "AccountVault.h"
+#include "Mailbox.h"
 
 static HMODULE selfModule;
 static LanguageMap translations;
@@ -356,6 +357,7 @@ static DWORD WINAPI Initialize(void*)
     if (!AradAuctionSearch::Install(image)) Log("auction-search-hook-unavailable");
     const bool notificationsReady = AradAccountVault::Install();
     if (!notificationsReady) Log("account-vault-unavailable");
+    Log(notificationsReady && AradMailbox::Install() ? "mailbox-batch-ready" : "mailbox-batch-unavailable");
     Log(notificationsReady && AradCompanionDoors::Install(image)
         ? "companion-doors-ready" : "companion-doors-unavailable");
     Log(AradCompanionDoors::available && AradSummonOwnership::Install(image)

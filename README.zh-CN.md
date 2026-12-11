@@ -4,13 +4,13 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.69)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.70)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
 
-**v2.6.0-preview.69** 修复副本换房时的一处客户端闪退。道具只有一名玩家参与分配时，直接拾取并跳过掷骰等待。 [验证记录](VALIDATION.json)
+**v2.6.0-preview.70** 减少拾取、接交任务和切换城镇时的等待。在「已收邮件」右下角点「全领并删」，可以跨页领取附件并清理领取成功的邮件。卡坤现从 5 级起发放本职业成长礼盒。[验证记录](VALIDATION.json)
 
-`AradHomeward-v2.6.0-preview.69-win-x64.zip` 是 Windows 10 和 Windows 11 完整包，包含游戏、本机服务、桌面修改器和局域网房间。同一发布页还提供 preview.68 标准版的增量更新包和 Windows 7 SP1 64 位兼容测试包。
+本次发布为 **preview.69 覆盖更新包**。Windows 10 和 11 标准版请选择 `update-from-preview.69-win-x64.zip`，Windows 7 SP1 64 位兼容测试版请选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
 
-退出游戏并等待后台服务关闭后，可将新版完整包直接解压覆盖旧目录。新版包不包含活动存档；首次启动会备份并迁移旧存档到根目录的 `saves`。双击最外层的 `AradHomeward.exe` 启动。
+退出游戏并等待后台服务关闭，将对应升级包解压到原目录并覆盖同名文件。游戏进度沿用根目录下的 `saves` 文件夹。双击 `AradHomeward.exe` 启动。
 
 ![启动器的单人和多人模式](docs/images/launcher-modes-zh-Hans.png)
 

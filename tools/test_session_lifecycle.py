@@ -76,6 +76,7 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                         (21,11,0,1,2,3,100,200,1,1),
                         (22,11,1,0,4,3,100,200,1,0),
                         (31,12,0,0,4,3,100,200,1,1);
+                    ALTER TABLE characters ADD COLUMN job INTEGER DEFAULT 0;
                     INSERT INTO character_dungeon_permissions VALUES (21,2,1),(31,26,1);
                 ''')
             def town_state(character):
@@ -243,6 +244,50 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                     await self.relay_frames(session, 'client', turn_in)
                     self.assertEqual(session.writer.frames[-1], bridge.reply(36, b'\0\x12') + ordinary)
                     self.assertEqual(session.server_writer.frames, [turn_in])
+
+    async def test_mail_button_does_not_delete_on_failed_or_mismatched_claim(self):
+        session = bridge.Session(None, None, Writer(), 7010)
+        session.account_id, session.character_id = 5, 7
+        key = struct.pack('<I', 44)
+        for response in (RuntimeError('full'), b'\1' + struct.pack('<I', 45), asyncio.TimeoutError()):
+            session.inject = AsyncMock(side_effect=[response])
+            with patch.object(bridge, 'unclaimed_mail', return_value=[44]):
+                await session.collect_mail(7)
+            session.inject.assert_awaited_once_with(bridge.MAIL_EXTRACT_ITEM, key)
+        session.inject = AsyncMock(side_effect=[b'\1' + key, b'\1' + key + b'\0\0'])
+        with patch.object(bridge, 'unclaimed_mail', return_value=[44]):
+            await session.collect_mail(7)
+        session.inject.assert_awaited_with(bridge.MAIL_CHANGE_STATE, key + b'\0\0')
+        self.assertEqual(session.writer.frames, [bridge.reply(144, b'\1' + key + b'\0\0')])
+
+    async def test_mail_button_is_explicit_scoped_and_single_flight(self):
+        session = bridge.Session(None, None, Writer(), 7010)
+        session.account_id, session.character_id = 5, 7
+        session.server_writer = Writer()
+        session.collect_mail = AsyncMock()
+        def button(role):
+            body = bridge.MAIL_MARKER + struct.pack('<I', role)
+            return struct.pack('<BHI I H', 1, bridge.MAIL_CLAIM_ALL, 13+len(body), 0, 0) + body
+        await self.relay_frames(session, 'client', bridge.command(99, b'', 0), button(8))
+        self.assertIsNone(session.mail_task)
+        session.in_dungeon = True
+        await self.relay_frames(session, 'client', button(7))
+        self.assertIsNone(session.mail_task)
+        session.in_dungeon = False
+        await self.relay_frames(session, 'client', button(7), button(7))
+        await session.mail_task
+        session.collect_mail.assert_awaited_once_with(7)
+        self.assertEqual(session.server_writer.frames, [bridge.command(99, b'', 0)])
+
+    async def test_dungeon_heartbeat_skips_activity_storage(self):
+        session = bridge.Session(None, None, Writer(), 7010)
+        session.in_dungeon = True
+        session.kagon_quest_list = struct.pack('<BHHI', 5, 1, 24000, 0)
+        heart = bridge.reply(297, b'\1')
+        drop = bridge.notification(39, bytes(17))
+        with patch.object(session, 'kagon_is_open', side_effect=AssertionError('queried schedule')):
+            await self.relay_frames(session, 'server', heart, drop)
+        self.assertEqual(session.writer.frames, [heart, drop])
 
     async def test_selection_reply_allows_room_edit_until_dungeon_load(self):
         session = bridge.Session(bridge.Bridge(), None, Writer(), 7010)

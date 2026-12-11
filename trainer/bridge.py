@@ -60,7 +60,11 @@ UPDATE_ITEM_LIST = 14
 MOVE_ITEMSPACE = 19
 SORT_ITEM = 20
 MAIL_EXTRACT_ITEM = 98
+MAIL_OPEN = 99
 MAIL_CHANGE_STATE = 144
+MAIL_CLAIM_ALL = 0xf815
+MAIL_MARKER = b'AHMail1'
+MAIL_IDLE, MAIL_DONE, MAIL_EMPTY, MAIL_PARTIAL = range(4)
 AUCTION_ASK_AVERAGE_PRICE = 192
 INVENTORY_COMMANDS = {MOVE_ITEMSPACE, SORT_ITEM, MAIL_EXTRACT_ITEM, MAIL_CHANGE_STATE}
 ITEM_LOCK_LIST = 270
@@ -146,10 +150,9 @@ class DbConnection(sqlite3.Connection):
         try: return super().__exit__(*args)
         finally: self.close()
 
-def connect_db():
-    db = sqlite3.connect(DB.as_uri()+'?mode=rw', uri=True, timeout=8, factory=DbConnection)
+def connect_db(timeout=8):
+    db = sqlite3.connect(DB.as_uri()+'?mode=rw', uri=True, timeout=timeout, factory=DbConnection)
     db.row_factory = sqlite3.Row
-    db.execute('pragma busy_timeout=8000')
     return db
 
 def installed_server_endpoints(include_udp=True):
@@ -159,8 +162,9 @@ def installed_server_endpoints(include_udp=True):
     ip.GetExtendedTcpTable(None,ctypes.byref(size),False,2,3,0)
     buf = ctypes.create_string_buffer(size.value)
     if ip.GetExtendedTcpTable(buf,ctypes.byref(size),False,2,3,0): return set(), set()
-    count = u32(buf.raw)
-    rows = [struct.unpack_from('<6I',buf.raw,4+i*24) for i in range(count)]
+    # .raw copies an entire table on each access. Read the counted rows in place.
+    count = u32(buf)
+    rows = [struct.unpack_from('<6I', buf, 4+i*24) for i in range(count)]
     row = next((r for r in rows if socket.ntohs(r[2]&65535)==7001 and socket.inet_ntoa(struct.pack('<I',r[1]))=='127.0.0.1'),None)
     if not row: return set(), set()
     pid = row[5]
@@ -185,8 +189,8 @@ def installed_server_endpoints(include_udp=True):
     if size.value:
         table = ctypes.create_string_buffer(size.value)
         if not ip.GetExtendedUdpTable(table, ctypes.byref(size), False, 2, 1, 0):
-            for i in range(u32(table.raw)):
-                address, port, owner = struct.unpack_from('<3I', table.raw, 4 + i * 12)
+            for i in range(u32(table)):
+                address, port, owner = struct.unpack_from('<3I', table, 4 + i * 12)
                 if owner == pid and address == loopback:
                     udp.add(socket.ntohs(port & 65535))
     return tcp, udp
@@ -196,6 +200,29 @@ def local_server_ports():
     """Online editor endpoints exclude the native relay."""
     tcp, _ = installed_server_endpoints(include_udp=False)
     return tcp - {relay_tcp_port(save_directory(GAME.parent))}
+
+
+def saved_permissions(account_id, character_id, body):
+    with connect_db(timeout=0.08) as db:
+        account = db.execute('SELECT gm_enabled FROM accounts WHERE account_id=?', (account_id,)).fetchone()
+        gm_enabled = bool(account and account[0])
+        earned = {}
+        if account and not gm_enabled and character_id:
+            earned = dict(db.execute('''SELECT p.dungeon_id, p.difficulty FROM character_dungeon_permissions p
+                JOIN characters c USING (character_id) WHERE c.account_id=? AND c.character_id=?''',
+                (account_id, character_id)))
+    return visible_permissions(body, gm_enabled, earned)
+
+
+def unclaimed_mail(account_id, character_id):
+    # Snapshot all pages once. New arrivals wait for the next explicit click.
+    with connect_db(timeout=0.3) as db:
+        return [row[0] for row in db.execute('''
+            SELECT m.id FROM character_mail m JOIN characters c USING(character_id)
+            WHERE c.account_id=? AND c.character_id=? AND m.deleted=0 AND m.kept=0
+              AND m.claimed=0 AND (m.gold>0 OR (m.item>0 AND m.count>0))
+              AND (m.expires_at=0 OR m.expires_at>?) AND m.id BETWEEN 1 AND 4294967295
+            ORDER BY m.id''', (account_id, character_id, int(time.time())))]
 
 
 async def forward_until_closed(client_to_server, server_to_client):
@@ -237,6 +264,8 @@ class Session:
         self.native_item_commands = []
         self.item_commands_done = asyncio.Event()
         self.item_commands_done.set()
+        self.mail_task = None
+        self.mail_remaining = 0
         self.scene_changed = scene_changed or (InputScene(GAME.parent).set if bridge else None)
         self.market_view = MerchantView(bridge.market_view) if bridge and hasattr(bridge, 'market_view') else None
         # LAN guests also pass through Session(None) on the room host.
@@ -248,7 +277,7 @@ class Session:
 
     async def run(self):
         try:
-            if self.port not in local_server_ports(): raise RuntimeError('local server unavailable')
+            if self.port not in await to_thread(local_server_ports): raise RuntimeError('local server unavailable')
             self.server_reader,self.server_writer=await asyncio.open_connection('127.0.0.1',self.port)
             if self.port==7001:
                 await self.entrance()
@@ -312,6 +341,7 @@ class Session:
 
     def close_commands(self):
         self.closed = True
+        self.reset_mail()
         self.reset_clear_recovery()
         self.tower_exit.reset()
         for future in self.pending.values():
@@ -364,27 +394,29 @@ class Session:
         if not self.account_id or not self.character_id:
             return False
         try:
-            with connect_db() as db:
+            with connect_db(timeout=0.05) as db:
                 return kagon_event.is_open(db)
+        except sqlite3.OperationalError as error:
+            LOG.debug('Kagon schedule unavailable: %s', error)
+            return None
         except sqlite3.Error:
             LOG.exception('could not read Kagon exchange schedule')
-            return False
+            return None
 
-    def kagon_list_view(self, body):
+    async def kagon_list_view(self, body):
         ids = kagon_event.quest_list(body)
         self.kagon_quest_list = None
         if ids is None or not kagon_event.QUESTS.intersection(ids):
             return body
         self.kagon_quest_list = body
-        self.kagon_open_at_list = self.kagon_is_open()
+        self.kagon_open_at_list = bool(await to_thread(self.kagon_is_open))
         return body if self.kagon_open_at_list else kagon_event.hide_quests(body, ids)
 
-    def refresh_kagon_list(self):
+    def refresh_kagon_list(self, open_now):
         body = self.kagon_quest_list
         if body is None:
             return b''
-        open_now = self.kagon_is_open()
-        if open_now == self.kagon_open_at_list:
+        if open_now is None or open_now == self.kagon_open_at_list:
             return b''
         self.kagon_open_at_list = open_now
         if not open_now:
@@ -409,12 +441,81 @@ class Session:
         self.injecting = True
         return True
 
+    def reset_mail(self):
+        if self.mail_task is not None:
+            self.mail_task.cancel()
+            self.mail_task = None
+        self.mail_remaining = 0
+
+    def mail_notice(self, state):
+        # Retain the native count at the start of MAILBOX_UNLOADED. Only the
+        # matching client extension uses the capability and the status byte.
+        return notification(MAIL_OPEN, struct.pack('<H', self.mail_remaining)
+                            + MAIL_MARKER + struct.pack('<IB', self.character_id, state))
+
+    async def collect_mail(self, character):
+        state = MAIL_EMPTY
+        try:
+            async with self.operation_lock:
+                ids = await to_thread(unclaimed_mail, self.account_id, character)
+                for mail in ids:
+                    async with self.lock:
+                        await asyncio.wait_for(self.item_commands_done.wait(), REPLY_TIMEOUT_SECONDS)
+                        if self.closed or self.character_id != character or self.in_dungeon:
+                            state = MAIL_PARTIAL
+                            break
+                        key = struct.pack('<I', mail)
+                        try:
+                            claim = await self.inject(MAIL_EXTRACT_ITEM, key)
+                        except RuntimeError:
+                            state = MAIL_PARTIAL
+                            continue
+                        if claim[:5] != b'\1' + key or self.character_id != character or self.in_dungeon:
+                            state = MAIL_PARTIAL
+                            break
+                        # The native transaction has already delivered this exact
+                        # attachment. Only now may its letter be removed.
+                        change = key + b'\0\0'
+                        try:
+                            deleted = await self.inject(MAIL_CHANGE_STATE, change)
+                        except RuntimeError:
+                            await self.send_to_client(reply(MAIL_EXTRACT_ITEM, claim))
+                            state = MAIL_PARTIAL
+                            continue
+                        if deleted[:7] != b'\1' + change:
+                            state = MAIL_PARTIAL
+                            break
+                        await self.send_to_client(reply(MAIL_CHANGE_STATE, deleted))
+                        if state != MAIL_PARTIAL:
+                            state = MAIL_DONE
+                    # Let ordinary client traffic through between attachments.
+                    await asyncio.sleep(0)
+        except (asyncio.TimeoutError, sqlite3.Error, OSError) as error:
+            LOG.warning('mail collection stopped character=%s: %s', character, error)
+            state = MAIL_PARTIAL
+        finally:
+            if self.mail_task is asyncio.current_task():
+                self.mail_task = None
+                if not self.closed and self.character_id == character:
+                    try:
+                        await self.send_to_client(self.mail_notice(state))
+                    except OSError:
+                        pass
+
     async def from_client(self):
         while True:
             h=await self.reader.readexactly(13); length=u32(h,3)
             if not 13<=length<=4*1024*1024: raise ValueError('command length')
             encrypted=await self.reader.readexactly(length-13)
             frame_type, id = struct.unpack_from('<BH', h)
+            if frame_type == 1 and id == MAIL_CLAIM_ALL:
+                if (self.account_id and self.character_id and self.mail_task is None
+                        and encrypted == MAIL_MARKER + struct.pack('<I', self.character_id)):
+                    if self.in_dungeon:
+                        await self.send_to_client(self.mail_notice(MAIL_PARTIAL))
+                    else:
+                        self.mail_task = asyncio.create_task(self.collect_mail(self.character_id))
+                continue
             if frame_type == 1 and id == AUCTION_ASK_AVERAGE_PRICE and await self.auction_quote(encrypted):
                 continue
             if frame_type == 1 and id == EXIT_ACTION and self.tower_exit.waiting and len(encrypted) == 16:
@@ -425,8 +526,9 @@ class Session:
             if frame_type == 1 and id in KAGON_QUEST_COMMANDS and len(encrypted) >= 16 and len(encrypted) % 16 == 0:
                 operation, quest = struct.unpack_from('<HH', aes(encrypted[:16]))
                 if operation == id and quest in kagon_event.QUESTS:
-                    if self.in_dungeon or not self.kagon_is_open():
-                        await self.send_to_client(reply(id, b'\0\x12') + self.refresh_kagon_list())
+                    enabled = await to_thread(self.kagon_is_open)
+                    if self.in_dungeon or not enabled:
+                        await self.send_to_client(reply(id, b'\0\x12') + self.refresh_kagon_list(enabled))
                         continue
             if frame_type == 1 and id == MOVE_MAP:
                 if self.death_state == 'reported' and time.monotonic() >= self.death_report_until:
@@ -620,34 +722,42 @@ class Session:
         else:
             await self.send_to_client(reply(opcode, result) + refresh)
 
+    def saved_character(self, index):
+        with connect_db() as db:
+            return db.execute('''
+                SELECT character_id,town_id,gm_enabled,job
+                FROM characters JOIN accounts USING(account_id) WHERE account_id=?
+                ORDER BY CASE WHEN display_order<0 THEN slot_index ELSE display_order END,slot_index
+                LIMIT 1 OFFSET ?
+                ''', (self.account_id, index)).fetchone()
+
+    def prepare_save(self, character, job, saved_town, required, spawn):
+        with connect_db() as db:
+            kagon_event.migrate_gift(db, character, job)
+        if required:
+            with connect_db() as db:
+                return restore_saved_town(db, self.account_id, character, saved_town, required, spawn)
+
     async def prepare_character_selection(self, index):
         if not self.account_id or self.character_id or self.pending_character:
             return
         try:
-            with connect_db() as db:
-                candidate = db.execute('''
-                    SELECT character_id,town_id,gm_enabled
-                    FROM characters JOIN accounts USING(account_id) WHERE account_id=?
-                    ORDER BY CASE WHEN display_order<0 THEN slot_index ELSE display_order END,slot_index
-                    LIMIT 1 OFFSET ?
-                    ''', (self.account_id, index)).fetchone()
+            candidate = await to_thread(self.saved_character, index)
             if not candidate:
                 return
-            character, saved_town, gm_enabled = candidate
-            if gm_enabled or saved_town == STARTER_TOWN:
-                self.pending_character = character
-                return
-            requirements, spawn = await to_thread(town_access, GAME/'ACT12_Server'/'Script.pvf')
-            required = requirements.get(saved_town)
+            character, saved_town, gm_enabled, job = candidate
             occupied = any(
                 character in (peer.character_id, peer.pending_character)
                 for peer in self._channel_sessions if peer is not self
             )
             self.pending_character = character
-            if not required or occupied:
+            if occupied:
                 return
-            with connect_db() as db:
-                moved = restore_saved_town(db, self.account_id, character, saved_town, required, spawn)
+            required = spawn = None
+            if not gm_enabled and saved_town != STARTER_TOWN:
+                requirements, spawn = await to_thread(town_access, GAME/'ACT12_Server'/'Script.pvf')
+                required = requirements.get(saved_town)
+            moved = await to_thread(self.prepare_save, character, job, saved_town, required, spawn)
             if moved:
                 LOG.info('restored reachable town character=%s from=%s to=%s', character, saved_town, spawn[0])
         except (OSError, ValueError, KeyError, sqlite3.Error, struct.error):
@@ -666,8 +776,10 @@ class Session:
                 self.observe_reply(id, body)
                 if self.complete_helper_reply(id, body):
                     continue
-                if id == CHANNEL_HEARTBEAT:
-                    activity_notice = self.refresh_kagon_list()
+                if id == MAIL_OPEN and len(body) >= 3 and body[0] == 1:
+                    self.mail_remaining = struct.unpack_from('<H', body, 1)[0]
+                if id == CHANNEL_HEARTBEAT and self.kagon_quest_list and not self.in_dungeon:
+                    activity_notice = self.refresh_kagon_list(await to_thread(self.kagon_is_open))
                 elif id == ACCEPT_QUEST and self.kagon_quest_list and len(body) >= 3 and body[0] == 1:
                     quest, = struct.unpack_from('<H', body, 1)
                     if quest in kagon_event.QUESTS:
@@ -709,7 +821,7 @@ class Session:
                     except sqlite3.Error:
                         LOG.warning('could not identify managed party companions for actor=%s', self.actor_id)
                 if id == ACCEPTABLE_QUEST_LIST:
-                    adjusted = self.kagon_list_view(before)
+                    adjusted = await self.kagon_list_view(before)
                     if adjusted != before:
                         before = adjusted
                         encrypted = adjusted.translate(ENC)
@@ -727,18 +839,7 @@ class Session:
                     self.clear_recovery_task = None
                 if id == DUNGEON_PERMISSIONS and self.account_id:
                     try:
-                        with connect_db() as db:
-                            account = db.execute('SELECT gm_enabled FROM accounts WHERE account_id=?',
-                                                 (self.account_id,)).fetchone()
-                            gm_enabled = bool(account and account[0])
-                            earned = {}
-                            if account and not gm_enabled and self.character_id:
-                                earned = dict(db.execute('''
-                                    SELECT p.dungeon_id, p.difficulty FROM character_dungeon_permissions p
-                                    JOIN characters c USING (character_id)
-                                    WHERE c.account_id=? AND c.character_id=?
-                                ''', (self.account_id, self.character_id)))
-                        before = visible_permissions(before, gm_enabled, earned)
+                        before = await to_thread(saved_permissions, self.account_id, self.character_id, before)
                         encrypted = before.translate(ENC)
                     except sqlite3.Error:
                         LOG.exception('could not read saved dungeon display permissions')
@@ -750,6 +851,9 @@ class Session:
                     h = struct.pack('<BHI', type, id, 7 + len(encrypted))
             packet = h + encrypted + unlock_notice + activity_notice
             if type == 0 and self.account_id and self.character_id:
+                if id == MAIL_OPEN and len(encrypted) == 6:
+                    self.mail_remaining = struct.unpack_from('<H', encrypted.translate(DEC))[0]
+                    packet = self.mail_notice(MAIL_IDLE)
                 if id == ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
                     if self.shared_vault:
                         with connect_db() as db:
@@ -825,6 +929,7 @@ class Session:
             self.pending_character = 0
             if len(body) < 11 or body[0] != 1:
                 return
+            self.reset_mail()
             self.character_id = u32(body, 1)
             self.kagon_quest_list = None
             self.reset_clear_recovery()
@@ -840,6 +945,7 @@ class Session:
             LOG.info('local online character=%s account=%s', self.character_id, self.account_id)
             self.publish_scene()
         elif opcode == RETURN_SELECT_CHARACTER and body[:2] == b'\x01\x00':
+            self.reset_mail()
             self.reset_clear_recovery()
             self.tower_exit.reset()
             self.character_id = self.actor_id = self.pending_character = 0
@@ -981,7 +1087,7 @@ class Bridge:
                                     await session.send_to_client(b''.join(notification(kind, body) for kind, body in updates))
                             except (ConnectionError, OSError):
                                 pass
-                    ports=local_server_ports()
+                    ports = await to_thread(local_server_ports)
                     for port in ports-self.servers.keys():
                         self.servers[port]=await asyncio.start_server(lambda r,w,p=port:self.accept(r,w,p),'127.0.0.2',port)
                     for port in list(self.servers.keys()-ports):

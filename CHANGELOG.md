@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.70 · 2026-12-11
+
+- 减少端口扫描、活动读取和摊位刷新引起的等待，改善拾取、接交任务和切换城镇时的响应。
+- 在「已收邮件」右下角点「全领并删」可跨页领取附件。只清理由这次操作成功领取的邮件，保留纯文字信、已保存邮件和领取失败的邮件。
+- 开启「卡坤武器兑换」后，角色 5 级起可领取一次本职业成长礼盒。武器兑换仍从 25 级开放。旧档已领取的记录和进行中的任务会随角色迁移。
+- 接取「学习远古精灵语」后，在第二脊椎冒险级或更高难度击杀 GBL 主教即获一份远古精灵的文献，单刷和组队均适用。
+- Reduced gameplay stalls during background checks. The inbox can collect attachments across pages and delete successfully claimed letters. Kagon offers a class-specific growth box at level 5 and exchanges coupons at level 25. The eligible bishop now grants the required document on the first kill for the active language quest.
+
 ## v2.6.0-preview.69 · 2026-12-10
 
 - 修复副本换房时，客户端访问已失效的界面数据而闪退的问题。

@@ -65,19 +65,20 @@ def directory(database, location_table, catalog, query=None, captions=None):
             FROM fake_market_bots b JOIN characters c USING(character_id)
             JOIN private_store_items i USING(character_id)
             WHERE b.bot_key LIKE 'market-spacing-v1/%'
-            ORDER BY c.town_id,c.area_id,c.character_id,i.store_slot''')
-        for row in rows:
-            role = row['character_id']
-            if role not in stalls:
-                stalls[role] = dict(id=role, name=row['name'], town=row['town_id'], area=row['area_id'],
-                    location=region_names.get((row['town_id'], row['area_id']),
-                                              f"城镇 {row['town_id']} / 区域 {row['area_id']}"),
-                    x=row['pos_x'], y=row['pos_y'], goods=[], categories=set())
-            item = catalog.get(row['item'], {})
-            kind = goods_category(item)
-            stalls[role]['categories'].add(kind)
-            stalls[role]['goods'].append(dict(id=row['item'], name=item.get('name', str(row['item'])),
-                count=row['count'], price=row['price'], category=kind))
+            ORDER BY c.town_id,c.area_id,c.character_id,i.store_slot''').fetchall()
+    # Release the SQLite reader before classifying and formatting stall contents.
+    for row in rows:
+        role = row['character_id']
+        if role not in stalls:
+            stalls[role] = dict(id=role, name=row['name'], town=row['town_id'], area=row['area_id'],
+                location=region_names.get((row['town_id'], row['area_id']),
+                                          f"城镇 {row['town_id']} / 区域 {row['area_id']}"),
+                x=row['pos_x'], y=row['pos_y'], goods=[], categories=set())
+        item = catalog.get(row['item'], {})
+        kind = goods_category(item)
+        stalls[role]['categories'].add(kind)
+        stalls[role]['goods'].append(dict(id=row['item'], name=item.get('name', str(row['item'])),
+            count=row['count'], price=row['price'], category=kind))
     result = []
     for stall in stalls.values():
         # Native titles follow their stock group when the exact-count planner

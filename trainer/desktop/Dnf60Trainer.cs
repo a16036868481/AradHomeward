@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("阿拉德·归途 · 修改器")]
 [assembly: AssemblyCompany("eirros")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 eirros. All rights reserved.")]
-[assembly: AssemblyVersion("2.6.0.69")]
-[assembly: AssemblyFileVersion("2.6.0.69")]
+[assembly: AssemblyVersion("2.6.0.70")]
+[assembly: AssemblyFileVersion("2.6.0.70")]
 
 namespace Dnf60Desktop
 {
@@ -597,7 +597,10 @@ namespace Dnf60Desktop
             try
             {
                 Dictionary<string,object> data;
-                try { data=J.O(await Task.Run(()=>api.Get("/api/status"))); }
+                var observedRole = selected;
+                string statusPath = !roomItems && observedRole != null
+                    ? "/api/status?role=" + RequireRole() : "/api/status";
+                try { data=J.O(await Task.Run(()=>api.Get(statusPath))); }
                 catch (InvalidOperationException error)
                 {
                     var requestError = error.InnerException as WebException;
@@ -629,6 +632,7 @@ namespace Dnf60Desktop
                     serviceState.ForeColor = Theme.Green;
                     return;
                 }
+                if (selected != observedRole) return;
                 var bridge=J.O(data["bridge"]);
                 bool ready=J.B(bridge,"ready");serviceState.Text=ready?TrainerLanguage.T("● 本机服务就绪"):TrainerLanguage.T("● 等待服务启动");serviceState.ForeColor=ready?Theme.Green:Theme.Muted;
                 if(selected!=null){int id=RequireRole();bool on=((IEnumerable)data["online"]).Cast<object>().Any(x=>Convert.ToInt32(x)==id),attached=((IEnumerable)bridge["characters"]).Cast<object>().Any(x=>Convert.ToInt32(x)==id);UpdateRoleState(on,attached);}

@@ -14,6 +14,24 @@ from fix_gift_packages import Pvf, decrypt, encrypt, replace_scripts, script_pat
 
 
 class KagonEventTests(unittest.TestCase):
+    def test_legacy_gift_progress_moves_once_and_completion_wins(self):
+        with closing(sqlite3.connect(':memory:')) as db, db:
+            db.executescript('''
+                CREATE TABLE character_quests(character_id,quest_id,progress,PRIMARY KEY(character_id,quest_id));
+                CREATE TABLE character_completed_quests(character_id,quest_id,PRIMARY KEY(character_id,quest_id));
+                INSERT INTO character_quests VALUES(1,24000,7),(2,24000,8),(3,24000,9),(1,24003,5);
+                INSERT INTO character_completed_quests VALUES(2,24000),(4,24000);
+            ''')
+            for _ in range(2):
+                kagon_event.migrate_gift(db, 1, 3)
+                kagon_event.migrate_gift(db, 2, 5)
+                kagon_event.migrate_gift(db, 3, 0)
+            self.assertEqual(sorted(db.execute('SELECT * FROM character_quests')),
+                             [(1,24003,5),(1,24017,7),(3,24000,9)])
+            self.assertEqual(sorted(db.execute('SELECT * FROM character_completed_quests')),
+                             [(2,24019),(4,24000)])
+            self.assertEqual(len(kagon_event.QUESTS), 21)
+
     def test_schedule_boundaries_and_explicit_close(self):
         with closing(sqlite3.connect(':memory:')) as db, db:
             self.assertFalse(kagon_event.is_open(db, 0))

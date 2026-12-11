@@ -31,7 +31,7 @@ namespace Dnf60Desktop
             new ActivityEffect(54, "女枪手组队加成", "至少两人组队且有女枪手时，全队通关时按基础经验获得一次额外经验。", null,
                 ActivityEffectKind.PartyExperience, 20, 0, 10, 20, 50, 100),
             new ActivityEffect(66, "成长礼物", "活动期间新建女枪手时，背包会收到一个女枪手的成长礼盒（Lv.1）。", "新建女枪手送成长礼盒"),
-            new ActivityEffect(KagonExchange, "卡坤武器兑换", "25 级起可在卡坤处领取一次成长礼盒，也可以用任一旧版兑换券换取一件当前职业可用的成长武器。", "每张券可换一件职业成长武器"),
+            new ActivityEffect(KagonExchange, "卡坤武器兑换", "5 级起每个角色可在卡坤处领取一次本职业成长礼盒。25 级起可用任一旧版兑换券换取一件职业成长武器。", "每张券可换一件职业成长武器"),
             new ActivityEffect(74, "翻牌加成", "通关后用金币翻牌时，有机会获得双倍道具和金币奖励。翻牌费只收一次。", null,
                 ActivityEffectKind.PaidCardReward, 10000, 0, 1000, 2500, 5000, 7500, 10000),
             new ActivityEffect(75, "情侣经验", "至少两人组队且同时有男性和女性角色时，全队获得额外通关经验。此活动也开放情人节任务。", null,

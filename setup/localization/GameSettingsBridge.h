@@ -342,11 +342,11 @@ namespace AradGameSettings
         Address<SetCaption>(0x9e8040)(button, label, color, selectedInk, selectedInk, 0xff8c8c8c);
     }
 
-    static void* NewButton(void* parent, const wchar_t* title, int x, int y)
+    static void* NewButton(void* parent, const wchar_t* title, int x, int y, void* window = nullptr)
     {
         auto storage = Address<Allocate>(0x401fb0)(0xd4);
         if (!storage) return nullptr;
-        auto button = Address<BuildButton>(0x5a54e0)(storage, Field<void*>(ui.window, 0x64), 12, 13, 14, 15, 0, 0);
+        auto button = Address<BuildButton>(0x5a54e0)(storage, Field<void*>(window ? window : ui.window, 0x64), 12, 13, 14, 15, 0, 0);
         Field<BYTE>(button, 0xbc) = 1;
         Field<void*>(button, 0x8c) = *Address<void**>(0x11abbc4);
         Caption(button, title);

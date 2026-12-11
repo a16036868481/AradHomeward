@@ -1,8 +1,8 @@
 {
-  "version": "2.6.0-preview.69",
-  "checkedOn": "2026-12-10, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.69",
-  "automatedTestsPassed": 192,
+  "version": "2.6.0-preview.70",
+  "checkedOn": "2026-12-11, Windows 11",
+  "automatedTestsCheckedIn": "2.6.0-preview.70",
+  "automatedTestsPassed": 196,
   "automatedTestsSkipped": 9,
   "preview56Checks": {
     "saveLayout": "saves/dnf_a12.sqlite",
@@ -1192,6 +1192,126 @@
       "passed": 182,
       "skipped": 9
     }
+  },
+  "groupFeedback20261211": {
+    "testHost": "Windows 11",
+    "automatedTestsPerRuntime": {
+      "collected": 205,
+      "passed": 196,
+      "skipped": 9
+    },
+    "syntheticContention": {
+      "baseline": {
+        "portDiscoveryMs": 1154.02,
+        "lockToForwardMs": 8425.12
+      },
+      "bridge": {
+        "portDiscoveryMs": 1.47,
+        "lockToForwardMs": 79.84
+      }
+    },
+    "affectedPlayerMachineRetested": false,
+    "nativeInbox": {
+      "windowsClientChecked": true,
+      "successfulAttachments": 10,
+      "keptTextOnly": 1,
+      "channelCrossPageDelivery": {
+        "loaded": 20,
+        "success": 24,
+        "kept": 6,
+        "coins": 2253,
+        "items": 23,
+        "relogin": true,
+        "replaySafe": true
+      }
+    },
+    "kagon": {
+      "classGifts": [
+        {
+          "job": "swordman",
+          "item": 2680478,
+          "nextBox": 2680484
+        },
+        {
+          "job": "fighter",
+          "item": 2680479,
+          "nextBox": 2680485
+        },
+        {
+          "job": "gunner",
+          "item": 2680480,
+          "nextBox": 2680486
+        },
+        {
+          "job": "mage",
+          "item": 2680482,
+          "nextBox": 2680488
+        },
+        {
+          "job": "priest",
+          "item": 2680481,
+          "nextBox": 2680487
+        },
+        {
+          "job": "at gunner",
+          "item": 2680699,
+          "nextBox": 2680700
+        },
+        {
+          "job": "thief",
+          "item": 2680483,
+          "nextBox": 2680489
+        }
+      ],
+      "minimumLevel": 5,
+      "couponLevel": 25,
+      "existingActiveAndCompletedMigrated": true,
+      "disabledEventBlocked": true
+    },
+    "secondSpine": {
+      "quest": 1331,
+      "document": 4067,
+      "eligibleEnemy": 262,
+      "difficulties": [
+        1,
+        2,
+        3
+      ],
+      "chancePercent": 100,
+      "limit": 1,
+      "nativeTrials": [
+        {
+          "mode": "solo",
+          "documentCount": 1,
+          "doorTransitions": 15,
+          "pickupAcknowledgements": 45,
+          "highestObservedPickupAckMs": 17.0,
+          "clearNotice": true
+        },
+        {
+          "mode": "party",
+          "documentCount": 1,
+          "doorTransitions": 15,
+          "pickupAcknowledgements": 49,
+          "highestObservedPickupAckMs": 15.0,
+          "clearNotice": false
+        },
+        {
+          "mode": "control",
+          "documentCount": 0,
+          "doorTransitions": 15,
+          "pickupAcknowledgements": 51,
+          "highestObservedPickupAckMs": 13.7,
+          "clearNotice": true
+        }
+      ],
+      "trialScope": "Native game channel with synthetic combat inputs. The grouped run reached the boss room but did not receive the final clear notice."
+    },
+    "bridgeSha256": "51e112b64f86bf617c8562143eb3d8601b6c4ba718891aef9e21c31d1c780a7d",
+    "clientRuntimeSha256": "a28bff3343c24b1e3928272f548be5eb2b87eb3c2b62e10770d3d7f76031a45e",
+    "clientScriptSha256": "a6530dbd8dd07a2e23fb7717c75d91c2aacb4824e33efd3824376154c6bef2bf",
+    "serverScriptSha256": "695a4e98eb9c87f0304e3fa5cddcd74e13776ba5515f28ed61658cb3b169a52d",
+    "combatLibrarySha256": "659a4e8afafe61290e7e8801afd479021e5bbf0826789476ee39931a9c8d156e"
   },
   "groupFeedback20261210": {
     "testHost": "Windows 11",
