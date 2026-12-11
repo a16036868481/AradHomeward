@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("阿拉德·归途 · 修改器")]
 [assembly: AssemblyCompany("eirros")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 eirros. All rights reserved.")]
-[assembly: AssemblyVersion("2.6.0.71")]
-[assembly: AssemblyFileVersion("2.6.0.71")]
+[assembly: AssemblyVersion("2.6.0.72")]
+[assembly: AssemblyFileVersion("2.6.0.72")]
 
 namespace Dnf60Desktop
 {
@@ -374,7 +374,10 @@ namespace Dnf60Desktop
             bag.CellDoubleClick+=async(s,e)=>{if(e.RowIndex>=0&&e.ColumnIndex>0){var item=bag.Rows[e.RowIndex].Tag as Dictionary<string,object>;await itemHover.ShowDetails(this,ItemTipTarget.Inventory(item),ImageFor(J.N(item,"item_key")));}};
             var settings=new Panel {Dock=DockStyle.Bottom,Height=100};
             var fields=Flow(DockStyle.Top,39);FillSettings(fields,bagCount,bagType,bagLevel,bagValue);
-            var actions=Flow(DockStyle.Bottom,39);actions.Controls.Add(Theme.Button("修改勾选物品",(s,e)=>RunAction(EditBag,TrainerLanguage.T("正在同步背包修改…")),true));settings.Controls.Add(fields);settings.Controls.Add(actions);
+            var actions=Flow(DockStyle.Bottom,39);actions.Controls.Add(Theme.Button("修改勾选物品",(s,e)=>RunAction(EditBag,TrainerLanguage.T("正在同步背包修改…")),true));
+            if(!roomItems)actions.Controls.Add(Theme.Button("删除勾选物品",(s,e)=>RunAction(DeleteCheckedBag,TrainerLanguage.T("删除勾选物品")),false));
+            actions.Controls.Add(Theme.Button("清空选择",(s,e)=>{bag.EndEdit();foreach(DataGridViewRow r in bag.Rows)r.Cells["pick"].Value=false;},false));
+            settings.Controls.Add(fields);settings.Controls.Add(actions);
             var note=Theme.Label(TrainerLanguage.T("已穿戴装备也可修改；锁定的物品请先在游戏中解锁。双击物品查看说明。"),9,Theme.Muted);note.Dock=DockStyle.Bottom;note.Height=31;note.AutoSize=false;
             panel.Controls.Add(bag);panel.Controls.Add(top);panel.Controls.Add(settings);panel.Controls.Add(note);
         }
@@ -747,7 +750,7 @@ namespace Dnf60Desktop
         }
         private static string HistoryCaption(string path)
         {
-            switch(path){case "/api/character/edit":return "完整角色属性";case "/api/account/gm":return "账号 GM 权限";case "/api/account/password":return "账号密码";case "/api/mail/send":return "角色邮件";case "/api/mail/clear":return "清空邮箱";case "/api/mail/send-all":return "全员邮件";case "/api/avatars/send":return "发放时装";case "/api/inventory/delete":return "删除背包物品";case "/api/quests/complete":case "/api/quests/complete-batch":return "完成任务";case "/api/premium/grant":return "发放契约";case "/api/premium/remove":return "移除契约";case "/api/dungeons/set":return "副本权限";case "/api/events/set":return "活动设置";case "/api/schedules/points":return "在线泡点";case "/api/schedules/mail":return "定时邮件";case "/api/rewards/registration":return "新账号奖励";case "/api/config/ini":return "玩法参数";case "/api/config/table":return "摆摊数据表";case "/api/channels/set":return "频道设置";case "/api/monsters/difficulty":return "怪物难度";case "/api/backups/create":return "创建存档备份";case "/api/backups/restore":return "恢复整个存档";case "/api/backups/character-restore":return "恢复角色存档";default:return null;}
+            switch(path){case "/api/character/edit":return "完整角色属性";case "/api/account/gm":return "账号 GM 权限";case "/api/account/password":return "账号密码";case "/api/mail/send":return "角色邮件";case "/api/mail/clear":return "清空邮箱";case "/api/mail/send-all":return "全员邮件";case "/api/avatars/send":return "发放时装";case CleanupReview.QuestPath:return "删除所选任务";case CleanupReview.BagPath:case "/api/inventory/delete":return "删除背包物品";case "/api/quests/complete":case "/api/quests/complete-batch":return "完成任务";case "/api/premium/grant":return "发放契约";case "/api/premium/remove":return "移除契约";case "/api/dungeons/set":return "副本权限";case "/api/events/set":return "活动设置";case "/api/schedules/points":return "在线泡点";case "/api/schedules/mail":return "定时邮件";case "/api/rewards/registration":return "新账号奖励";case "/api/config/ini":return "玩法参数";case "/api/config/table":return "摆摊数据表";case "/api/channels/set":return "频道设置";case "/api/monsters/difficulty":return "怪物难度";case "/api/backups/create":return "创建存档备份";case "/api/backups/restore":return "恢复整个存档";case "/api/backups/character-restore":return "恢复角色存档";default:return null;}
         }
         private static void OpenFolder(string path){Directory.CreateDirectory(path);Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}
         private void OpenControl(){NavigateSection(4,0);}

@@ -8,6 +8,7 @@ from login_service import management_request
 from assets import ROOT, GAME
 from bridge import connect_db, local_server_ports
 import kagon_event
+import batch_cleanup
 from local_profiles import copy_verified_save
 from save_paths import save_directory
 
@@ -25,7 +26,7 @@ POST_PATHS = frozenset('''/api/character/edit /api/account/gm /api/account/passw
 /api/dungeons/set /api/events/set /api/schedules/points /api/schedules/mail
 /api/rewards/registration /api/config/ini /api/config/table /api/channels/set
 /api/monsters/difficulty /api/backups/create /api/backups/restore
-/api/backups/character-restore /api/market/visibility'''.split())
+/api/backups/character-restore /api/market/visibility'''.split()) | frozenset(batch_cleanup.LIMITS)
 SERVER = save_directory(ROOT)
 MUTATION_LOCK = threading.Lock()
 
@@ -77,9 +78,17 @@ class AdminService:
         # Serialize administrative saves; the original backend enforces offline,
         # idempotency, protected config keys and restore cooldown requirements.
         with MUTATION_LOCK:
+            cleanup = path in batch_cleanup.LIMITS
+            if cleanup:
+                character, _ = batch_cleanup.validate(path, body)
+                def check_offline(role):
+                    batch_cleanup.ensure_offline(role, self.bridge, self.gm_api)
+                check_offline(character)
             backup='' if path=='/api/backups/create' else safety_backup(path)
             try:
-                if path == '/api/events/set' and body.get('eventId') == kagon_event.EVENT_ID:
+                if cleanup:
+                    result = batch_cleanup.delete_batch(connect_db(), path, body, check_offline)
+                elif path == '/api/events/set' and body.get('eventId') == kagon_event.EVENT_ID:
                     with connect_db() as database:
                         result = kagon_event.set_activity(database, body)
                 elif attachment_amounts is None:
@@ -92,6 +101,11 @@ class AdminService:
             role_id=body.get('id',0) if path not in ('/api/account/gm','/api/account/password') else 0
             details = {'path': path}
             message = '已保存：' + path
+            if cleanup:
+                details['deleted'] = result['deleted']
+                message = ('已放弃 %d 个进行中任务。' if path == batch_cleanup.QUESTS else
+                           '已删除 %d 格背包物品。') % result['deleted']
+                result['message'] = message
             if attachment_amounts is not None:
                 message = result['message']
                 details.update(sent=result['sent'], sentQuantity=result['sentQuantity'],

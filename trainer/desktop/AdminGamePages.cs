@@ -61,10 +61,129 @@ namespace Dnf60Desktop
         }
         private async Task BuildInventory()
         {
-            int id=NeedRole(),page=0,pagesCount=1;var query=Theme.TextBox("查找背包物品","");query.Width=170;var space=Theme.Combo("物品栏",130);space.Items.Add(new Choice(-1,"全部物品栏"));string[] names={"道具","装扮","仓库","穿戴","扩展栏4","账号仓库","扩展栏6","宠物"};foreach(int i in new[]{0,1,2,3,7})space.Items.Add(new Choice(i,names[i]));space.SelectedIndex=0;
-            var grid=Theme.Grid("背包清理列表");Theme.IconColumn(grid);Theme.TextColumn(grid,"id",TrainerLanguage.T("物品编号"),90,false,false);Theme.TextColumn(grid,"name",TrainerLanguage.T("物品名称"),160,true,false);Theme.TextColumn(grid,"space",TrainerLanguage.T("位置"),120,false,false);Theme.TextColumn(grid,"count",TrainerLanguage.T("数量"),80,false,false);itemHover.Attach(grid,r=>ItemTipTarget.Inventory(r.Tag as Dictionary<string,object>));var info=AdminUi.Note("");
-            Func<Task> load=async()=>{NeedRole();var d=J.O(await Get("/api/inventory/page?id="+id+"&q="+Uri.EscapeDataString(query.Text)+"&space="+(((Choice)space.SelectedItem).Id<0?"all":((Choice)space.SelectedItem).Id.ToString())+"&page="+page+"&pageSize=50"));pagesCount=Math.Max(1,(int)Math.Ceiling(AdminUi.Dec(d,"total")/50));grid.Rows.Clear();var rows=J.Rows(d["items"]);foreach(var item in rows){int row=grid.Rows.Add(null,J.V(item,"item_key"),J.S(item,"name"),names[Math.Min(7,J.N(item,"item_space"))]+" / "+J.S(item,"slot_index"),J.V(item,"item_count"));grid.Rows[row].Tag=item;}await LoadIcons(grid,rows.Select(i=>J.N(i,"item_key")));info.Text=TrainerLanguage.T("第 ")+(page+1)+" / "+pagesCount+TrainerLanguage.T(" 页 · ")+J.S(d,"total")+TrainerLanguage.T(" 件。删除要求角色离线；在线数量、强化与增幅请使用“背包与穿戴”页。");};
-            content.Controls.Add(grid);content.Controls.Add(info);content.Controls.Add(AdminUi.Bar(query,space,Button("查询",async()=>{page=0;await load();},false),Button("上一页",async()=>{if(page>0){page--;await load();}},false),Button("下一页",async()=>{if(page+1<pagesCount){page++;await load();}},false),Button("删除选中物品",async()=>{NeedRole();if(grid.SelectedRows.Count!=1)throw new InvalidOperationException(TrainerLanguage.T("请选择一件要删除的物品。"));var i=J.O(grid.SelectedRows[0].Tag);if(!Confirm(TrainerLanguage.T("删除“")+TrainerLanguage.Content(J.S(i,"name"))+TrainerLanguage.T("”（栏 ")+J.S(i,"item_space")+TrainerLanguage.T(" 格 ")+J.S(i,"slot_index")+"）？"))return;await Post("/api/inventory/delete",J.D("id",id,"space",J.N(i,"item_space"),"slot",J.N(i,"slot_index")));await load();await refreshRole();},false)));await load();
+            int id=NeedRole(),page=0,pagesCount=1,total=0;
+            var query=Theme.TextBox("查找背包物品","");query.Width=170;
+            var space=Theme.Combo("物品栏",130);space.Items.Add(new Choice(-1,"全部物品栏"));
+            string[] names={"道具","装扮","仓库","穿戴","扩展栏4","账号仓库","扩展栏6","宠物"};
+            foreach(int i in new[]{0,1,2,3,7})space.Items.Add(new Choice(i,names[i]));
+            space.SelectedIndex=0;
+            var grid=Theme.Grid("背包清理列表");Theme.CheckColumn(grid,"pick");Theme.IconColumn(grid);
+            Theme.TextColumn(grid,"id",TrainerLanguage.T("物品编号"),90,false,false);
+            Theme.TextColumn(grid,"name",TrainerLanguage.T("物品名称"),160,true,false);
+            Theme.TextColumn(grid,"space",TrainerLanguage.T("位置"),120,false,false);
+            Theme.TextColumn(grid,"count",TrainerLanguage.T("数量"),80,false,false);
+            itemHover.Attach(grid,r=>ItemTipTarget.Inventory(r.Tag as Dictionary<string,object>));
+            var info=AdminUi.Note("");info.Dock=DockStyle.Bottom;
+            var picks=new BagSelection();
+            bool binding=false;
+            var all=Theme.Button("全选本页",null,false);
+            var clear=Theme.Button("清空选择",null,false);
+            Button remove=null,single=null;
+            Action update=()=>
+            {
+                int checkedHere=0,remaining=0;
+                foreach(DataGridViewRow row in grid.Rows)
+                {
+                    if(Convert.ToBoolean(row.Cells["pick"].Value))checkedHere++;
+                    else if(!row.Cells["pick"].ReadOnly)remaining++;
+                }
+                all.Enabled=remaining>0;
+                clear.Enabled=remove.Enabled=picks.Count>0;
+                var currentItem=grid.CurrentRow==null?null:grid.CurrentRow.Tag as Dictionary<string,object>;
+                single.Enabled=picks.Count==0&&currentItem!=null&&J.N(currentItem,"item_space")!=0;
+                string caption=TrainerLanguage.F("共 {0:N0} 项     第 {1} / {2} 页",total,page+1,pagesCount)
+                    +" · "+TrainerLanguage.F("已选 {0} 格",picks.Count);
+                if(checkedHere<picks.Count)caption+=" · "+TrainerLanguage.F("其中 {0} 项不在本页",picks.Count-checkedHere);
+                info.Text=caption+"\r\n"+TrainerLanguage.T("离线批量删除仅限未锁定的普通背包物品。其他栏位请选中一行单独删除。");
+            };
+            grid.CellValueChanged+=(s,e)=>
+            {
+                if(binding||e.RowIndex<0||e.ColumnIndex!=grid.Columns["pick"].Index)return;
+                var row=grid.Rows[e.RowIndex];
+                if(row.Tag==null)return;
+                picks.Set(J.O(row.Tag),Convert.ToBoolean(row.Cells["pick"].Value));
+                update();
+            };
+            grid.SelectionChanged+=(s,e)=>{if(!binding&&single!=null&&!grid.IsDisposed&&!grid.Disposing)update();};
+            Action<bool> checkPage=check=>
+            {
+                grid.EndEdit();binding=true;
+                try
+                {
+                    if(!check)picks.Clear();
+                    foreach(DataGridViewRow row in grid.Rows)
+                        row.Cells["pick"].Value=picks.Set(J.O(row.Tag),check);
+                }
+                finally{binding=false;}
+                update();
+            };
+            all.Click+=(s,e)=>checkPage(true);clear.Click+=(s,e)=>checkPage(false);
+            Func<Task> load=async()=>
+            {
+                NeedRole();
+                int area=((Choice)space.SelectedItem).Id;
+                string url="/api/inventory/page?id="+id+"&q="+Uri.EscapeDataString(query.Text)
+                    +"&space="+(area<0?"all":area.ToString())+"&pageSize=50&page=";
+                var d=J.O(await Get(url+page));
+                total=J.N(d,"total");pagesCount=Math.Max(1,(total+49)/50);
+                if(page>=pagesCount){page=pagesCount-1;d=J.O(await Get(url+page));}
+                if(grid.IsDisposed)return;
+                NeedRole();
+                var rows=J.Rows(d["items"]);
+                binding=true;
+                try
+                {
+                    grid.Rows.Clear();
+                    foreach(var item in rows)
+                    {
+                        int location=J.N(item,"item_space");
+                        bool allowed=BagSelection.Eligible(item);
+                        string title=J.S(item,"name");
+                        if(!allowed&&location==0)title+=" "+TrainerLanguage.T("（受保护）");
+                        int index=grid.Rows.Add(picks.Restore(item),null,J.V(item,"item_key"),title,
+                            TrainerLanguage.T(names[Math.Min(7,Math.Max(0,location))])+" / "+J.S(item,"slot_index"),J.V(item,"item_count"));
+                        var row=grid.Rows[index];row.Tag=item;row.Cells["pick"].ReadOnly=!allowed;
+                        if(!allowed)row.Cells["pick"].Style.BackColor=Theme.Bg;
+                    }
+                }
+                finally{binding=false;}
+                update();
+                await LoadIcons(grid,rows.Select(i=>J.N(i,"item_key")));
+            };
+            remove=Button("删除勾选物品",async()=>
+            {
+                NeedRole();grid.EndEdit();
+                var rows=picks.Items();
+                if(!CleanupReview.Confirm(this,id,rows,false,0))
+                {status(TrainerLanguage.T("已取消删除，勾选已保留。"),false);return;}
+                NeedRole();
+                var result=await Post(CleanupReview.BagPath,CleanupReview.Payload(id,rows,false));
+                checkPage(false);await load();await refreshRole();
+                status(J.S(result,"message"),false);
+            },false);
+            // Keep the original single-item management action for other tabs.
+            single=Button("删除当前行",async()=>
+            {
+                NeedRole();
+                if(picks.Count!=0||grid.SelectedRows.Count!=1)
+                    throw new InvalidOperationException(TrainerLanguage.T("请选择一件要删除的物品。"));
+                var i=J.O(grid.SelectedRows[0].Tag);
+                if(J.N(i,"item_space")==0)throw new InvalidOperationException(TrainerLanguage.T("请勾选普通背包中未锁定的物品。"));
+                if(!Confirm(TrainerLanguage.T("删除“")+TrainerLanguage.Content(J.S(i,"name"))+" × "+J.S(i,"item_count")+
+                    TrainerLanguage.T("”（栏 ")+J.S(i,"item_space")+TrainerLanguage.T(" 格 ")+J.S(i,"slot_index")+"）？"))return;
+                NeedRole();
+                await Post("/api/inventory/delete",J.D("id",id,"space",J.N(i,"item_space"),"slot",J.N(i,"slot_index")));
+                await load();await refreshRole();
+            },false);
+            var search=Button("查询",async()=>{page=0;await load();},false);
+            query.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;search.PerformClick();}};
+            space.SelectedIndexChanged+=(s,e)=>search.PerformClick();
+            var actions=AdminUi.Bar(all,clear,remove,single);actions.Dock=DockStyle.Bottom;
+            content.Controls.Add(grid);content.Controls.Add(info);content.Controls.Add(actions);
+            content.Controls.Add(AdminUi.Bar(query,space,search,Button("上一页",async()=>{if(page>0){page--;await load();}},false),
+                Button("下一页",async()=>{if(page+1<pagesCount){page++;await load();}},false)));
+            TrainerDisplay.FollowLanguage(info,update);
+            update();await load();
         }
         private async Task BuildPremium()
         {

@@ -9,6 +9,7 @@ from urllib.parse import urlparse, parse_qs
 from assets import ROOT, GAME, Npk, Pvf
 from bridge import Bridge, MAIL_CHANGE_STATE, MAIL_EXTRACT_ITEM, REPLY_TIMEOUT_SECONDS, connect_db, inventory_body
 from admin import AdminService, checked_path
+import batch_cleanup
 from local_profiles import ProfileStore
 from lan_room import RoomError, RoomHost, TRAINER_TIMEOUT
 from display_locale import names as locale_names, matches as locale_matches, public_page as locale_public_page
@@ -87,6 +88,7 @@ def role(character_id):
 def inventory(character_id):
     with connect_db() as db:
         rows=[dict(r) for r in db.execute('select * from character_items where character_id=? order by item_space,slot_index',(character_id,))]
+        rows=batch_cleanup.reviewed_rows(db,batch_cleanup.BAG,character_id,rows)
     for r in rows:
         r.pop('avatar_sockets',None)
         item=ITEMS.get(r['item_key'],{})
@@ -593,13 +595,20 @@ def admin_read(path,locale='zh-Hans'):
         result=item_page(grant_catalog(),q,lambda item:locale_matches(item,words,translations),first_page=0,default_size=50,names=translations)
         return dict(result,items=[compact_item(item) for item in result['items']])
     if route.path=='/api/quests':
-        return QUEST_BROWSER.page(q,locale_names(locale))
+        result=QUEST_BROWSER.page(q,locale_names(locale))
+        if any(r.get('status')=='active' for r in result['items']):
+            with connect_db() as db:
+                result['items']=batch_cleanup.reviewed_rows(db,batch_cleanup.QUESTS,int(q['id']),result['items'])
+        return result
     if route.path=='/api/market/directory':
         return market_directory(PROFILES.database,save_directory(ROOT)/'fake_market_locations.tsv',
                                 ITEMS,q,BRIDGE.market_view.captions)
     if route.path=='/api/market/visibility':
         return BRIDGE.market_view.read()
     result=locale_public_page(path,locale,ADMIN.get,ITEMS)
+    if route.path=='/api/inventory/page':
+        with connect_db() as db:
+            result['items']=batch_cleanup.reviewed_rows(db,batch_cleanup.BAG,int(q['id']),result['items'])
     if route.path in ('/api/avatars/page','/api/avatars/detail','/api/inventory/page'):
         rows=result.get('items',[]) if route.path.endswith('/page') else [result]
         for row in rows:

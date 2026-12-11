@@ -14,12 +14,17 @@ namespace Dnf60Desktop
     {
         internal const int Limit=100;
         private readonly Dictionary<int,int> rewards=new Dictionary<int,int>();
+        private readonly Dictionary<int,Dictionary<string,object>> active=new Dictionary<int,Dictionary<string,object>>();
         internal int Count {get{return rewards.Count;}}
+        internal Dictionary<string,object>[] ActiveItems(){return active.OrderBy(p=>p.Key).Select(p=>p.Value).ToArray();}
 
         internal void Restore(DataGridViewRow row,bool completed,int choiceCount)
         {
             int id=Convert.ToInt32(row.Cells["id"].Value),choice;
-            if(completed)rewards.Remove(id);
+            Dictionary<string,object> previous;
+            if(completed||(active.TryGetValue(id,out previous)&&
+                J.S(previous,"deleteToken")!=J.S(J.O(row.Tag),"deleteToken")))
+            {rewards.Remove(id);active.Remove(id);}
             bool picked=rewards.TryGetValue(id,out choice);
             if(picked)rewards[id]=choice=Math.Min(choice,choiceCount-1);
             row.Cells["choice"].Value=choice;
@@ -34,12 +39,16 @@ namespace Dnf60Desktop
             bool accept=pick&&!cell.ReadOnly&&(Count<Limit||rewards.ContainsKey(id));
             if(accept)rewards[id]=Convert.ToInt32(row.Cells["choice"].Value);
             else rewards.Remove(id);
+            var quest=row.Tag as Dictionary<string,object>;
+            if(accept&&quest!=null&&J.S(quest,"status")=="active"&&J.S(quest,"deleteToken").Length!=0)
+                active[id]=quest;
+            else active.Remove(id);
             if(Convert.ToBoolean(cell.Value)!=accept)cell.Value=accept;
         }
 
         internal void SetPage(DataGridView grid,bool pick)
         {
-            if(!pick)rewards.Clear();
+            if(!pick){rewards.Clear();active.Clear();}
             foreach(DataGridViewRow row in grid.Rows)Set(row,pick);
         }
 
@@ -192,7 +201,17 @@ namespace Dnf60Desktop
                     await complete(J.D("id",id,"batchId",Guid.NewGuid().ToString("N"),"items",selected.RequestItems()));
                 },true),
                 Button("重试原批次",async()=>{if(retry==null)throw new InvalidOperationException(TrainerLanguage.T("没有待重试批次。"));await complete(retry);},false),
-                selectPage,clear);
+                selectPage,clear,Button("删除所选任务",async()=>
+                {
+                    NeedRole();grid.EndEdit();
+                    var rows=selected.ActiveItems();
+                    if(!CleanupReview.Confirm(this,id,rows,true,selected.Count-rows.Length))
+                    {status(TrainerLanguage.T("已取消删除，勾选已保留。"),false);return;}
+                    NeedRole();
+                    var result=await Post(CleanupReview.QuestPath,CleanupReview.Payload(id,rows,true));
+                    setPage(false);await load();await refreshRole();
+                    status(J.S(result,"message"),false);
+                },false));
             actions.Dock=DockStyle.Bottom;
             content.Controls.Add(grid);content.Controls.Add(details);content.Controls.Add(info);content.Controls.Add(actions);content.Controls.Add(levelsBar);content.Controls.Add(filters);
             await load();

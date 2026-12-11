@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.72 · 2026-12-12
+
+- 修改器可批量放弃进行中的任务，清除所选进度，保留已完成记录和已发奖励。原有批量完成任务功能保留。
+- 「背包清理」支持跨页勾选、全选本页和清空选择。「背包与装备」也可以删除勾选的普通背包物品。每格按整组删除，锁定物品、仓库、穿戴、宠物和装扮不参与批量删除。
+- 角色离线后核对清单再确认。删除前自动备份，所选内容变化或写入失败时整批撤回。
+- Abandon active quests or delete unlocked backpack stacks in batches while the character is offline. Both actions show a review list, back up the save and reject the entire batch if a selection changes.
+
 ## v2.6.0-preview.71 · 2026-12-11
 
 - 修改器「游戏玩法 → 任务管理」增加「全选本页」和「清空选择」。已完成的任务自动跳过，翻页保留勾选与所选奖励，并显示本页之外已选的数量。

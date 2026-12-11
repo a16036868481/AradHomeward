@@ -4,13 +4,15 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.71)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.72)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+
+**v2.6.0-preview.72** 修改器支持批量放弃进行中的任务、整组删除背包物品。先退回角色选择界面，再到「任务管理」或「背包清理」勾选并核对清单。删除前自动备份，锁定物品、穿戴装备和仓库物品不参与批量删除。[操作说明](docs/GM-BROWSING.md#批量删除)
 
 **v2.6.0-preview.71** 在修改器「游戏玩法 → 任务管理」中，点击「全选本页」勾选未完成的任务，点击「清空选择」取消所有页的勾选。翻页保留勾选和所选奖励，每批最多 100 项，确认后才提交。[任务管理说明](docs/GM-BROWSING.md)
 
 **v2.6.0-preview.70** 减少拾取、接交任务和切换城镇时的等待。在「已收邮件」右下角点「全领并删」，可以跨页领取附件并清理领取成功的邮件。卡坤现从 5 级起发放本职业成长礼盒。[验证记录](VALIDATION.json)
 
-本次为累计更新包，可从 **preview.69 或 preview.70** 直接覆盖升级。Windows 10 和 11 标准版请选择 `update-from-preview.69-win-x64.zip`，Windows 7 SP1 64 位兼容测试版请选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
+本次为累计更新包，可从 **preview.69、preview.70 或 preview.71** 直接覆盖升级。Windows 10 和 11 标准版请选择 `update-from-preview.69-win-x64.zip`，Windows 7 SP1 64 位兼容测试版请选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
 
 退出游戏并等待后台服务关闭，将对应升级包解压到原目录并覆盖同名文件。游戏进度沿用根目录下的 `saves` 文件夹。双击 `AradHomeward.exe` 启动。
 

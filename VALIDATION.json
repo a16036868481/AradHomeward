@@ -1,9 +1,60 @@
 {
-  "version": "2.6.0-preview.71",
-  "checkedOn": "2026-12-11, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.71",
-  "automatedTestsPassed": 196,
+  "version": "2.6.0-preview.72",
+  "checkedOn": "2026-12-12, Windows 11",
+  "automatedTestsCheckedIn": "2.6.0-preview.72",
+  "automatedTestsPassed": 206,
   "automatedTestsSkipped": 9,
+  "batchCleanup20261212": {
+    "testHost": "Windows 11",
+    "updateFrom": [
+      "2.6.0-preview.69",
+      "2.6.0-preview.70",
+      "2.6.0-preview.71"
+    ],
+    "trainerSha256": {
+      "standard": "314c73775af150f376a3bfefb76b2c2f8fc0f80f63c13342fa1b6a948f8c0e06",
+      "win7": "f57d1a7d1b5204d3facc460915650df16e92d285c688f8fe417c7fae509654fc"
+    },
+    "backendSha256": {
+      "trainer/admin.py": "c352e27764f667030c2ba36778df663973cf8c4dc1c1e9aa7238654f7927c816",
+      "trainer/server.py": "8268d110b0f2752408236732d805a2c241c8509ce0f81d22e7dd48846d392349",
+      "trainer/batch_cleanup.py": "c8dbd451c281c29bb016770c67015f26d4fe9f49834bd8b04f7ff6eee4290220"
+    },
+    "standardUI": {
+      "questRowsSelected": 3,
+      "bagRowsShown": 6,
+      "bagRowsSelected": 3,
+      "bothDialogsCancelled": true,
+      "selectionPreserved": true,
+      "saveRecordsUnchanged": true
+    },
+    "isolatedLocalService": {
+      "questsAbandoned": 3,
+      "stacksDeleted": 3,
+      "readablePreChangeSnapshots": 2,
+      "kept": [
+        "completed quests",
+        "character rewards",
+        "locked stack",
+        "storage",
+        "equipped item"
+      ],
+      "rejected": [
+        "stale selection",
+        "protected selection",
+        "online character"
+      ]
+    },
+    "gridChecksBothBuilds": [
+      "cross-page selection",
+      "same-item stacks",
+      "exclusions",
+      "selection invalidation",
+      "request payloads"
+    ],
+    "independentWindows7HostTested": false,
+    "independentWindows10HostTested": false
+  },
   "questSelection20261211": {
     "testHost": "Windows 11",
     "updateFrom": [
