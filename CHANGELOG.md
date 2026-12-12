@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.73 · 2026-12-12
+
+- 一名玩家带 1 至 3 名假人组队时，将分给假人的普通怪物交由本机处理。队伍名单不完整或有其他真人时保留原有分配，其他玩家的召唤物保持原归属。
+- 针对第一脊椎连续换房时复现的两处崩溃，遇到无效的低地址对象时跳过当帧对应调用，下一帧重新检查。
+- 第一脊椎普通和任务领主房中，服务端确认领主死亡后仍未收到通关确认时，最多补发一次检查。离开房间或收到正常回执后撤销检查，奖励仍由原服务端结算。
+- Guarded two room-transition crashes, kept ordinary enemies active in parties with one human and AI companions, and added a single fallback check for confirmed First Spine boss deaths.
+
 ## v2.6.0-preview.72 · 2026-12-12
 
 - 修改器可批量放弃进行中的任务，清除所选进度，保留已完成记录和已发奖励。原有批量完成任务功能保留。

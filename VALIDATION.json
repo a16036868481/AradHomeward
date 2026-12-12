@@ -1,9 +1,82 @@
 {
-  "version": "2.6.0-preview.72",
+  "version": "2.6.0-preview.73",
   "checkedOn": "2026-12-12, Windows 11",
-  "automatedTestsCheckedIn": "2.6.0-preview.72",
-  "automatedTestsPassed": 206,
+  "automatedTestsCheckedIn": "2.6.0-preview.73",
+  "automatedTestsPassed": 209,
   "automatedTestsSkipped": 9,
+  "firstSpine20261212": {
+    "testHost": "Windows 11",
+    "updateFrom": [
+      "2.6.0-preview.69",
+      "2.6.0-preview.70",
+      "2.6.0-preview.71",
+      "2.6.0-preview.72"
+    ],
+    "trainerSha256": {
+      "standard": "f700358d7343f2e04969356033eb6246325a921ed950fad62ac62facfb033e67",
+      "win7": "6e969f57471b008ba0f3151fd9b9fd3ea503b80d00574fa81761a58793983575"
+    },
+    "backendSha256": {
+      "trainer/bridge.py": "5932ad1941b3b367b9967c423df0deff2b34e884028eadd890dad1167289ba15",
+      "trainer/dungeon_clear_recovery.py": "335245a8f57a23994ad18caf255d81c5754488815a2aa6b625bb5242a1c4f431"
+    },
+    "bridgeSha256": "5932ad1941b3b367b9967c423df0deff2b34e884028eadd890dad1167289ba15",
+    "clientRuntimeSha256": "0364ed2360572c537ffe60f8f2a4b021138c555a2092e11c7e73d92a004deb1d",
+    "regressionPerRuntime": {
+      "passed": 209,
+      "skipped": 9,
+      "runtimes": [
+        "standard",
+        "win7-test"
+      ]
+    },
+    "nativeTests": [
+      "x86 missing and valid per-frame receivers, stack, registers and flags",
+      "one to three AI peers, mixed human party, stale and incomplete rosters, summons"
+    ],
+    "dungeon": 25,
+    "confirmedBoss": 251,
+    "eligibleBossMaps": [
+      3818,
+      3819,
+      3820
+    ],
+    "liveTrials": [
+      {
+        "map": 3819,
+        "companions": 3,
+        "loads": 24,
+        "rooms": 24,
+        "bossRoomDeaths": 10,
+        "bossCommitted": true,
+        "checks": 1,
+        "clear": 1,
+        "rewards": 1,
+        "seconds": 144.7,
+        "monsterAssignmentChanges": 95,
+        "clientRuntimeSha256": "0364ed2360572c537ffe60f8f2a4b021138c555a2092e11c7e73d92a004deb1d",
+        "fixtureCommandsInBossRoom": 0,
+        "gmRoomClears": 3,
+        "totalDeaths": 107,
+        "fullyLoaded": true,
+        "ordinaryFightRooms": 13,
+        "gmAssistedMaps": [
+          3804,
+          3810,
+          3813
+        ],
+        "expectedBossMonsters": 10,
+        "quest4329": true,
+        "tickGuardReady": true,
+        "drawGuardReady": true,
+        "skippedTicks": 0,
+        "skippedDraws": 0,
+        "finalBuild": true
+      }
+    ],
+    "method": "Isolated save, native client and server on Windows 11. QA staged a party, selected King difficulty and guided room changes. GM helped clear the approach rooms listed in gmAssistedMaps. No fixture commands in the final room. Death, clear and reward counts are from server notifications. Client assignment counters are sampled in the first two minutes.",
+    "limits": "Two accelerated runs using GM room clears and repeated room reversals produced a 5408 dialog. These checks do not rule out other disconnects or crashes. No physical Windows 7 or 10 machines or multi-PC LAN tested."
+  },
   "batchCleanup20261212": {
     "testHost": "Windows 11",
     "updateFrom": [

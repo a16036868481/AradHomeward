@@ -1,11 +1,11 @@
-"""Recover the final native acknowledgement for the single-phase GBL boss."""
+"""Recover a missing native acknowledgement for known single-phase bosses."""
 import struct
 
 
 class DungeonClearRecovery:
-    DUNGEON = 111
-    MAP = 13025
-    BOSS = 61108
+    # (Dungeon, map) -> boss. First Spine has two normal rooms and quest
+    # 4329's APC room. Its other APC map (3821) is not a boss room.
+    BOSSES = {(111, 13025): 61108, (25, 3818): 251, (25, 3819): 251, (25, 3820): 251}
     DELAY_SECONDS = 1.5
 
     def __init__(self):
@@ -26,8 +26,8 @@ class DungeonClearRecovery:
     def observe(self, opcode, body):
         if opcode == 28:
             self.reset()
-            if len(body) >= 6 and struct.unpack_from('<H', body)[0] == self.DUNGEON:
-                self.dungeon = self.DUNGEON
+            if len(body) >= 6:
+                self.dungeon = struct.unpack_from('<H', body)[0]
                 self.boss_cell = tuple(body[4:6])
             return None
         if opcode == 29:
@@ -35,9 +35,10 @@ class DungeonClearRecovery:
             self.boss_uid = 0
             self.loaded = self.dead = self.acknowledged = self.attempted = False
             self.ticket = None
-            if (self.dungeon != self.DUNGEON or len(body) < 13
-                    or tuple(body[:2]) != self.boss_cell
-                    or struct.unpack_from('<H', body, 8)[0] != self.MAP):
+            if len(body) < 13 or tuple(body[:2]) != self.boss_cell:
+                return None
+            expected = self.BOSSES.get((self.dungeon, struct.unpack_from('<H', body, 8)[0]))
+            if expected is None:
                 return None
             count = body[10]
             if len(body) < 11 + count * 14 + 2:
@@ -47,7 +48,7 @@ class DungeonClearRecovery:
                 record = struct.unpack_from('<HIHHBBBB', body, 11 + index * 14)
                 if record[5] == 3:
                     bosses.append((record[2], record[3]))
-            if len(bosses) == 1 and bosses[0][1] == self.BOSS and 0 < bosses[0][0] < 65535:
+            if len(bosses) == 1 and bosses[0][1] == expected and 0 < bosses[0][0] < 65535:
                 self.boss_uid = bosses[0][0]
             return None
         if opcode == 30:

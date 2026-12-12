@@ -26,6 +26,57 @@ namespace AradSceneSafety
     static bool frameContextReady;
     static volatile LONG skippedFrameContexts;
 
+    // First Spine room changes: two different per-frame receivers were
+    // observed in the reserved first 64 KiB (0x32bf/0x3698 and 0x1206).
+    // Never retain pointers across a room teardown. Skip just the invalid
+    // call for this frame, and let the client reload the receiver next frame.
+    constexpr BYTE tickSignature[] = {
+        0x8b,0x0d,0xd8,0x01,0x29,0x01,
+        0x8b,0x01,0x57,0xff,0x50,0x34,0x8b,0x86,0xd4,0x08,0x00,0x00
+    };
+    constexpr BYTE drawSignature[] = {
+        0x8b,0x0d,0x70,0x64,0x29,0x01,0x8b,0x40,0x08,
+        0x8b,0x11,0x6a,0x00,0x6a,0x00,0x50,0xff,0x52,0x08,
+        0x8b,0x0d,0xe0,0xea,0x28,0x01,0xc6,0x01,0x00,0xc3
+    };
+    static void *tickCall, *afterTick, *drawCall, *afterDraw;
+    static bool tickReady, drawReady;
+    static volatile LONG skippedTicks, skippedDraws;
+
+    __declspec(naked) static void TickReceiver()
+    {
+        __asm
+        {
+            pushfd
+            cmp ecx, 10000h
+            jb absent
+            popfd
+            jmp dword ptr [tickCall]
+        absent:
+            lock inc dword ptr [skippedTicks]
+            popfd
+            push edi  // function prologue also saves EDI within this call site
+            jmp dword ptr [afterTick]
+        }
+    }
+
+    __declspec(naked) static void DrawReceiver()
+    {
+        __asm
+        {
+            pushfd
+            cmp ecx, 10000h
+            jb absent
+            popfd
+            jmp dword ptr [drawCall]
+        absent:
+            lock inc dword ptr [skippedDraws]
+            popfd
+            // No arguments pushed. Resume at the native end-of-frame cleanup.
+            jmp dword ptr [afterDraw]
+        }
+    }
+
     static bool Matches(const BYTE* context, const BYTE* skip)
     {
         return !std::memcmp(context, contextSignature, sizeof(contextSignature)) &&
@@ -86,6 +137,27 @@ namespace AradSceneSafety
     }
 
 #ifndef ARAD_SCENE_SAFETY_TEST
+    template<size_t N>
+    static bool InstallReceiver(BYTE* start, const BYTE (&expected)[N], size_t offset,
+                                size_t length, void* guard, void** original, void** resume)
+    {
+        if (offset + length >= N || std::memcmp(start, expected, N)) return false;
+        auto site = start + offset;
+        *resume = site + length;
+        if (MH_CreateHook(site, guard, original) != MH_OK) return false;
+        if (MH_EnableHook(site) == MH_OK) return true;
+        MH_RemoveHook(site);
+        return false;
+    }
+
+    static void InstallReceivers(BYTE* image)
+    {
+        tickReady = InstallReceiver(image + 0x516fd, tickSignature, 6, 6,
+                                    &TickReceiver, &tickCall, &afterTick);
+        drawReady = InstallReceiver(image + 0x7a9c12, drawSignature, 9, 10,
+                                    &DrawReceiver, &drawCall, &afterDraw);
+    }
+
     static bool Install(BYTE* image)
     {
         if (!Matches(image + 0x5bda9a, image + 0x5bdaca)) return false;

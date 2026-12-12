@@ -6,19 +6,29 @@ namespace AradSummonOwnership
     using SetSimulationOwner = void (__thiscall*)(BYTE*, BYTE*);
     static SetSimulationOwner originalSetOwner;
     static BYTE* image;
+    static volatile LONG localMonsterAssignments;
+
+    static BYTE* SimulationOwner(BYTE* candidate, BYTE* local, const BYTE* summoner)
+    {
+        // A bot does not run a second client to simulate ordinary enemies. Only
+        // take that work if every other live player was verified as a bot.
+        // Preserve the existing rule for our own carried summons in LAN play.
+        if (summoner && summoner != local) return candidate;
+        if (!AradCompanionDoors::IsCompanionCharacter(candidate, local, !summoner)) return candidate;
+        if (!summoner) InterlockedIncrement(&localMonsterAssignments);
+        return local;
+    }
 
     static void __fastcall SetOwner(BYTE* monster, void*, BYTE* candidate)
     {
         using AradCompanionDoors::Read;
         const auto local = Read<BYTE*>(image + 0xe07e14);
-        // Room initialization can hand a carried summon to an AI teammate.
-        // The native setter also resets the movement controller when authority changes.
-        if (local && Read<BYTE*>(monster + 0x2a84) == local &&
-            AradCompanionDoors::IsCompanionCharacter(candidate, local))
-            candidate = local;
+        if (monster && candidate && local && candidate != local && AradCompanionDoors::party.count)
+            candidate = SimulationOwner(candidate, local, Read<BYTE*>(monster + 0x2a84));
         originalSetOwner(monster, candidate);
     }
 
+#ifndef ARAD_OWNER_TEST
     static bool Install(BYTE* client)
     {
         BYTE* setter = client + 0x11bc80;
@@ -33,4 +43,5 @@ namespace AradSummonOwnership
         MH_RemoveHook(setter);
         return false;
     }
+#endif
 }

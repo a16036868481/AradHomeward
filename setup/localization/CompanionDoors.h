@@ -90,24 +90,56 @@ namespace AradCompanionDoors
                !reinterpret_cast<HasStatus>(methods[0x44c / sizeof(void*)])(character, 8);
     }
 
-    static bool IsCompanionCharacter(const BYTE* character, const BYTE* local)
+    // Match both actor ids and live character pointers. A cached AI bit alone
+    // is not sufficient while the old room's party objects are being replaced.
+    static bool MatchCompanion(const PartyPeers& peers, const BYTE* group,
+                               const BYTE* character, const BYTE* local, bool requireOnlyHuman)
     {
-        if (!character || !local || character == local || !party.count) return false;
-        const auto group = Read<const BYTE*>(image + 0xdb161c);
-        if (!group) return false;
-
-        int companion = -1;
-        bool localInParty = false;
+        if (!group || !character || !local || character == local ||
+            peers.count < 2 || peers.count > maxMembers) return false;
+        const int self = PartyIndex(peers, peers.self);
+        if (self < 0 || (peers.companions & (1u << self))) return false;
+        const unsigned all = (1u << peers.count) - 1;
+        if (requireOnlyHuman && (peers.companions | (1u << self)) != all) return false;
+        unsigned present = 0;
+        bool found = false, localInParty = false;
         for (unsigned slot = 0; slot < maxMembers; ++slot)
         {
             const auto member = Read<const BYTE*>(group + 0x10 + slot * sizeof(void*));
             if (!member) continue;
-            const auto actor = Read<WORD>(member + 8);
+            const int index = PartyIndex(peers, Read<WORD>(member + 8));
+            if (index < 0 || (present & (1u << index))) return false;
+            present |= 1u << index;
             const auto person = Read<const BYTE*>(member + 0x2ac);
-            if (person == local) localInParty = actor == party.self;
-            if (person == character) companion = PartyIndex(party, actor);
+            if (person == local)
+            {
+                if (index != self) return false;
+                localInParty = true;
+            }
+            if (person == character)
+            {
+                if (found || !(peers.companions & (1u << index))) return false;
+                found = true;
+            }
         }
-        return localInParty && companion >= 0 && (party.companions & (1u << companion));
+        return localInParty && found && (!requireOnlyHuman || present == all);
+    }
+
+    static bool IsCompanionCharacter(const BYTE* character, const BYTE* local, bool requireOnlyHuman)
+    {
+        if (!character || !local || character == local || !party.count) return false;
+        __try
+        {
+            const PartyPeers peers = party;
+            return MatchCompanion(peers, Read<const BYTE*>(image + 0xdb161c),
+                                  character, local, requireOnlyHuman);
+        }
+        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ||
+                  GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER
+                                                               : EXCEPTION_CONTINUE_SEARCH)
+        {
+            return false;
+        }
     }
 
     static bool __cdecl SkipCompanion(const BYTE* member)

@@ -4,7 +4,9 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.72)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.73)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+
+**v2.6.0-preview.73** When you play with AI teammates only, your client keeps ordinary enemies active across rooms. This release guards two invalid object reads during room changes and retries one missing clear check after the server confirms the First Spine boss has died.
 
 **v2.6.0-preview.72** Return to character selection before using the trainer to abandon active quests or delete whole stacks of unlocked backpack items. Review the list before confirming. The trainer automatically backs up your save. [Batch cleanup guide](docs/GM-BROWSING.md#batch-cleanup)
 
@@ -12,7 +14,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **v2.6.0-preview.70** Reduces stalls during loot collection, quest updates and town changes. Use **Take+Del** in the inbox to collect attachments across pages and remove the successfully claimed letters. Kagon now offers class-specific growth boxes from level 5. [Validation](VALIDATION.json)
 
-**Install this cumulative update over preview.69, preview.70 or preview.71.** Choose the win-x64 update for the Windows 10/11 standard build or the win7-sp1-x64-test update for the Windows 7 compatibility build.
+**Install this cumulative update over preview.69, preview.70, preview.71 or preview.72.** Choose the win-x64 update for the Windows 10/11 standard build or the win7-sp1-x64-test update for the Windows 7 compatibility build.
 
 Close the game and its services. Extract the matching update ZIP over your installation and start `AradHomeward.exe`. Your existing `saves` folder contains your progress.
 

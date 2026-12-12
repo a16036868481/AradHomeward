@@ -1,4 +1,4 @@
-"""Check missing GBL acknowledgements without authorizing premature clears."""
+"""Check missing acknowledgements without authorizing premature clears."""
 import asyncio
 from pathlib import Path
 import struct
@@ -21,8 +21,8 @@ def dungeon(index=111):
     return struct.pack('<HBB2B', index, 3, 0, 3, 1) + bytes(10)
 
 
-def room(template=61108, uid=200, kind=3, cell=(3, 1), count=1):
-    head = bytes(cell) + struct.pack('<IBBH', 123, 0, 1, 13025) + bytes((count,))
+def room(template=61108, uid=200, kind=3, cell=(3, 1), count=1, map_id=13025):
+    head = bytes(cell) + struct.pack('<IBBH', 123, 0, 1, map_id) + bytes((count,))
     record = struct.pack('<HIHHBBBB', 0, 0, uid, template, 51, kind, 0, 0)
     return head + record*count + bytes(6)
 
@@ -39,6 +39,41 @@ def pending(recovery):
 
 
 class RecoveryStateTests(unittest.TestCase):
+    def test_spine_normal_and_quest_maps_wait_for_committed_death(self):
+        for map_id in (3818, 3819, 3820):
+            with self.subTest(map_id=map_id):
+                state = DungeonClearRecovery()
+                state.observe(28, dungeon(25))
+                state.observe(29, room(template=251, uid=1650, map_id=map_id))
+                self.assertIsNone(state.observe(38, death(1650)))
+                state.observe(30, bytes(8))
+                self.assertIsNone(state.observe(38, death(1649)))
+                self.assertIsNone(state.observe(42, death(1650)))
+                ticket = state.observe(38, death(1650))
+                self.assertIsNotNone(ticket)
+                self.assertEqual(state.consume(ticket), 1650)
+                self.assertIsNone(state.consume(ticket))
+
+    def test_spine_never_crosses_map_dungeon_or_template(self):
+        for index, map_id, template in ((25, 3821, 251), (25, 3817, 251), (25, 3818, 250),
+                                        (25, 13025, 61108), (111, 3819, 251), (26, 3820, 251)):
+            state = DungeonClearRecovery()
+            state.observe(28, dungeon(index))
+            state.observe(29, room(template=template, map_id=map_id))
+            state.observe(30, bytes(8))
+            self.assertIsNone(state.observe(38, death()))
+
+    def test_spine_revisit_and_normal_check_cancel_delayed_recovery(self):
+        for opcode, body in ((29, bytes(12)), (31, bytes(4)), (127, struct.pack('<BBHI', 1, 1, 200, 0))):
+            state = DungeonClearRecovery()
+            state.observe(28, dungeon(25))
+            state.observe(29, room(template=251, map_id=3820))
+            state.observe(30, bytes(8))
+            ticket = state.observe(38, death())
+            self.assertIsNotNone(ticket)
+            state.observe(opcode, body)
+            self.assertIsNone(state.consume(ticket))
+
     def test_waits_for_committed_server_boss_death(self):
         recovery = DungeonClearRecovery()
         recovery.observe(28, dungeon()); recovery.observe(29, room())

@@ -62,8 +62,50 @@ static void CheckFrameContext(const void* context, DWORD expected)
     assert(((flags & 0x40) != 0) == (expected == 0));
 }
 
+__declspec(naked) static void AbsentTick()
+{
+    __asm { pop edi }
+    __asm { jmp MissingResume }
+}
+
+static void CheckReceiver(void (*guard)(), DWORD receiver, int expected)
+{
+    DWORD spBefore, spAfter, actualReceiver, saved, beforeFlags, afterFlags;
+    branch = 0;
+    __asm
+    {
+        mov spBefore, esp
+        mov edi, 12345678h
+        mov ecx, receiver
+        cmp ecx, ecx
+        pushfd
+        pop beforeFlags
+        call guard
+        pushfd
+        pop afterFlags
+        mov actualReceiver, ecx
+        mov saved, edi
+        mov spAfter, esp
+    }
+    assert(spBefore == spAfter && actualReceiver == receiver && saved == 0x12345678);
+    assert(beforeFlags == afterFlags && branch == expected);
+}
+
 int main()
 {
+    using namespace AradSceneSafety;
+    tickCall = drawCall = &NormalResume;
+    afterTick = &AbsentTick;
+    afterDraw = &MissingResume;
+    for (auto guard : { &TickReceiver, &DrawReceiver })
+    {
+        for (auto value : { 0, 0x1206, 0x32bf, 0x3698, 0xffff })
+            CheckReceiver(guard, value, 2);
+        CheckReceiver(guard, 0x10000, 1);
+        CheckReceiver(guard, 0x80000000u, 1);
+    }
+    assert(skippedTicks == 5 && skippedDraws == 5);
+    std::puts("Room transition guards: observed low receivers, bounds, stack, EDI and flags passed");
     AradSceneSafety::resumeContextCopy = reinterpret_cast<DWORD>(&NormalResume);
     AradSceneSafety::skipContextCopy = reinterpret_cast<DWORD>(&MissingResume);
     BYTE parent[0x3c] = {};
@@ -98,4 +140,5 @@ int main()
     assert(AradSceneSafety::skippedFrameContexts == 3);
     std::puts("scene context guard: missing child, valid value, zero value, stack, flags and signature checks passed");
     std::puts("frame context guard: valid, absent, invalid and inaccessible pointers preserved the native branch");
+    return 0;
 }

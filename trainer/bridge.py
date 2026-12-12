@@ -372,11 +372,12 @@ class Session:
                 self.server_writer.write(command(127, struct.pack('<HHI', self.actor_id, boss_uid, 0), self.seq))
                 self.seq = (self.seq + 1) & 65535
                 await self.server_writer.drain()
-                LOG.info('recovered GBL boss acknowledgement character=%s boss=%s', self.character_id, boss_uid)
+                LOG.info('sent missing boss check dungeon=%s character=%s boss=%s',
+                         self.clear_recovery.dungeon, self.character_id, boss_uid)
         except asyncio.CancelledError:
             pass
         except (ConnectionError, OSError):
-            LOG.info('GBL boss acknowledgement stopped after disconnect character=%s', self.character_id)
+            LOG.info('boss acknowledgement stopped after disconnect character=%s', self.character_id)
         finally:
             if self.clear_recovery_task is asyncio.current_task():
                 self.clear_recovery_task = None

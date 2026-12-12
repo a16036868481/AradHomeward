@@ -87,6 +87,11 @@ static void Log(const char* state)
     out<<"{\"locale\":\""<<id<<"\",\"state\":\""<<state<<"\",\"entries\":"<<translations.Count()<<",\"startupGateObserved\":"<<(startupGateObserved.load()?"true":"false")<<",\"clientExitTraceReady\":"<<(AradClientExitTrace::ready?"true":"false")<<",\"skillListWheelReady\":"<<(AradSkillListWheel::available?"true":"false")<<",\"sceneContextGuardReady\":"<<(AradSceneSafety::ready?"true":"false")
        <<",\"frameContextGuardReady\":"<<(AradSceneSafety::frameContextReady?"true":"false")
        <<",\"skippedFrameContexts\":"<<InterlockedCompareExchange(&AradSceneSafety::skippedFrameContexts, 0, 0)
+       <<",\"tickGuardReady\":"<<(AradSceneSafety::tickReady?"true":"false")
+       <<",\"drawGuardReady\":"<<(AradSceneSafety::drawReady?"true":"false")
+       <<",\"skippedTicks\":"<<InterlockedCompareExchange(&AradSceneSafety::skippedTicks, 0, 0)
+       <<",\"skippedDraws\":"<<InterlockedCompareExchange(&AradSceneSafety::skippedDraws, 0, 0)
+       <<",\"localMonsterAssignments\":"<<InterlockedCompareExchange(&AradSummonOwnership::localMonsterAssignments, 0, 0)
        <<",\"translatedConversions\":"<<textHits.load()<<",\"translatedRawStrings\":"<<rawHits.load()<<",\"translatedInterfaceLookups\":"<<nativeHits.load()<<",\"translatedWideApiCalls\":"<<wideApiHits.load()<<",\"localizedNewsNavigations\":"<<newsHits.load()<<",\"clientExecutableModified\":false,\"scriptPvfModified\":false}";
 }
 static DWORD WINAPI AuditWorker(void*)
@@ -347,6 +352,7 @@ static DWORD WINAPI Initialize(void*)
     if (!InstallSeriaIntroductionHook(image)) Log("seria-introduction-hook-unavailable");
     if (!AradDungeonMinimap::Install(image)) Log("dungeon-minimap-unavailable");
     if (MH_Initialize() != MH_OK) { Log("hook-initialization-failed"); return 0; }
+    AradSceneSafety::InstallReceivers(image);
     if (AradSceneSafety::Install(image)) Log("scene-context-guard-ready");
     else Log("scene-context-guard-unavailable");
     Log(AradSceneSafety::InstallFrameContext(image) ? "frame-context-guard-ready"
