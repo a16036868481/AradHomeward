@@ -1,6 +1,42 @@
 {
-  "version": "2.6.0-preview.73",
-  "checkedOn": "2026-12-12, Windows 11",
+  "version": "2.6.0-preview.74",
+  "checkedOn": "2026-12-13, Windows 11",
+  "odesa20261213": {
+    "dungeon": 60,
+    "mapStationaryCounts": {
+      "11111": 3,
+      "11112": 8,
+      "11113": 8,
+      "11114": 5,
+      "11115": 4,
+      "11120": 2,
+      "11121": 3,
+      "11122": 3,
+      "11123": 2
+    },
+    "templates": [
+      61305,
+      61306
+    ],
+    "changedEntriesPerArchive": 4,
+    "clientScriptSha256": "9d645dc2a0b188cf2f2d560d335c1beb4ce14272f045ac40f437f56bd7860c65",
+    "serverScriptSha256": "668badbcb2dbcaf48422fc224c010146e2ceb0811e4fe7b4bc42fd9cf9e33dd4",
+    "combatLibrarySha256": "c8979fc623a97df8dcb176b297d6c54b4dd2a80e2d3ee01be917fb6dae5875d0",
+    "tests": "tools/test_odesa.py",
+    "passed": 8,
+    "skipped": 0,
+    "validation": "Re-read both archives after patching the verified preview.73 data. Checked action paths, damage events, all nine placement counts, untouched data outside four entries, and template and library fingerprints.",
+    "limitations": "Data checks only. No live client run, no physical Windows 7 or 10 test. The two fixture types keep their normal form at low HP. Desktop binaries retain file version 2.6.0.73.",
+    "liveGameplayVerified": false,
+    "relatedSuite": {
+      "test_companion_doors": 6,
+      "test_dungeon_permissions": 7,
+      "test_gatekeeper": 3,
+      "test_dungeon_clear_recovery": 14,
+      "test_odesa": 8,
+      "totalPassed": 38
+    }
+  },
   "automatedTestsCheckedIn": "2.6.0-preview.73",
   "automatedTestsPassed": 209,
   "automatedTestsSkipped": 9,

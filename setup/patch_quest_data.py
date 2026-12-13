@@ -36,7 +36,8 @@ def read_source(source, destination, expected_hash):
     return pvf
 
 
-def write_replacements(pvf, replacements, destination):
+def apply_replacements(pvf, replacements):
+    """Apply equal-length changes in memory and verify by reading the entries back."""
     patched = bytearray(pvf.data)
     for path, (original, updated) in replacements.items():
         if len(updated) != len(original):
@@ -55,6 +56,11 @@ def write_replacements(pvf, replacements, destination):
     pvf.data = patched
     if any(pvf.read(path) != updated for path, (_, updated) in replacements.items()):
         raise ValueError('Failed to verify the changed PVF entries.')
+    return patched
+
+
+def write_replacements(pvf, replacements, destination):
+    patched = apply_replacements(pvf, replacements)
     with destination.open('xb') as stream:
         stream.write(patched)
     return hashlib.sha256(patched).hexdigest()

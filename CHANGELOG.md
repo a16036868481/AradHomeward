@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.74 · 2026-12-13
+
+- 热血八番街的兼容版炮塔现使用现有的攻击和受击动作。地堡受伤时不再调用越界的动作编号。
+- 两类固定怪物在低血量时保留原外观，防止破损动作打断受击或死亡。9 个房间的 38 个固定怪物位置、数量、掉落及通关条件均保留。
+- 已核对客户端与服务端脚本和更新包清单，尚未在游戏中复测玩家报告的场景。
+- Fixed missing Odesa turret action paths and an invalid bunker event. Both types retain their normal appearance at low HP. Data checks cover all nine rooms. Live gameplay confirmation is pending.
+
 ## v2.6.0-preview.73 · 2026-12-12
 
 - 一名玩家带 1 至 3 名假人组队时，将分给假人的普通怪物交由本机处理。队伍名单不完整或有其他真人时保留原有分配，其他玩家的召唤物保持原归属。
