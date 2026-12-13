@@ -1,6 +1,40 @@
 {
-  "version": "2.6.0-preview.75",
+  "version": "2.6.0-preview.76",
   "checkedOn": "2026-12-13, Windows 11",
+  "odesaAttack20261213": {
+    "checkedOn": "2026-12-13",
+    "baseVersion": "2.6.0-preview.75",
+    "relatedTestsPassed": 83,
+    "monsterId": 61306,
+    "affectedRooms": [
+      11111,
+      11112,
+      11113,
+      11114,
+      11115,
+      11120,
+      11121,
+      11122,
+      11123
+    ],
+    "turretPlacements": 34,
+    "actionsChangedPerArchive": 2,
+    "mapsChecked": 1484,
+    "distinctPlacedMonsterIds": 491,
+    "monsterDefinitions": 786,
+    "referencedActionScripts": 1760,
+    "clientServerChangesIdentical": true,
+    "checks": [
+      "Both launcher profiles resolve to the same normal action. The damaged action uses the same bounded effect.",
+      "Both archives match preview.75 outside two action entries. Existing spawns, damage handling and clear conditions are unchanged.",
+      "Check native effect 8005, lifetime, relative paths, animation and attack data. Only the client resource digest changed in the library."
+    ],
+    "limitation": "Preventive change. The reported process exits were not reproduced in a live client. Hit area and damage may differ.",
+    "liveGameplayVerified": false,
+    "clientScriptSha256": "7c944c3c0e5a38f1f93d79e8b4cc69a229d3f83ce12a25eadf475b2bc5abd49e",
+    "serverScriptSha256": "e15d4000d6f47d8a8329fc142117b0d03085536ca41ecb963a1b7f60d781e33f",
+    "combatLibrarySha256": "9f52faaf920efca121fc0f1fe3efcbc0261d1abb281ac3c573d39ebe52ef9ab1"
+  },
   "stalls20261213": {
     "checkedOn": "2026-12-13",
     "relatedTestsPassed": 69,

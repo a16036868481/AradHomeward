@@ -254,6 +254,11 @@ def repair_resources(client, server, files):
 
 
 def build_update(files, source, revision, patched):
+    return build_overlay(files, source, revision, patched, base=BASE,
+                         prior=PRIOR, version=VERSION, record_key='stalls20261213', relay=RELAY)
+
+
+def build_overlay(files, source, revision, patched, *, base, prior, version, record_key, relay):
     """Rebuild one platform overlay. Only resource edits can be shared between builds."""
     info = json.loads(files['release-info.json'])
     manifest = json.loads(files[PACKAGE])
@@ -261,48 +266,49 @@ def build_update(files, source, revision, patched):
     defaults = json.loads(files[DEFAULTS])
     repair = json.loads(files[REPAIR])
     validation = json.loads(source['VALIDATION.json'])
-    record = validation['stalls20261213']
-    if (info['version'] != PRIOR or loc['version'] != PRIOR or manifest['coveredVersions'] != [PRIOR]
-            or validation['version'] != VERSION or not re.fullmatch('[0-9a-f]{40}', revision)):
+    record = validation[record_key]
+    if (info['version'] != prior or loc['version'] != prior or manifest['coveredVersions'] != [prior]
+            or validation['version'] != version or not re.fullmatch('[0-9a-f]{40}', revision)):
         raise ValueError('Wrong release base, documents or revision')
-    if set(patched) != set(BASE):
+    if set(patched) != set(base):
         raise ValueError('Incomplete resource patch')
     scripts = [row for row in defaults['serverFiles'] if row['name'] == 'Script.pvf']
-    if (len(scripts) != 1 or scripts[0]['mutable'] or scripts[0]['sha256'] != BASE[SERVER]
-            or loc['runtimeHashes'][LIBRARY] != BASE[LIBRARY]):
+    if (len(scripts) != 1 or scripts[0]['mutable'] or scripts[0]['sha256'] != base[SERVER]
+            or loc['runtimeHashes'][LIBRARY] != base[LIBRARY]):
         raise ValueError('Unexpected runtime or template metadata')
     changes = dict(patched)
     for path, field in ((CLIENT, 'clientScriptSha256'), (SERVER, 'serverScriptSha256'),
                         (LIBRARY, 'combatLibrarySha256')):
-        if (digest(files[path]) != BASE[path] or repair['files'][path] != BASE[path]
+        if (digest(files[path]) != base[path] or repair['files'][path] != base[path]
                 or digest(changes[path]) != record[field]):
             raise ValueError('Mismatched resource ' + path)
         repair['files'][path] = record[field]
     scripts[0]['sha256'] = record['serverScriptSha256']
     loc['runtimeHashes'][LIBRARY] = record['combatLibrarySha256']
-    for path, expected in RELAY.items():
+    for path, expected in relay.items():
         if loc['runtimeHashes'][path] != expected:
             raise ValueError('Unexpected relay runtime ' + path)
         changes[path] = source[path]
         loc['runtimeHashes'][path] = digest(source[path])
     for path in ('README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'VALIDATION.json'):
         changes[path] = source[path]
-    info.update(version=VERSION, baseSourceRevision=info['customSourceRevision'],
-                customSourceRevision=revision, stalls20261213=record)
-    loc['version'] = VERSION
+    info.update(version=version, baseSourceRevision=info['customSourceRevision'],
+                customSourceRevision=revision)
+    info[record_key] = record
+    loc['version'] = version
     changes[LOCALIZATION] = encode(loc)
     changes[DEFAULTS] = encode(defaults)
     changes[REPAIR] = encode(repair)
     changes['release-info.json'] = encode(info)
-    manifest['coveredVersions'] = [VERSION]
+    manifest['coveredVersions'] = [version]
     checked = set()
     for row in manifest['files']:
         path = row['path']
         if path in changes:
-            # The tower module was last shipped in the full installation.
-            expected = digest(files[path]) if path in files else RELAY.get(path)
+            # An inherited module can be present only in the base installation.
+            expected = digest(files[path]) if path in files else relay.get(path)
             if (not expected or path in checked or row['sha256'] != expected
-                    or path in RELAY and expected != RELAY[path]):
+                    or path in relay and expected != relay[path]):
                 raise ValueError('Unexpected manifest row ' + path)
             row['sha256'] = digest(changes[path])
             checked.add(path)

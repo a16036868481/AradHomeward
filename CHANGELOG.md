@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.76 · 2026-12-13
+
+- 为降低进入热血八番街炮塔房后闪退的风险，炮塔的普通和破损攻击都改用同副本已有的单发直线攻击，移除这两个动作中的连锁特效和附加烟雾。命中范围和伤害可能变化。
+- 涉及 9 个房间、34 座炮塔。保留受击修复、怪物数量、掉落和开门条件。未改其他怪物共用的特效。尚未在游戏内复现并验证闪退。
+- Odesa turrets now use one short-lived effect in both attack actions. The hit area and damage may differ. This preventive change leaves room layouts, drops and door rules intact. See VALIDATION.json for checks and limits.
+
 ## v2.6.0-preview.75 · 2026-12-13
 
 - 修复死亡之塔等待菜单时接收和发送互相阻塞的问题。若缺少就绪通知，等待 15 秒后可再次手动选择。换层、回城和切换角色时清除旧选择。
