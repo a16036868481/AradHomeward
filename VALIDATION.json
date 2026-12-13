@@ -1,6 +1,38 @@
 {
-  "version": "2.6.0-preview.74",
+  "version": "2.6.0-preview.75",
   "checkedOn": "2026-12-13, Windows 11",
+  "stalls20261213": {
+    "checkedOn": "2026-12-13",
+    "relatedTestsPassed": 69,
+    "archiveAndScriptTestsPassed": 7,
+    "roomTransitionsSimulated": 1000,
+    "towerExitMaxWaitSeconds": 15,
+    "partyLookupBusyTimeoutSeconds": 0.25,
+    "mapsChecked": 1484,
+    "excludedMapListPlaceholder": 50000,
+    "distinctPlacedMonsterIds": 491,
+    "monsterDefinitions": 786,
+    "referencedActionScripts": 1760,
+    "correctedActions": 17,
+    "correctedMonsterDefinitions": 19,
+    "addedFullRosterChecks": [
+      11110,
+      11123,
+      11207,
+      11219
+    ],
+    "clientServerChangesIdentical": true,
+    "checks": [
+      "Invalid AI slot and cooldown references, active action transitions, trigger indices, paired sections and base animations in fixed map spawns",
+      "Whole archive comparison outside the 36 edits, original action prefixes and fixed room rosters",
+      "Missing menu readiness, delayed replies, stalled writer, next floor, stale selections, death order, room re-entry, party lookup and town return"
+    ],
+    "liveGameplayVerified": false,
+    "limits": "No full Windows gameplay run. Dynamic spawns and other native server stalls including historical disconnect 5408 remain unverified.",
+    "clientScriptSha256": "7fa83fa444122b02a44bef1c8d8b5fb10ed0736632d1dc0dd14aa5c41fb0e706",
+    "serverScriptSha256": "0295b1bdeb8bcc1d4bb3c4346a236139a3616e045d44cfd7e0bca7029fc3b4a6",
+    "combatLibrarySha256": "4a8f26a7455d1788845a1632ea0738572c2b86659f38a2f1f3493deaac5f9bbe"
+  },
   "odesa20261213": {
     "dungeon": 60,
     "mapStationaryCounts": {

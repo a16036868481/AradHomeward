@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.75 · 2026-12-13
+
+- 修复死亡之塔等待菜单时接收和发送互相阻塞的问题。若缺少就绪通知，等待 15 秒后可再次手动选择。换层、回城和切换角色时清除旧选择。
+- 修正冰龙斯卡萨的阶段计时、祭司动作和计时、炮台死亡、瞬移与跳跃等脚本中的错误。对缺少部分动作的怪物复用现有动作，保留原有刷怪和掉落配置。
+- 热血八番街和绿都格罗兹尼共四个领主房，在房间、怪物名单和全部死亡通知吻合后，可补发一次通关检查。奖励和开门仍由服务端判定。
+- 识别多人回城通知中的本人状态。缩短假人组队信息查询遇到数据库占用时的等待，查询失败时保留原队伍信息。
+- Fixed a tower settlement stall, stale selections, party return state and invalid monster scripts. Four additional boss rooms can retry a missing clear check once after all initial deaths are confirmed. See VALIDATION.json for test coverage and limits.
+
 ## v2.6.0-preview.74 · 2026-12-13
 
 - 热血八番街的兼容版炮塔现使用现有的攻击和受击动作。地堡受伤时不再调用越界的动作编号。

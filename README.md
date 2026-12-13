@@ -4,7 +4,9 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.74)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.75)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+
+**v2.6.0-preview.75** Fixes invalid monster actions and timers, including Skasa's phase transition. If a Tower of the Dead menu stops responding, click again after 15 seconds. Existing saves carry over.
 
 **v2.6.0-preview.74** Odesa turrets and bunkers keep their normal appearance at low HP to avoid invalid actions when hit. Spawn counts and door conditions are unchanged. This is a data update. The launcher and trainer file versions remain 2.6.0.73.
 
@@ -16,7 +18,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **v2.6.0-preview.70** Reduces stalls during loot collection, quest updates and town changes. Use **Take+Del** in the inbox to collect attachments across pages and remove the successfully claimed letters. Kagon now offers class-specific growth boxes from level 5. [Validation](VALIDATION.json)
 
-**Install this cumulative update over preview.69, preview.70, preview.71, preview.72 or preview.73.** Choose the win-x64 update for the Windows 10/11 standard build or the win7-sp1-x64-test update for the Windows 7 compatibility build.
+**Install this cumulative update over preview.69, preview.70, preview.71, preview.72, preview.73 or preview.74.** Choose the win-x64 update for the Windows 10/11 standard build or the win7-sp1-x64-test update for the Windows 7 compatibility build.
 
 Close the game and its services. Extract the matching update ZIP over your installation and start `AradHomeward.exe`. Your existing `saves` folder contains your progress.
 

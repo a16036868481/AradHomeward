@@ -1,4 +1,20 @@
-# GBL clear acknowledgement recovery
+# Dungeon clear acknowledgement recovery
+
+## Updates through preview.75
+
+The allowlist also covers First Spine (25, rooms 3818–3820). Four additional
+rooms in Odesa (60, rooms 11110 and 11123) and Grozny (61, rooms 11207 and
+11219) require the exact configured boss cell, one boss, unique instance IDs
+and a matching list of initial templates. For these four rooms every initial
+instance must have a server death notice. A missing monster or expired timer
+cannot complete a room. A normal success, a scene change or a disconnect
+invalidates the attempt. The bridge can only request a native check once.
+
+Run `python tools/test_stalls.py` for transition and settlement regressions.
+Set `ARAD_PREVIEW74_ZIP` to the matching preview.74 cumulative update and run
+`python tools/test_stall_data.py` for archive checks in memory.
+
+## GBL clear acknowledgement recovery
 
 The compatibility bridge recovers one missing native boss acknowledgement in
 GBL Laboratory (dungeon 111, boss map 13025, boss template 61108). It waits for

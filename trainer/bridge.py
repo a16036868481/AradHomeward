@@ -202,6 +202,25 @@ def local_server_ports():
     return tcp - {relay_tcp_port(save_directory(GAME.parent))}
 
 
+def party_db():
+    # A party lookup should not block a room load for the normal
+    # eight-second write timeout. Never guess a player is a companion.
+    return connect_db(timeout=0.25)
+
+
+def own_town_notice(body, actor):
+    if not 0 < actor < 65535 or not body or not body[0]:
+        return False
+    end = 1 + 3 * body[0]
+    if len(body) not in (end, end + 4):
+        return False
+    # USER_STATE may contain the whole party. Use only our own final state.
+    for offset in range(end - 3, 0, -3):
+        if struct.unpack_from('<H', body, offset)[0] == actor:
+            return body[offset + 2] in (0, 5)
+    return False
+
+
 def saved_permissions(account_id, character_id, body):
     with connect_db(timeout=0.08) as db:
         account = db.execute('SELECT gm_enabled FROM accounts WHERE account_id=?', (account_id,)).fetchone()
@@ -258,6 +277,7 @@ class Session:
         self.clear_recovery = DungeonClearRecovery()
         self.clear_recovery_task = None
         self.tower_exit = TowerExit()
+        self.tower_send_task = None
         self.pet_refresh = b''
         self.shared_vault = False
         self.vault_serial = 0
@@ -343,7 +363,7 @@ class Session:
         self.closed = True
         self.reset_mail()
         self.reset_clear_recovery()
-        self.tower_exit.reset()
+        self.reset_tower()
         for future in self.pending.values():
             if not future.done():
                 future.set_exception(ConnectionError('游戏连接已断开'))
@@ -381,6 +401,32 @@ class Session:
         finally:
             if self.clear_recovery_task is asyncio.current_task():
                 self.clear_recovery_task = None
+
+    def cancel_tower_send(self):
+        if self.tower_send_task is not None:
+            self.tower_send_task.cancel()
+            self.tower_send_task = None
+
+    def reset_tower(self, active=False):
+        self.cancel_tower_send()
+        self.tower_exit.reset(active)
+
+    async def send_tower_selection(self, generation, actions):
+        try:
+            async with self.lock:
+                if (self.closed or not self.in_dungeon or generation != self.tower_exit.generation
+                        or not self.tower_exit.ready or not self.server_writer
+                        or self.tower_exit.deadline is None or time.monotonic() >= self.tower_exit.deadline):
+                    return
+                for action in actions:
+                    self.server_writer.write(command(EXIT_ACTION, action, self.seq))
+                    self.seq = (self.seq + 1) & 65535
+                await self.server_writer.drain()
+        except (ConnectionError, OSError):
+            LOG.info('tower exit stopped after disconnect character=%s', self.character_id)
+        finally:
+            if self.tower_send_task is asyncio.current_task():
+                self.tower_send_task = None
 
     def server_disconnected(self):
         reader = self.server_reader
@@ -519,11 +565,14 @@ class Session:
                 continue
             if frame_type == 1 and id == AUCTION_ASK_AVERAGE_PRICE and await self.auction_quote(encrypted):
                 continue
-            if frame_type == 1 and id == EXIT_ACTION and self.tower_exit.waiting and len(encrypted) == 16:
-                body = aes(encrypted)
-                if not any(body[2:]) and self.tower_exit.defer(body[:2]):
-                    self.injecting = True
-                    continue
+            if frame_type == 1 and id == EXIT_ACTION and len(encrypted) == 16:
+                if self.tower_exit.waiting:
+                    body = aes(encrypted)
+                    if not any(body[2:]) and self.tower_exit.defer(body[:2]):
+                        self.injecting = True
+                        continue
+                if self.tower_send_task is not None and aes(encrypted)[0] == 1:
+                    self.cancel_tower_send()
             if frame_type == 1 and id in KAGON_QUEST_COMMANDS and len(encrypted) >= 16 and len(encrypted) % 16 == 0:
                 operation, quest = struct.unpack_from('<HH', aes(encrypted[:16]))
                 if operation == id and quest in kagon_event.QUESTS:
@@ -805,16 +854,14 @@ class Session:
                 before = encrypted.translate(DEC)
                 deferred = self.tower_exit.observe(id, before)
                 if deferred:
-                    # The native server has opened the menu. Replies are read
-                    # only after this current notice is delivered to the client.
-                    async with self.lock:
-                        for action in deferred:
-                            self.server_writer.write(command(EXIT_ACTION, action, self.seq))
-                            self.seq = (self.seq + 1) & 65535
-                        await self.server_writer.drain()
+                    # A command holding the write lock may be waiting for
+                    # the next reply on this reader. Keep reading in that case.
+                    # Even a released lock can have queued writers ahead of us.
+                    self.tower_send_task = asyncio.create_task(
+                        self.send_tower_selection(self.tower_exit.generation, deferred))
                 if id == PEER_ADDRESSES and self.actor_id and self.account_id:
                     try:
-                        tagged = await to_thread(companion_door_roles, before, self.actor_id, self.account_id, connect_db)
+                        tagged = await to_thread(companion_door_roles, before, self.actor_id, self.account_id, party_db)
                         if tagged != before:
                             before = tagged
                             encrypted = tagged.translate(ENC)
@@ -934,7 +981,7 @@ class Session:
             self.character_id = u32(body, 1)
             self.kagon_quest_list = None
             self.reset_clear_recovery()
-            self.tower_exit.reset()
+            self.reset_tower()
             self.actor_id = struct.unpack_from('<H', body, 9)[0]
             self.in_dungeon = False
             self.death_state = None
@@ -948,7 +995,7 @@ class Session:
         elif opcode == RETURN_SELECT_CHARACTER and body[:2] == b'\x01\x00':
             self.reset_mail()
             self.reset_clear_recovery()
-            self.tower_exit.reset()
+            self.reset_tower()
             self.character_id = self.actor_id = self.pending_character = 0
             self.kagon_quest_list = None
             self.in_dungeon = False
@@ -961,7 +1008,7 @@ class Session:
             self.publish_scene()
         elif opcode == 38 and body[:2] == b'\0\0':
             self.reset_clear_recovery()
-            self.tower_exit.reset()
+            self.reset_tower()
             # The native server acknowledges area changes only after leaving a dungeon.
             self.in_dungeon = False
             self.death_state = None
@@ -971,7 +1018,14 @@ class Session:
         if not self.character_id:
             return
         if opcode in DUNGEON_LOAD_NOTICES:
-            self.tower_exit.reset(opcode in TOWER_LOAD)
+            self.reset_tower(opcode in TOWER_LOAD)
+            if opcode != 29:
+                # A tower or altar load may replace the previous boss scene
+                # without a normal room or town notification in between.
+                self.reset_clear_recovery()
+            elif self.clear_recovery_task is not None:
+                self.clear_recovery_task.cancel()
+                self.clear_recovery_task = None
             if not self.in_dungeon and self.market_view:
                 # Town stalls may be rebuilt while this player is in a dungeon.
                 # Returning town supplies a fresh roster; never restore old IDs.
@@ -985,12 +1039,10 @@ class Session:
         elif opcode == FINISH_LOADING_NOTICE and self.death_state == 'reported':
             # Death reports during loading are rejected. Only a life notice confirms a death.
             self.death_state = None
-        elif (opcode == 3 and len(body) >= 4 and body[0] == 1
-              and struct.unpack_from('<H', body, 1)[0] == self.actor_id
-              and body[3] in (0, 5)):
+        elif opcode == 3 and own_town_notice(body, self.actor_id):
             # Town includes the player's private room and the siege-ghost state.
             self.reset_clear_recovery()
-            self.tower_exit.reset()
+            self.reset_tower()
             self.in_dungeon = False
             self.death_state = None
             self.publish_scene()

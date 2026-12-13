@@ -6,6 +6,15 @@ class DungeonClearRecovery:
     # (Dungeon, map) -> boss. First Spine has two normal rooms and quest
     # 4329's APC room. Its other APC map (3821) is not a boss room.
     BOSSES = {(111, 13025): 61108, (25, 3818): 251, (25, 3819): 251, (25, 3820): 251}
+    # Special layouts, companion-only rooms and object objectives are excluded.
+    # These four additional cells also require a matching roster and a native
+    # death notice for every initial monster, regardless of kill order.
+    FULL_ROOMS = {
+        (60, 11110): ((4, 0), 56301, [61303]*3),
+        (60, 11123): ((5, 3), 61708, [61306]*2 + [61301]*2 + [61300]*3),
+        (61, 11207): ((1, 2), 56302, [61320]*7),
+        (61, 11219): ((0, 2), 56034, [61202]*7 + [61323]),
+    }
     DELAY_SECONDS = 1.5
 
     def __init__(self):
@@ -16,6 +25,10 @@ class DungeonClearRecovery:
         self.generation += 1
         self.dungeon = 0
         self.boss_cell = None
+        self.reset_room()
+
+    def reset_room(self):
+        self.remaining = set()
         self.boss_uid = 0
         self.loaded = False
         self.dead = False
@@ -32,23 +45,37 @@ class DungeonClearRecovery:
             return None
         if opcode == 29:
             self.generation += 1
-            self.boss_uid = 0
-            self.loaded = self.dead = self.acknowledged = self.attempted = False
-            self.ticket = None
+            self.reset_room()
             if len(body) < 13 or tuple(body[:2]) != self.boss_cell:
                 return None
-            expected = self.BOSSES.get((self.dungeon, struct.unpack_from('<H', body, 8)[0]))
+            key = self.dungeon, struct.unpack_from('<H', body, 8)[0]
+            expected = self.BOSSES.get(key)
+            layout = self.FULL_ROOMS.get(key)
+            if layout is not None:
+                cell, expected, others = layout
+                if cell != self.boss_cell or body[10] != len(others) + 1:
+                    return None
             if expected is None:
                 return None
             count = body[10]
             if len(body) < 11 + count * 14 + 2:
                 return None
             bosses = []
+            roster = {}
             for index in range(count):
                 record = struct.unpack_from('<HIHHBBBB', body, 11 + index * 14)
+                uid, template = record[2:4]
+                if layout is not None:
+                    if not 0 < uid < 65535 or uid in roster:
+                        return None
+                    roster[uid] = template
                 if record[5] == 3:
                     bosses.append((record[2], record[3]))
             if len(bosses) == 1 and bosses[0][1] == expected and 0 < bosses[0][0] < 65535:
+                if layout is not None:
+                    if sorted(roster.values()) != sorted(others + [expected]):
+                        return None
+                    self.remaining = set(roster)
                 self.boss_uid = bosses[0][0]
             return None
         if opcode == 30:
@@ -59,8 +86,16 @@ class DungeonClearRecovery:
               and struct.unpack_from('<H', body, 2)[0] == self.boss_uid):
             self.acknowledged = True
             self.ticket = None
-        elif (opcode == 38 and self.loaded and self.boss_uid and len(body) >= 6
-              and struct.unpack_from('<H', body)[0] == self.boss_uid):
+        elif opcode == 38 and self.loaded and self.boss_uid and len(body) >= 6:
+            uid = struct.unpack_from('<H', body)[0]
+            if self.remaining:
+                if uid not in self.remaining:
+                    return None
+                self.remaining.remove(uid)
+                if self.remaining:
+                    return None
+            elif uid != self.boss_uid:
+                return None
             # Only the server's committed death notice is evidence. A client
             # death request, an empty health bar, and elapsed time are not.
             self.dead = True
@@ -70,7 +105,7 @@ class DungeonClearRecovery:
         return None
 
     def consume(self, ticket):
-        if (ticket != self.ticket or not self.loaded or not self.dead
+        if (ticket is None or ticket != self.ticket or not self.loaded or not self.dead
                 or self.acknowledged or self.attempted or not self.boss_uid):
             return None
         self.attempted = True
