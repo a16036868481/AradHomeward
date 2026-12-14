@@ -1,6 +1,44 @@
 {
-  "version": "2.6.0-preview.76",
-  "checkedOn": "2026-12-13, Windows 11",
+  "version": "2.6.0-preview.77",
+  "checkedOn": "2026-12-14, Windows 11",
+  "southernDale20261214": {
+    "checkedOn": "2026-12-14",
+    "baseVersion": "2.6.0-preview.76",
+    "relatedTestsPassed": 87,
+    "affectedRooms": [
+      12006,
+      12007
+    ],
+    "bossRoom": 12006,
+    "bossRoster": [
+      61007,
+      61153,
+      61424
+    ],
+    "affectedMonsterIds": [
+      56419,
+      61153,
+      61424
+    ],
+    "actionsChangedPerArchive": 6,
+    "mapsChecked": 1484,
+    "distinctPlacedMonsterIds": 491,
+    "monsterDefinitions": 786,
+    "referencedActionScripts": 1760,
+    "clientServerChangesIdentical": true,
+    "simulatedScenarios": 276,
+    "cyclesPerScenario": 3,
+    "checks": [
+      "Check leap and dash motion with target loss, skipped animation frames, repeated cycles and different step durations. The model applies no gravity.",
+      "Check both evasion rectangles against the boss room tile grid and all fixed impassable objects with conservative padding for the monster and obstacles.",
+      "Confirm identical edits on both sides, unchanged animation references, sounds and attack effects, and byte equality outside the six action entries. Only the client resource digest changed in the library."
+    ],
+    "limitation": "Preventive fix. The original actor and cause were not identified from the report. The script model does not run the game engine or simulate dynamic collisions. Jump timing and evasion positions change.",
+    "liveGameplayVerified": false,
+    "clientScriptSha256": "4e5441d011e737dc47665e5f570e0f598b6a4f705a444e3952a8934d726954b5",
+    "serverScriptSha256": "adad0a7980abf66ac0282fc937810d4d45440c873a44d35fa51b3c8f7aef0ae7",
+    "combatLibrarySha256": "8a21170c12daef2df5c91a561a6aa0351cfd101b0e4148eb06a1e7a57e7adef1"
+  },
   "odesaAttack20261213": {
     "checkedOn": "2026-12-13",
     "baseVersion": "2.6.0-preview.75",

@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.77 · 2026-12-14
+
+- 南部溪谷的博克斯在地面蓄力，跳砸改为短跳并主动下落。使用同一动作的普通怪物也会同步调整。
+- 欧克瑟冲刺后会自行转入下落攻击。即使丢失目标，也能触发下落。半血后的左右闪避改在避开墙壁和固定障碍的区域内随机落地。
+- 保留原来的三名领主、掉落和通关条件。本次针对可能导致领主滞空或打不到的动作做预防性修复。已通过脚本模拟和资源检查，尚未在游戏内复现并验证。
+- Southern Dale now uses a grounded wind-up and a shorter slam. Dash recovery can start without a target. Evasion destinations avoid blocked tiles and static obstacles. The encounter, drops and victory rules are unchanged. This preventive fix was tested with script simulations, without live gameplay verification.
+
 ## v2.6.0-preview.76 · 2026-12-13
 
 - 为降低进入热血八番街炮塔房后闪退的风险，炮塔的普通和破损攻击都改用同副本已有的单发直线攻击，移除这两个动作中的连锁特效和附加烟雾。命中范围和伤害可能变化。
