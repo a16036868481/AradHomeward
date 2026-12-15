@@ -1,6 +1,41 @@
 {
-  "version": "2.6.0-preview.78",
+  "version": "2.6.0-preview.79",
   "checkedOn": "2026-12-15, Windows 11",
+  "encounters20261215": {
+    "checkedOn": "2026-12-15",
+    "baseVersion": "2.6.0-preview.78",
+    "relatedTestsPassed": 93,
+    "entriesChangedPerArchive": 182,
+    "changedByType": {
+      "mob": 52,
+      "act": 118,
+      "ptl": 10,
+      "obj": 2
+    },
+    "mapsChecked": 1484,
+    "distinctPlacedMonsterIds": 491,
+    "allMonsterIds": 838,
+    "reachableFilesByType": {
+      "mob": 1217,
+      "act": 3803,
+      "ai": 1347,
+      "atk": 1222,
+      "obj": 936,
+      "ptl": 724
+    },
+    "importedDecisions": 76,
+    "clientServerChangesIdentical": true,
+    "checks": [
+      "Run tools/test_encounters.py with ARAD_PREVIEW78_ZIP pointing at each cumulative preview.78 ZIP on Windows 11. Walk the fixed-room graph and recursively follow indexed monster, compatibility, summon, AI and effect references.",
+      "Check reachable file references and zero-based behavior, frame and down-pose bounds. Check controller target slots separately from behavior IDs. Check exit paths in the airborne scripts and cleanup in the low-HP move.",
+      "Reject wrong archives, altered inputs and double application. Verify all other PVF bytes are unchanged and compare the paired library outside the fingerprint."
+    ],
+    "limitation": "Static resource and regression checks only. No engine session, Windows 7/10 hardware test, or affected player save. Collision, intermittent stalls, and exact actor timing still require gameplay confirmation.",
+    "liveGameplayVerified": false,
+    "clientScriptSha256": "08ede2ae685f044f316829c5a31e81d42f4060f7649d4f65da25766bfbc0bc8d",
+    "serverScriptSha256": "01398b4a4f3fbe38aea87f31d3454b7b8bad4a4fb0d3d8d5e5c31d92cf1df8d0",
+    "combatLibrarySha256": "ad6ba5611a9df2bb95b9e2ed88fc9b2dfe1d18305fa1d3d41daed3d7ae821a69"
+  },
   "cartelRooms20261215": {
     "checkedOn": "2026-12-15",
     "baseVersion": "2.6.0-preview.77",

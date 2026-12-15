@@ -4,7 +4,9 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.78)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.79)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+
+**v2.6.0-preview.79** Fixes invalid enemy actions, landing and knockdown frames, and summon cleanup. Adds recovery paths for airborne loops. Includes earlier fixes for Odesa, Grozny and Southern Dale. Both update variants passed automated checks. Live play remains unverified.
 
 **v2.6.0-preview.78** Corrects enemy attack selection, spawn clearance and dash recovery after reports of closed gates in Odesa and crashes in Grozny. Keeps saves, drops and gate rules intact. Automated checks passed. Live play still needs confirmation.
 
@@ -24,7 +26,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **v2.6.0-preview.70** Reduces stalls during loot collection, quest updates and town changes. Use **Take+Del** in the inbox to collect attachments across pages and remove the successfully claimed letters. Kagon now offers class-specific growth boxes from level 5. [Validation](VALIDATION.json)
 
-**Install this cumulative update over preview.69, preview.70, preview.71, preview.72, preview.73, preview.74, preview.75, preview.76 or preview.77.** Choose the win-x64 update for the Windows 10/11 standard build or the win7-sp1-x64-test update for the Windows 7 compatibility build.
+**Install this cumulative update over preview.69, preview.70, preview.71, preview.72, preview.73, preview.74, preview.75, preview.76, preview.77 or preview.78.** Choose the win-x64 update for the Windows 10/11 standard build or the win7-sp1-x64-test update for the Windows 7 compatibility build.
 
 Close the game and its services. Extract the matching update ZIP over your installation and start `AradHomeward.exe`. Your existing `saves` folder contains your progress.
 

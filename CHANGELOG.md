@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.79 · 2026-12-15
+
+- 补齐八番街的镜之西切夫在无可指挥目标时的备用动作，修正树根操纵者的动作范围、召唤单位的攻击选择及若干攻击结束时的移动状态。
+- 修正怪物倒地、落地与起身时越过动画末帧的问题。限制狄瑞吉的幻影和哥布林王高格的空中回跳循环。希特拉克的旋转动作在原有攻击结束后若仍未落地，会尝试下降并切回收招。
+- 修正自爆、召唤、机关筛选、特效销毁和银勺团拐杖低血量换动作时的异常。优先重连已有素材，缺少对应素材时使用同类动作或省略缺失的附加层。保留地图布局、掉落表、通关条件与存档。
+- 两种更新包各通过 93 项自动化检查。核对 1,484 张地图，继续追踪全部 838 个怪物编号及其引用。尚未逐图实战，动作与特效表现可能变化。
+- Fixes invalid enemy actions, landing and knockdown frames, and summon cleanup. Adds recovery paths for airborne loops. Includes earlier fixes for Odesa, Grozny and Southern Dale. Both update variants passed automated checks. Live play remains unverified.
+
 ## v2.6.0-preview.78 · 2026-12-15
 
 - 热血八番街两种沙袋房各有两只怪物的出生点移离上方墙壁。投掷兵按实际攻击动作、投掷物和冷却时间出招。麦吉的登场动作只播放一次，调整反击及滑铲间隔。

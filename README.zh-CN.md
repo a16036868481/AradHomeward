@@ -4,7 +4,9 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.78)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.79)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+
+**v2.6.0-preview.79** 补齐怪物动作，修正落地、倒地与召唤物清理时机，限制异常空中循环。含八番街、绿都和南部溪谷的既有修复。两版更新包均通过自动化检查，仍需实战确认。
 
 **v2.6.0-preview.78** 针对热血八番街沙袋房清怪后门不开、绿都第二间闪退的反馈，修正怪物攻击选择、出生位置和冲刺收尾。保留存档、掉落和开门条件。已通过自动化检查，仍需实战确认。
 
@@ -24,7 +26,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **v2.6.0-preview.70** 减少拾取、接交任务和切换城镇时的等待。在「已收邮件」右下角点「全领并删」，可以跨页领取附件并清理领取成功的邮件。卡坤现从 5 级起发放本职业成长礼盒。[验证记录](VALIDATION.json)
 
-本次为累计更新包，可从 **preview.69、preview.70、preview.71、preview.72、preview.73、preview.74、preview.75、preview.76 或 preview.77** 直接覆盖升级。Windows 10 和 11 标准版请选择 `update-from-preview.69-win-x64.zip`，Windows 7 SP1 64 位兼容测试版请选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
+本次为累计更新包，可从 **preview.69、preview.70、preview.71、preview.72、preview.73、preview.74、preview.75、preview.76、preview.77 或 preview.78** 直接覆盖升级。Windows 10 和 11 标准版请选择 `update-from-preview.69-win-x64.zip`，Windows 7 SP1 64 位兼容测试版请选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
 
 退出游戏并等待后台服务关闭，将对应升级包解压到原目录并覆盖同名文件。游戏进度沿用根目录下的 `saves` 文件夹。双击 `AradHomeward.exe` 启动。
 
