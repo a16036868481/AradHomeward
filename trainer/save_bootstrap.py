@@ -181,8 +181,11 @@ def _prepare(root):
     old_state = json.loads(marker.read_text('utf-8-sig')) if marker.is_file() else {}
     source = None
     action = 'preserved'
+    from save_recovery import SUFFIXES, ensure_existing
     if target.is_file():
-        inspect(target)  # A corrupt save is never silently reset or replaced.
+        ensure_existing(root, inspect)
+    elif any(target.with_name(target.name + suffix).exists() for suffix in SUFFIXES[1:]):
+        raise RuntimeError('[LOGIN-SAVE-MISSING] 存档主文件缺失但日志仍在。请保留整个 saves，已停止创建空存档。')
     elif legacy.is_file() and not old_state:
         counts = inspect(legacy)
         if counts['accounts'] or counts['characters']:

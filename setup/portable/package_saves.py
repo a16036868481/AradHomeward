@@ -113,7 +113,7 @@ def package(base, output, overlays=()):
                 del locale['runtimeHashes'][name]
             elif name in files:
                 locale['runtimeHashes'][name] = hashlib.sha256(read(name)).hexdigest()
-        for name in ('trainer/save_paths.py', 'trainer/save_bootstrap.py'):
+        for name in ('trainer/save_paths.py', 'trainer/save_bootstrap.py', 'trainer/save_recovery.py'):
             if name in files:
                 locale['runtimeHashes'][name] = hashlib.sha256(read(name)).hexdigest()
         generated['localization/manifest.json'] = dumps(locale)

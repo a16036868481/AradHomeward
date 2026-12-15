@@ -1,6 +1,38 @@
 {
-  "version": "2.6.0-preview.79",
+  "version": "2.6.0-preview.80",
   "checkedOn": "2026-12-15, Windows 11",
+  "saveRecovery20261215": {
+    "checkedOn": "2026-12-15",
+    "baseVersion": "2.6.0-preview.79",
+    "tests": 106,
+    "saveRecoveryTests": 10,
+    "suites": [
+      "save_recovery",
+      "save_update",
+      "login_startup",
+      "save_transfer",
+      "lan_save",
+      "lan_room",
+      "account_vault",
+      "inventory_repair",
+      "pet_evolution",
+      "session_lifecycle",
+      "dungeon_clear_recovery"
+    ],
+    "runtimes": [
+      "Windows 11, standard bundled Python 3.14.5 / SQLite 3.50.4",
+      "Windows 11, compatibility bundled Python 3.8.10 / SQLite 3.54.1"
+    ],
+    "checks": [
+      "Reproduce LOGIN-DATABASE and the read-only save probe error with an interrupted rollback journal on the previous startup scripts.",
+      "Run standalone RepairSave.cmd twice and restart the original first_run.py on both runtimes with disposable copies of the clean game database.",
+      "Run the new first_run.py twice for interrupted rollback, read-only WAL with committed and uncommitted updates, and plain read-only attributes. Verify committed values and the read-only startup probe.",
+      "Check raw backup hashes, busy writers, low space, failed copy, corrupt data, orphan logs, linked sidecars, attribute restoration and repeated use."
+    ],
+    "limitation": "Synthetic failures on disposable saves. No affected player database, complete game session or native Windows 7/10 test. Missing files, corruption and denied ACLs are not repaired by rewriting saves.",
+    "saveRecoverySha256": "ada994a1ec85f571429a9994ad021e6c8f946e059f22f18f974d5954a1aab228",
+    "repairCommandSha256": "520dee80cb79f1311af0aaa61059de5fd10d964321507591622cfad8215423a8"
+  },
   "encounters20261215": {
     "checkedOn": "2026-12-15",
     "baseVersion": "2.6.0-preview.78",

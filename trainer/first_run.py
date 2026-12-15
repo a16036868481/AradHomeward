@@ -173,16 +173,22 @@ if __name__ == '__main__':
         install_pet_evolution(database)
     except Exception as error:
         if isinstance(error, sqlite3.Error):
-            locked = 'locked' in str(error).lower() or 'busy' in str(error).lower()
-            message = ('[LOGIN-DATABASE-BUSY] 存档正在写入，请等其他实例或备份操作完成后重试。' if locked
-                       else '[LOGIN-DATABASE] 数据库无法读写或结构异常。请检查目录权限并保留存档备份。')
+            from save_recovery import BUSY, DENIED, readonly_error
+            if 'locked' in str(error).lower() or 'busy' in str(error).lower():
+                message = BUSY
+            elif readonly_error(error):
+                message = DENIED
+            else:
+                message = '[LOGIN-DATABASE] 数据库无法读写或结构异常。请检查目录权限并保留存档备份。'
         elif str(error).startswith('[LOGIN-'):
             message = str(error)
         else:
             message = '[LOGIN-LOCAL-SETUP] 本机登录文件无法准备，请检查目录写入权限及随包运行环境。'
         try:
             atomic(ROOT/'logs/login-startup.json', json.dumps({
-                'ok':False, 'stage':'local-setup', 'code':message[1:message.index(']')], 'message':message
+                'ok':False, 'stage':'local-setup', 'code':message[1:message.index(']')], 'message':message,
+                'sqliteError':getattr(error, 'sqlite_errorname', None) or
+                              getattr(error.__cause__, 'sqlite_errorname', None)
             },ensure_ascii=True).encode())
         except OSError:
             pass
