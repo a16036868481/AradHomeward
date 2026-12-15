@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.78 · 2026-12-15
+
+- 热血八番街两种沙袋房各有两只怪物的出生点移离上方墙壁。投掷兵按实际攻击动作、投掷物和冷却时间出招。麦吉的登场动作只播放一次，调整反击及滑铲间隔。
+- 绿都第二间的风系稻草人分别使用冲刺和近距离退避，动作结束时停止移动。清除普通稻草人移动时的空动作，修正投树怪和附身桌子的远程攻击选择。
+- 保留刷怪数量、掉落、开门判定和存档。相关怪物在其他房间也沿用修正后的动作。四种房间的本地日志新增 `room-check`，可核对进入、加载和初始怪物剩余数。
+- 本次针对卡门和闪退风险做预防性修复，尚未用反馈者的存档完成游戏内验证。未改动 Windows 安全设置和崩溃报告程序。
+- Corrects enemy attack selection, spawn clearance and dash recovery after reports of closed gates in Odesa and crashes in Grozny. Keeps saves, drops and gate rules intact. Automated checks passed. Live play still needs confirmation. A local `room-check` entry records loading and remaining initial enemies for the four affected room layouts.
+
 ## v2.6.0-preview.77 · 2026-12-14
 
 - 南部溪谷的博克斯在地面蓄力，跳砸改为短跳并主动下落。使用同一动作的普通怪物也会同步调整。

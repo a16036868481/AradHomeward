@@ -1,6 +1,48 @@
 {
-  "version": "2.6.0-preview.77",
-  "checkedOn": "2026-12-14, Windows 11",
+  "version": "2.6.0-preview.78",
+  "checkedOn": "2026-12-15, Windows 11",
+  "cartelRooms20261215": {
+    "checkedOn": "2026-12-15",
+    "baseVersion": "2.6.0-preview.77",
+    "relatedTestsPassed": 93,
+    "checkedRoomVariants": [
+      11117,
+      11118,
+      11202,
+      11225
+    ],
+    "affectedMonsterIds": [
+      56301,
+      61300,
+      61303,
+      61304,
+      61320,
+      61321,
+      61323
+    ],
+    "entriesChangedPerArchive": 10,
+    "mapsChecked": 1484,
+    "distinctPlacedMonsterIds": 491,
+    "monsterDefinitions": 786,
+    "referencedActionScripts": 1758,
+    "importedDecisions": 76,
+    "invalidImportedSelectorsBefore": 3,
+    "invalidImportedSelectorsAfter": 0,
+    "clientServerChangesIdentical": true,
+    "simulatedScenarios": 72,
+    "checks": [
+      "Repeat the same suite on each preview.77 ZIP on Windows 11. Trace indirect AI references for both normal and compatibility profiles.",
+      "Check both sandbag layouts, preserved rosters, McGee drops, attack dependencies, and aircrow motion with four frame durations and one skipped frame at a time.",
+      "Reject altered inputs. Compare bytes outside the ten changed blocks. Verify that only the client script fingerprint changed in the paired library.",
+      "Simulate load, repeated and unexpected deaths, malformed rosters, and transitions. Regular room tracing cannot request a clear."
+    ],
+    "limitation": "No December 15 crash dump or affected save was provided. The engine, gate outcome, and Windows 7/10 gameplay were not tested. Attack timing, motion and spawn positions may change.",
+    "liveGameplayVerified": false,
+    "clientScriptSha256": "ce4f1685da58f9e055d2ea52d4cd796a166d223177fd37f86c86bfd9e8318b52",
+    "serverScriptSha256": "44d460f89f8edf64ec5ceb80ba1eb839cafb2be69dd59942b76f1c6f75b712a5",
+    "combatLibrarySha256": "d7565314930b16812be88a90c0e14473d4bb7799f77ad5b20a302725f99af3e2",
+    "roomTraceSha256": "e9bffe0bb178cf7824c5924f19c3353e04cfac0a4a1bfcee8888b28fb718da9c"
+  },
   "southernDale20261214": {
     "checkedOn": "2026-12-14",
     "baseVersion": "2.6.0-preview.76",

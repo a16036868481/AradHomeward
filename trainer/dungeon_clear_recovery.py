@@ -1,5 +1,12 @@
 """Recover a missing native acknowledgement for known single-phase bosses."""
+import logging
 import struct
+
+
+LOG = logging.getLogger('dnf60.bridge')
+# Diagnostics only. These are NOT boss rooms. Never use this roster to
+# schedule an acknowledgement, generate a death or unlock a gate.
+TRACE_ROOMS = {(60, 11117), (60, 11118), (61, 11202), (61, 11225)}
 
 
 class DungeonClearRecovery:
@@ -28,6 +35,8 @@ class DungeonClearRecovery:
         self.reset_room()
 
     def reset_room(self):
+        self.trace_map = 0
+        self.trace_roster = {}
         self.remaining = set()
         self.boss_uid = 0
         self.loaded = False
@@ -35,6 +44,26 @@ class DungeonClearRecovery:
         self.acknowledged = False
         self.attempted = False
         self.ticket = None
+
+    def trace_entry(self, body):
+        if self.dungeon not in (60, 61) or len(body) < 13:
+            return
+        map_id = struct.unpack_from('<H', body, 8)[0]
+        if (self.dungeon, map_id) not in TRACE_ROOMS:
+            return
+        count = body[10]
+        if len(body) < 11 + count * 14 + 2:
+            LOG.info('room-check map=%s incomplete roster count=%s', map_id, count)
+            return
+        roster = {}
+        for i in range(count):
+            uid, template = struct.unpack_from('<HH', body, 17 + i * 14)
+            if not 0 < uid < 65535 or uid in roster:
+                LOG.info('room-check map=%s ambiguous roster count=%s', map_id, count)
+                return
+            roster[uid] = template
+        self.trace_map, self.trace_roster = map_id, roster
+        LOG.info('room-check map=%s enter count=%s', map_id, count)
 
     def observe(self, opcode, body):
         if opcode == 28:
@@ -46,6 +75,7 @@ class DungeonClearRecovery:
         if opcode == 29:
             self.generation += 1
             self.reset_room()
+            self.trace_entry(body)
             if len(body) < 13 or tuple(body[:2]) != self.boss_cell:
                 return None
             key = self.dungeon, struct.unpack_from('<H', body, 8)[0]
@@ -78,6 +108,14 @@ class DungeonClearRecovery:
                     self.remaining = set(roster)
                 self.boss_uid = bosses[0][0]
             return None
+        if self.trace_map:
+            if opcode == 30:
+                LOG.info('room-check map=%s loaded', self.trace_map)
+            elif opcode == 38 and len(body) >= 6:
+                template = self.trace_roster.pop(struct.unpack_from('<H', body)[0], None)
+                if template is not None:
+                    LOG.info('room-check map=%s death=%s remaining=%s',
+                             self.trace_map, template, len(self.trace_roster))
         if opcode == 30:
             self.loaded = bool(self.boss_uid)
         elif opcode == 31:
