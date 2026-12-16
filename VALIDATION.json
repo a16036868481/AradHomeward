@@ -1,6 +1,69 @@
 {
-  "version": "2.6.0-preview.80",
-  "checkedOn": "2026-12-15, Windows 11",
+  "version": "2.6.0-preview.81",
+  "checkedOn": "2026-12-17, Windows 11",
+  "roomAssets20261217": {
+    "checkedOn": "2026-12-17",
+    "baseVersion": "2.6.0-preview.80",
+    "relatedTestsPassed": 47,
+    "repeatedOnWin7TestOverlay": 5,
+    "entriesChangedPerArchive": 112,
+    "changedByType": {
+      "map": 61,
+      "mob": 40,
+      "ai": 7,
+      "act": 1,
+      "ptl": 2,
+      "ani": 1
+    },
+    "mapsChecked": 1484,
+    "distinctPlacedMonsterIds": 491,
+    "spawnPositionsAdjusted": 225,
+    "layoutsByRegion": {
+      "odesa2": 21,
+      "palaceofload": 19,
+      "draconiantower": 21
+    },
+    "focusRooms": [
+      11102,
+      11103,
+      2405,
+      2406,
+      2416
+    ],
+    "reachableFilesByType": {
+      "mob": 1217,
+      "act": 3803,
+      "ai": 1347,
+      "atk": 1224,
+      "obj": 936,
+      "ptl": 724
+    },
+    "importedDecisions": 76,
+    "clientServerChangesIdentical": true,
+    "staticAnimationFiles": 8322,
+    "staticImageFrameChecks": 15473,
+    "imageFrameIndicesChecked": 5993941,
+    "restoredImageSheets": 13,
+    "checks": [
+      "Run tools/test_room_assets.py with ARAD_PREVIEW80_ZIP set to either .80 update ZIP and ARAD_BASE_GAME set to a clean extracted .69 installation. Set ARAD_ALL_FRAMES=1 for the full sprite scan. Additional suites cover trace handling, room completion, stalls, and save recovery.",
+      "Verify archive fingerprints, exact unchanged spans, paired edits, spawn columns and collision tiles, attack slots and skipped-frame landing. Inspect references from static room rosters and props and decompress their image frames.",
+      "Scan both ImagePacks2 and ImagePacks4 with decode_frame, including linked frames. Reuse intact layers for damaged skill and tower images. Some visual details may differ."
+    ],
+    "limitation": "No incident dump or gameplay reproduction. Static checks cannot determine the exact crash source, dynamic engine lookups or player-specific behavior. Tested on Windows 11 only.",
+    "liveGameplayVerified": false,
+    "clientScriptSha256": "418eb39a74dfd529e38a5f94aaf6fa4f62cd11de4039f9149a0fa1c05332414d",
+    "serverScriptSha256": "1d79e6dab2afb4af17ecec49c252069cdcb6862d16e1193cf589648e83f78fae",
+    "combatLibrarySha256": "dd2ec7af62e61b3a1efb053a4a15c156550f7276daf38d2ec80e5d71737d2e78",
+    "sprites": {
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_fighter_effect_jumpsuplex.NPK": "204e1d563180b0c0d2de0e17c16f52d6c80ff12fd76541b5cdd4dfac246e1fc6",
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_fighter_effect_junkspin.NPK": "aa95eb13bc9c49747b3da01f047a8087e31c5fa406a8de4d0fb67dbaf42053e2",
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_effect_atomicsmash.NPK": "16229b7863c615f183dcde5af9122177b15d836856125670e9e7d7b3c414a4d2",
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_effect_chakraofpassion.NPK": "95def3b85090e26efb5335f0fcd74bde44ec7cd9b97973c4ca2f4bae1b8b908b",
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_effect_changehptomp.NPK": "e230271160a7e40220df7b3dce98156ae5361b58660088a5f12d6f54899ab7b1",
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_effect_flashglobe.NPK": "12c0ad39b1bb494fbbd03a7c29703592c400bd6e345f4d1ac3fe9ff6e954733c",
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_map_towers_illusiontower.NPK": "52492cec385d2a956cce297789c23d3ed1fb08da65370412a3e8051e8e992841"
+    }
+  },
   "saveRecovery20261215": {
     "checkedOn": "2026-12-15",
     "baseVersion": "2.6.0-preview.79",

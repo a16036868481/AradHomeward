@@ -4,7 +4,9 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.80)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.81)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+
+**v2.6.0-preview.81** 针对热血八番街第 3 间、城主宫殿 3 个房间的进图闪退，修正怪物出生点、飞龙与跳跃攻击数据，并修复受损的技能特效和迷妄之塔背景。部分画面使用替代素材，实际进图效果仍待验证。
 
 **v2.6.0-preview.80** 修复部分存档在启动检查时报 `LOGIN-DATABASE` 和 `readonly database` 的问题。新版会在恢复前备份原存档和对应日志，并先在副本上验证。
 
@@ -30,7 +32,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **v2.6.0-preview.70** 减少拾取、接交任务和切换城镇时的等待。在「已收邮件」右下角点「全领并删」，可以跨页领取附件并清理领取成功的邮件。卡坤现从 5 级起发放本职业成长礼盒。[验证记录](VALIDATION.json)
 
-**累计更新** · Windows 10/11 标准版可从 preview.68 至 preview.79 直接覆盖升级，选择 `update-from-preview.68-win-x64.zip`。Windows 7 SP1 64 位兼容测试版可从 preview.69 至 preview.79 升级，选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
+**累计更新** · Windows 10/11 标准版可从 preview.68 至 preview.80 直接覆盖升级，选择 `update-from-preview.68-win-x64.zip`。Windows 7 SP1 64 位兼容测试版可从 preview.69 至 preview.80 升级，选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
 
 退出游戏并等待后台服务关闭，将对应升级包解压到原目录并覆盖同名文件。游戏进度沿用根目录下的 `saves` 文件夹。双击 `AradHomeward.exe` 启动。
 

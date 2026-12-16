@@ -6,7 +6,12 @@ import struct
 LOG = logging.getLogger('dnf60.bridge')
 # Diagnostics only. These are NOT boss rooms. Never use this roster to
 # schedule an acknowledgement, generate a death or unlock a gate.
-TRACE_ROOMS = {(60, 11117), (60, 11118), (61, 11202), (61, 11225)}
+TRACE_ROOMS = {
+    (11, 1605), (11, 1606), (11, 1610),
+    (15, 2405), (15, 2406), (15, 2416),
+    (60, 11102), (60, 11103), (60, 11104), (60, 11105), (60, 11106),
+    (60, 11117), (60, 11118), (61, 11202), (61, 11225),
+}
 
 
 class DungeonClearRecovery:
@@ -46,7 +51,7 @@ class DungeonClearRecovery:
         self.ticket = None
 
     def trace_entry(self, body):
-        if self.dungeon not in (60, 61) or len(body) < 13:
+        if len(body) < 13:
             return
         map_id = struct.unpack_from('<H', body, 8)[0]
         if (self.dungeon, map_id) not in TRACE_ROOMS:
