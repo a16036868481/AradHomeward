@@ -1,6 +1,130 @@
 {
-  "version": "2.6.0-preview.82",
+  "version": "2.6.0-preview.83",
   "checkedOn": "2026-12-17, Windows 11",
+  "daleCombat20261217": {
+    "checkedOn": "2026-12-17",
+    "baseVersion": "2.6.0-preview.82",
+    "relatedTestsPassed": 104,
+    "clientEntriesVerified": 145746,
+    "modifiedEntries": [
+      "monster/newmonsters/aradman/grim_aradman/action/attack2_continuity.act",
+      "monster/newmonsters/aradman/grim_aradman/action/down.act",
+      "monster/newmonsters/aradman/grim_aradman/action/move.act",
+      "monster/newmonsters/aradman/grim_aradman/animation/down.ani",
+      "monster/newmonsters/aradman/grim_aradman/animation/weapon/down_wp.ani",
+      "monster/newmonsters/aradman/grim_kungfu/animation/down.ani",
+      "monster/newmonsters/lugaru/firelugaru/action/releasebite.act"
+    ],
+    "serverArchiveUnchanged": true,
+    "client": "Standard x64 on Windows 11. Level 60 QA character with test gear and adjusted stats, three AI allies. King difficulty.",
+    "baseline": "On preview.82, male enemies remained tilted in the air for an extended period in 12011. This room could still be cleared. A permanent client deadlock was not established.",
+    "checks": [
+      "Run tools/test_dale_combos.py with ARAD_PREVIEW82_ZIP set to the .82 standard update. Verify the seven specific changes, archive checksums, integrity pin and resources.",
+      "The attack-slot scan found two immediate restarts in attack-success scripts, 61400 slot 1 and 61116 slot 4. Neither pattern remained after this update."
+    ],
+    "liveGameplayVerified": true,
+    "loadAcknowledgements": [
+      {
+        "room": 12000,
+        "spawned": 15,
+        "deaths": 15
+      },
+      {
+        "room": 12001,
+        "spawned": 11,
+        "deaths": 11
+      },
+      {
+        "room": 12002,
+        "spawned": 10,
+        "deaths": 10
+      },
+      {
+        "room": 12008,
+        "spawned": 9,
+        "deaths": 9
+      },
+      {
+        "room": 12004,
+        "spawned": 16,
+        "deaths": 16
+      },
+      {
+        "room": 12006,
+        "spawned": 3,
+        "deaths": 0
+      },
+      {
+        "room": 12000,
+        "spawned": 15,
+        "deaths": 15
+      },
+      {
+        "room": 12011,
+        "spawned": 11,
+        "deaths": 11
+      },
+      {
+        "room": 12002,
+        "spawned": 10,
+        "deaths": 10
+      },
+      {
+        "room": 12007,
+        "spawned": 10,
+        "deaths": 10
+      },
+      {
+        "room": 12004,
+        "spawned": 16,
+        "deaths": 16
+      },
+      {
+        "room": 12006,
+        "spawned": 3,
+        "deaths": 1
+      },
+      {
+        "room": 12000,
+        "spawned": 15,
+        "deaths": 15
+      },
+      {
+        "room": 12010,
+        "spawned": 11,
+        "deaths": 11
+      },
+      {
+        "room": 12002,
+        "spawned": 10,
+        "deaths": 10
+      },
+      {
+        "room": 12008,
+        "spawned": 9,
+        "deaths": 9
+      },
+      {
+        "room": 12004,
+        "spawned": 16,
+        "deaths": 16
+      },
+      {
+        "room": 12006,
+        "spawned": 3,
+        "deaths": 3
+      }
+    ],
+    "observed": [
+      "Cleared the first five rooms in run one, died fighting the bosses, and returned to town.",
+      "Entered again with the same party. In room 12011, seven male believers and four fighters spawned. The sustained tilted pose did not recur. All eleven death events were recorded and the party advanced.",
+      "In run two, one boss was defeated before the player died. In run three, with a different AI party and higher test stats, room 12010 cleared. All 64 enemies including the three bosses were defeated. The SSS result and card reward appeared, the character returned to town, and the client exited normally."
+    ],
+    "limitation": "No original player save or trace. Tested one local client with AI teammates. Human LAN groups, other routes and native Windows 10 or 7 were not tested.",
+    "clientScriptSha256": "81e6ff375399619c24027b5c31e631fc3a0945201d50c953c893536d67bd52ac",
+    "serverScriptSha256": "1d79e6dab2afb4af17ecec49c252069cdcb6862d16e1193cf589648e83f78fae",
+    "combatLibrarySha256": "cfa2ad3f23bbc0acf9a21eda8f8f7865a0ff4a26800458f414a7cb84b9bcc254"
+  },
   "scriptIntegrity20261217": {
     "checkedOn": "2026-12-17",
     "baseVersion": "2.6.0-preview.81",

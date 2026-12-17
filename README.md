@@ -4,7 +4,9 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.82)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.83)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+
+**v2.6.0-preview.83** Southern Dale combat fixes for extended knockdown poses and attacks restarting on hit. Tested second-room layouts 12001, 12011 and 12010 with one player and three AI teammates on King difficulty. Each room cleared and the party advanced. The third run reached the reward screen and returned to town.
 
 **v2.6.0-preview.82** Repairs 330 stale client script checksums. A crash reproduced in the Lord’s Palace on preview.81 no longer occurred in the same room. Tested both entrances, four rooms in Odesa and two in Green City Grozny on Windows 11. Also fixes a startup race in the session monitor.
 
@@ -34,7 +36,7 @@ For a one-time repair on preview.68–79, download the [standalone tool](https:/
 
 **v2.6.0-preview.70** Reduces stalls during loot collection, quest updates and town changes. Use **Take+Del** in the inbox to collect attachments across pages and remove the successfully claimed letters. Kagon now offers class-specific growth boxes from level 5. [Validation](VALIDATION.json)
 
-**Cumulative update** · Standard Windows x64 supports preview.68–81. The Windows 7 SP1 x64 test update supports preview.69–81. Use the ZIP matching your installed edition.
+**Cumulative update** · Standard Windows x64 supports preview.68–82. The Windows 7 SP1 x64 test update supports preview.69–82. Use the ZIP matching your installed edition.
 
 Close the game and its services. Extract the matching update ZIP over your installation and start `AradHomeward.exe`. Your existing `saves` folder contains your progress.
 

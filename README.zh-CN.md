@@ -4,7 +4,9 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.82)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.83)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+
+**v2.6.0-preview.83** 修复南部溪谷部分怪物倒地时长时间悬停、命中后重复出招的问题。王者级四人队实测第二房的 12001、12011、12010 三种布局，每次都清完 11 只怪并进入下一房。第三轮打完 3 名领主，正常翻牌、回城。
 
 **v2.6.0-preview.82** 修复 330 个客户端脚本条目的校验不一致问题。在 Windows 11 单人实测中，原本会闪退的城主宫殿入口已能进入。热血八番街打到第四房，绿都格罗兹尼两次进图均正常刷怪，并验证了换房。另修复了会话监控进程在游戏刚启动时可能异常退出的问题。
 
@@ -34,7 +36,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **v2.6.0-preview.70** 减少拾取、接交任务和切换城镇时的等待。在「已收邮件」右下角点「全领并删」，可以跨页领取附件并清理领取成功的邮件。卡坤现从 5 级起发放本职业成长礼盒。[验证记录](VALIDATION.json)
 
-**累计更新** · Windows 10/11 标准版可从 preview.68 至 preview.81 直接覆盖升级，选择 `update-from-preview.68-win-x64.zip`。Windows 7 SP1 64 位兼容测试版可从 preview.69 至 preview.81 升级，选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
+**累计更新** · Windows 10/11 标准版可从 preview.68 至 preview.82 直接覆盖升级，选择 `update-from-preview.68-win-x64.zip`。Windows 7 SP1 64 位兼容测试版可从 preview.69 至 preview.82 升级，选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
 
 退出游戏并等待后台服务关闭，将对应升级包解压到原目录并覆盖同名文件。游戏进度沿用根目录下的 `saves` 文件夹。双击 `AradHomeward.exe` 启动。
 
