@@ -105,7 +105,7 @@ internal static class RelayPortPreflight
         string expected=System.IO.Path.Combine(server,"a12_server.exe");
         foreach(var process in Process.GetProcessesByName("a12_server"))using(process)
         {
-            try{if(!process.HasExited&&String.Equals(process.MainModule.FileName,expected,StringComparison.OrdinalIgnoreCase))return true;}
+            try{if(!process.HasExited&&String.Equals(Dnf60Lifecycle.ClientExitMonitor.RunningImage(process),expected,StringComparison.OrdinalIgnoreCase))return true;}
             catch(InvalidOperationException){}
             catch(System.ComponentModel.Win32Exception){throw new InvalidOperationException("检测到正在运行的游戏服务，但无法确认其目录。请正常关闭本次游戏服务后再启动。");}
         }

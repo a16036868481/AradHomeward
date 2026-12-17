@@ -7,7 +7,7 @@ import re
 from fix_odesa import CLIENT, SERVER, LIBRARY, digest
 from fix_stalls import PACKAGE, build_overlay, encode, fit, mob_index, once
 from repair_room_sprites import PREFIX, STOCK
-from pvf_overlay import sync_pin, write_entries
+from pvf_overlay import sync_pin, write_legacy_entries
 
 BASE = {
     CLIENT: '08ede2ae685f044f316829c5a31e81d42f4060f7649d4f65da25766bfbc0bc8d',
@@ -291,7 +291,7 @@ def replacements(pvf):
 def write_archive(pvf, name, destination):
     if name not in (CLIENT, SERVER) or not pvf.classic or digest(pvf.data) != BASE[name]:
         raise ValueError('Expected the matching preview.80 archive')
-    write_entries(pvf, replacements(pvf), destination)
+    write_legacy_entries(pvf, replacements(pvf), destination)
 
 
 def update_pin(library, client_sha):

@@ -1,6 +1,119 @@
 {
-  "version": "2.6.0-preview.81",
+  "version": "2.6.0-preview.82",
   "checkedOn": "2026-12-17, Windows 11",
+  "scriptIntegrity20261217": {
+    "checkedOn": "2026-12-17",
+    "baseVersion": "2.6.0-preview.81",
+    "relatedTestsPassed": 111,
+    "controllerSha256": {
+      "standard": "c9fae03f5cab2b761bf31a7059c05bcd07b3dd968e44fa44d092a88e6059930b",
+      "win7": "ff18c43335bd0369d2620c337e3a0a1313234736cadc01e68abf5d94593b7a3c"
+    },
+    "sessionIdentity": "32 x64 monitor identity tests with fresh 32-bit test processes, wrong folders and exited handles.",
+    "clientEntriesVerified": 145746,
+    "rekeyedClientEntries": {
+      "map": 63,
+      "monster": 223,
+      "passiveobject": 44
+    },
+    "serverArchiveUnchanged": true,
+    "scriptContentUnchanged": true,
+    "liveGameplayVerified": true,
+    "client": "Windows 11 standard x64 distribution, solo test character with test equipment, client asset runs before monitor rebuild",
+    "baseline": "preview.81 client access violation during load of map 2420 before the load acknowledgement.",
+    "loadAcknowledgements": [
+      {
+        "dungeon": 15,
+        "room": 2407,
+        "monsters": 6
+      },
+      {
+        "dungeon": 15,
+        "room": 2420,
+        "monsters": 8
+      },
+      {
+        "dungeon": 60,
+        "room": 11100,
+        "monsters": 6
+      },
+      {
+        "dungeon": 61,
+        "room": 11201,
+        "monsters": 6
+      },
+      {
+        "dungeon": 60,
+        "room": 11100,
+        "monsters": 6
+      },
+      {
+        "dungeon": 60,
+        "room": 11101,
+        "monsters": 7
+      },
+      {
+        "dungeon": 60,
+        "room": 11103,
+        "monsters": 9
+      },
+      {
+        "dungeon": 60,
+        "room": 11107,
+        "monsters": 7
+      },
+      {
+        "dungeon": 61,
+        "room": 11201,
+        "monsters": 6
+      },
+      {
+        "dungeon": 61,
+        "room": 11202,
+        "monsters": 7
+      },
+      {
+        "dungeon": 15,
+        "room": 2407,
+        "monsters": 6
+      },
+      {
+        "dungeon": 15,
+        "room": 2405,
+        "monsters": 10
+      },
+      {
+        "dungeon": 15,
+        "room": 2404,
+        "monsters": 6
+      },
+      {
+        "dungeon": 15,
+        "room": 2420,
+        "monsters": 8
+      },
+      {
+        "dungeon": 15,
+        "room": 2413,
+        "monsters": 8
+      }
+    ],
+    "observed": [
+      "Both Lord’s Palace entrances loaded. Cleared 2420 on King difficulty and entered 2413. Also cleared 2405 and entered 2404.",
+      "Odesa room 11103 registered nine kills and opened the door to 11107. Revived during the run.",
+      "Grozny had six enemies in 11201 on both visits and seven in 11202. Confirmed combat and drops.",
+      "The game exited normally. A separate session monitor process failed while reading the initializing client image, prompting the controller fix."
+    ],
+    "checks": [
+      "Run tools/test_script_integrity.py with ARAD_PREVIEW81_ZIP set to the .81 update and optionally ARAD_PREVIEW82_ZIP set to the corresponding .82 update. Rebuild only the client and its library pin. Keep the original server archive.",
+      "Check the table CRC and every padded body with its stored file number. Check unmodified spans, changed plaintext, same-length edits, malformed inputs, a stale legacy key and the paired fingerprint.",
+      "Checked 1484 layouts, 491 distinct monster IDs, 8322 animation files and 15473 sprite references on the tested client."
+    ],
+    "limitation": "Solo room-entry and combat tests only. Other routes, full clears, multiplayer, player saves, Windows 10 and native Windows 7 were not tested. The reproduction does not identify every crash cause.",
+    "clientScriptSha256": "9b93a726d42833c4dc1fb9309ad07e74529e6d196401f83c92f71ee74d9e9c88",
+    "serverScriptSha256": "1d79e6dab2afb4af17ecec49c252069cdcb6862d16e1193cf589648e83f78fae",
+    "combatLibrarySha256": "239f518086b1e833643f111124b80c8793e33e18d648e5e17833e2163fb95eb8"
+  },
   "roomAssets20261217": {
     "checkedOn": "2026-12-17",
     "baseVersion": "2.6.0-preview.80",

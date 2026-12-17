@@ -18,8 +18,8 @@ using Dnf60Lifecycle;
 [assembly: System.Reflection.AssemblyTitle("阿拉德·归途 · 会话服务")]
 [assembly: System.Reflection.AssemblyCompany("eirros")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 eirros. All rights reserved.")]
-[assembly: System.Reflection.AssemblyVersion("2.6.0.73")]
-[assembly: System.Reflection.AssemblyFileVersion("2.6.0.73")]
+[assembly: System.Reflection.AssemblyVersion("2.6.0.82")]
+[assembly: System.Reflection.AssemblyFileVersion("2.6.0.82")]
 
 internal static partial class Dnf60Control
 {
@@ -62,7 +62,7 @@ internal static partial class Dnf60Control
             try
             {
                 using(var game=Process.GetProcessById(pid))
-                    if(!game.HasExited&&ClientExitMonitor.IsInstalledClient(game.MainModule.FileName,Client))
+                    if(!game.HasExited&&ClientExitMonitor.IsInstalledClient(ClientExitMonitor.RunningImage(game),Client))
                     {
                         if(action=="game-volume")GameVolume.Monitor(game,Root,Log);
                         else MonitorGameSession(game);
@@ -225,7 +225,7 @@ internal static partial class Dnf60Control
                 try
                 {
                     if(process.Id==Process.GetCurrentProcess().Id||process.HasExited||process.MainWindowHandle==IntPtr.Zero)continue;
-                    if(!String.Equals(process.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))continue;
+                    if(!String.Equals(ClientExitMonitor.RunningImage(process),Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))continue;
                     EventWaitHandle ready;
                     if(!EventWaitHandle.TryOpenExisting(LauncherStartupMonitor.ReadyEvent(process.Id),out ready))continue;
                     using(ready)
@@ -299,7 +299,7 @@ internal static partial class Dnf60Control
         IntPtr parent=new IntPtr(handle);uint owner;
         GetWindowThreadProcessId(parent,out owner);
         using(var original=Process.GetProcessById(pid))
-            if(owner!=(uint)pid||!String.Equals(original.MainModule.FileName,LauncherExecutable,StringComparison.OrdinalIgnoreCase))
+            if(owner!=(uint)pid||!String.Equals(ClientExitMonitor.RunningImage(original),LauncherExecutable,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("账号选择区只能嵌入当前游戏的原版启动器。");
         OriginalLauncherPid=pid;
         AccountStage("launcher-ui-attaching","正在加载原版启动器的账号选择区。");
@@ -420,7 +420,7 @@ internal static partial class Dnf60Control
         try
         {
             using(var game=Process.GetProcessById(pid))
-                if(!game.HasExited&&ClientExitMonitor.IsInstalledClient(game.MainModule.FileName,Client))monitor(game);
+                if(!game.HasExited&&ClientExitMonitor.IsInstalledClient(ClientExitMonitor.RunningImage(game),Client))monitor(game);
         }
         catch(ArgumentException){}
         catch(InvalidOperationException){}
@@ -463,7 +463,7 @@ internal static partial class Dnf60Control
             int login=Convert.ToInt32(data["loginPort"]),management=Convert.ToInt32(data["managementPort"]);
             if((login!=9999&&(login<19099||login>19114))||(management!=8080&&(management<18080||management>18095)))return false;
             using(var child=Process.GetProcessById(Convert.ToInt32(data["pid"])))
-                return !child.HasExited && InstallPrograms.IsLoginBackend(Server, child.MainModule.FileName)
+                return !child.HasExited && InstallPrograms.IsLoginBackend(Server, ClientExitMonitor.RunningImage(child))
                        && Open(login) && Open(management);
         }
         catch(Exception){return false;}
@@ -521,7 +521,7 @@ internal static partial class Dnf60Control
         foreach (var p in Process.GetProcesses())
         {
             bool matches = false;
-            try { matches = !p.HasExited && String.Equals(p.MainModule.FileName, TrainerExecutable, StringComparison.OrdinalIgnoreCase); }
+            try { matches = !p.HasExited && String.Equals(ClientExitMonitor.RunningImage(p), TrainerExecutable, StringComparison.OrdinalIgnoreCase); }
             catch { }
             if (matches) Graceful(p, 15000, "修改器正在完成操作，保存完成后会继续关闭。");
         }
@@ -577,16 +577,8 @@ internal static partial class Dnf60Control
 
     internal static bool HasGameClient()
     {
-        bool found=false;
-        foreach(var p in Process.GetProcessesByName("DNF"))
-        {
-            using(p)
-            {
-                try { if(!p.HasExited&&ClientExitMonitor.IsInstalledClient(p.MainModule.FileName,Client))found=true; }
-                catch { }
-            }
-        }
-        return found;
+        // An unavailable process identity is not proof of a closed client.
+        return !ClientExitMonitor.IsClientDefinitelyAbsent(Client);
     }
 
     // Do not race a manual startup, a backup restore, or a newly opened game.
@@ -678,7 +670,7 @@ internal static partial class Dnf60Control
         if(Owned(Server).Any(p=>SafeName(p)=="a12_server"))throw new InvalidOperationException("游戏服务仍在运行，不能重启离线管理服务。");
         foreach(var p in Owned(Server).Where(p=>SafeName(p)=="a12_registration_server"))
         {
-            string image=p.MainModule.FileName;
+            string image=ClientExitMonitor.RunningImage(p);
             if(!InstallPrograms.IsLoginBackend(Server, image) && !InstallPrograms.IsLegacyX86LoginBackend(Server, image))
                 throw new InvalidOperationException("登录进程身份不符。");
             p.Kill();if(!p.WaitForExit(8000))throw new InvalidOperationException("离线管理服务未退出。");
@@ -792,7 +784,7 @@ internal static partial class Dnf60Control
         {
             if (process.HasExited) return;
             bool server=SafeName(process)=="a12_server"&&IsInside(process,Server);
-            bool trainer=String.Equals(process.MainModule.FileName,TrainerExecutable,StringComparison.OrdinalIgnoreCase);
+            bool trainer=String.Equals(ClientExitMonitor.RunningImage(process),TrainerExecutable,StringComparison.OrdinalIgnoreCase);
             if (server)
             {
                 Directory.CreateDirectory(LogDir);
@@ -836,7 +828,7 @@ internal static partial class Dnf60Control
 
     private static bool IsInside(Process p, string directory)
     {
-        try { return !p.HasExited && Path.GetFullPath(p.MainModule.FileName).StartsWith(Path.GetFullPath(directory).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
+        try { return !p.HasExited && Path.GetFullPath(ClientExitMonitor.RunningImage(p)).StartsWith(Path.GetFullPath(directory).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
         catch { return false; }
     }
 
@@ -966,7 +958,7 @@ internal sealed class ServerBackgroundContext : ApplicationContext
         string serverClass=c.ToString();
         if(serverClass!="DNFServerUI" && serverClass!="A12Win7NativeServerPanel")return false;
         uint pid;GetWindowThreadProcessId(h,out pid);if(pid!=expectedPid)return false;
-        try{using(var p=Process.GetProcessById((int)pid))return String.Equals(p.MainModule.FileName,Path.Combine(Dnf60Control.Server,"a12_server.exe"),StringComparison.OrdinalIgnoreCase);}catch{return false;}
+        try{using(var p=Process.GetProcessById((int)pid))return String.Equals(ClientExitMonitor.RunningImage(p),Path.Combine(Dnf60Control.Server,"a12_server.exe"),StringComparison.OrdinalIgnoreCase);}catch{return false;}
     }
     internal static void CloseServerPanel(int pid)
     {

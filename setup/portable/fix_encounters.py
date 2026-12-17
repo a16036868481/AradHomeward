@@ -7,7 +7,7 @@ import re
 
 from fix_odesa import CLIENT, SERVER, LIBRARY, digest
 from fix_stalls import build_overlay, fit
-from pvf_overlay import write_entries, sync_pin
+from pvf_overlay import write_legacy_entries, sync_pin
 
 BASE = {
     CLIENT: 'ce4f1685da58f9e055d2ea52d4cd796a166d223177fd37f86c86bfd9e8318b52',
@@ -1092,7 +1092,7 @@ def write_archive(pvf, name, destination):
     for path in TARGETS:
         original = pvf.read(path)
         edits[path] = original, patch_entry(path, original)
-    write_entries(pvf, edits, destination)
+    write_legacy_entries(pvf, edits, destination)
 
 
 def update_pin(library, client_sha):

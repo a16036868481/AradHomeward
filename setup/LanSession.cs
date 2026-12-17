@@ -44,7 +44,7 @@ internal static partial class Dnf60Control
             if (!File.Exists(GuestMarker) || !Int32.TryParse(File.ReadAllText(GuestMarker), out id))
                 return false;
             using (var process = Process.GetProcessById(id))
-                return !process.HasExited && ClientExitMonitor.IsInstalledClient(process.MainModule.FileName, Client);
+                return !process.HasExited && ClientExitMonitor.IsInstalledClient(ClientExitMonitor.RunningImage(process), Client);
         }
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
@@ -177,7 +177,7 @@ internal static partial class Dnf60Control
             {
                 if (previousGame != null && !previousGame.HasExited)
                 {
-                    if (!ClientExitMonitor.IsInstalledClient(previousGame.MainModule.FileName, Client))
+                    if (!ClientExitMonitor.IsInstalledClient(ClientExitMonitor.RunningImage(previousGame), Client))
                         throw new InvalidOperationException("lan_local_port_busy");
                     CloseGuestClient(previousGame);
                 }

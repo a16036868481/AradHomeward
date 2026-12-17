@@ -157,7 +157,7 @@ internal static class LanguageSupport
         string game=Path.GetFullPath(Path.Combine(root,"DNF60_ACT12","ACT12","DNF.exe"));
         foreach(var process in Process.GetProcessesByName("DNF"))using(process)
         {
-            try{if(String.Equals(process.MainModule.FileName,game,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("请先结束当前游戏，再切换游戏界面语言。");}
+            try{if(String.Equals(Dnf60Lifecycle.ClientExitMonitor.RunningImage(process),game,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("请先结束当前游戏，再切换游戏界面语言。");}
             catch(System.ComponentModel.Win32Exception){throw new InvalidOperationException("无法确认游戏是否已退出，请关闭游戏后重试。");}
         }
         byte[] output=File.ReadAllBytes(baseFile);

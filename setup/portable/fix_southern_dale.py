@@ -2,7 +2,7 @@
 
 from fix_odesa import CLIENT, SERVER, LIBRARY, digest
 from fix_stalls import build_overlay, fit, once
-from pvf_overlay import write_entries, sync_pin
+from pvf_overlay import write_legacy_entries, sync_pin
 
 BASE = {
     CLIENT: '7c944c3c0e5a38f1f93d79e8b4cc69a229d3f83ce12a25eadf475b2bc5abd49e',
@@ -119,7 +119,7 @@ def replacements(pvf, name):
 
 
 def write_archive(pvf, name, destination):
-    write_entries(pvf, replacements(pvf, name), destination)
+    write_legacy_entries(pvf, replacements(pvf, name), destination)
 
 
 def update_pin(library, client_sha):

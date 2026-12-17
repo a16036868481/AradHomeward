@@ -154,6 +154,35 @@ namespace Dnf60Lifecycle
             tracked = null;
         }
 
+        // The loader may still be initializing a 32-bit client. Query its image
+        // using a single kernel handle, without enumerating managed modules.
+        internal static string RunningImage(Process process)
+        {
+            using (var handle = OpenProcess(QueryAndSynchronize, false, process.Id))
+            {
+                if (handle.IsInvalid)
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == NoSuchProcess) throw new InvalidOperationException("Process exited.");
+                    throw new Win32Exception(error);
+                }
+                var path = new StringBuilder(32768);
+                for (int attempt = 0; ; ++attempt)
+                {
+                    path.Length = 0;
+                    uint length = (uint)path.Capacity;
+                    bool found = QueryFullProcessImageName(handle, 0, path, ref length);
+                    int error = found ? 0 : Marshal.GetLastWin32Error();
+                    uint state = WaitForSingleObject(handle, 0);
+                    if (state == Exited) throw new InvalidOperationException("Process exited.");
+                    if (state != Running) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (found && length != 0) return path.ToString();
+                    if (attempt == 4) throw new Win32Exception(error);
+                    Thread.Sleep(25);
+                }
+            }
+        }
+
         internal static void WatchClientExit(int pid, string root, Action<string> log)
         {
             using (var client = OpenProcess(QueryAndSynchronize, false, pid))
