@@ -1,6 +1,26 @@
 {
-  "version": "2.6.0-preview.83",
-  "checkedOn": "2026-12-17, Windows 11",
+  "version": "2.6.0-preview.84",
+  "checkedOn": "2026-12-27, Windows 11",
+  "monsterMotions20261227": {
+    "checkedOn": "2026-12-27",
+    "baseVersion": "2.6.0-preview.83",
+    "relatedTestsPassed": 98,
+    "clientEntriesVerified": 145746,
+    "serverArchiveUnchanged": true,
+    "liveGameplayVerified": true,
+    "baseline": "Win11 standard, test Soul Bender in Dark Elf Cemetery 5424. preview.83 crashed with a null current animation while updating CNDrake. The active compatibility profile supplied one of the four extra motions and an incompatible attack order.",
+    "scope": "30 client monster profiles. 18 motion lists, 4 further overturn clips and 8 additional parameter tables. Preserve other profile fields, original maps, spawn counts, server, saves and DNF.exe.",
+    "checks": [
+      "Run tools/test_monster_motions.py with ARAD_PREVIEW83_ZIP and ARAD_BASE_GAME. Check 400 compatibility pairs, 1217 reachable monster definitions, 1484 map layouts, 393 relevant clips and 1220 decoded frames.",
+      "Check 8319 map-referenced animation files and 15464 referenced image frames in the standard installation. No immediate on-hit script self-restart found.",
+      "Windows 11 with isolated test saves and shortened server route to room 5424. The installed client files are the release candidates. One stress run lasted over 310 seconds, with 26 successful revivals.",
+      "Windows 11 standard, level 60 Soul Bender and three AI teammates in the original boss room 5424. Two batches of ten 1011 enemies from Drake 1010, deduplicated across teammates, then boss death, successful clear, free reward and return to town. No new crash dump."
+    ],
+    "clientScriptSha256": "dc3576f30be2a0e71fd1183d6c4ef5d53636267b87c9b3556c812e26a6a2f856",
+    "serverScriptSha256": "1d79e6dab2afb4af17ecec49c252069cdcb6862d16e1193cf589648e83f78fae",
+    "combatLibrarySha256": "8dc345df84b82d155a4f7ee607d48940c7c3a91bc44ac8a8e4b3467288f2c223",
+    "limitation": "The isolated server routed the test party directly to the original boss room. Other affected monsters and the Windows 7 build were checked for data compatibility, not individually playtested on every map or on a Windows 7 system."
+  },
   "daleCombat20261217": {
     "checkedOn": "2026-12-17",
     "baseVersion": "2.6.0-preview.82",

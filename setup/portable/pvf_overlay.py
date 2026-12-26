@@ -1,4 +1,4 @@
-"""Bounded-memory writing of size-preserving PVF edits and paired integrity pins."""
+"""Bounded-memory PVF updates with checked entry, directory and runtime pins."""
 import copy
 import re
 import struct
@@ -48,7 +48,7 @@ def directory(pvf):
     return header, tree, count
 
 
-def _changes(pvf, tree, count, edits, repair):
+def _changes(pvf, tree, count, edits, repair, grow_profiles=False):
     """Check every padded body with its original file number as CRC seed."""
     missing = set(edits)
     pos = 0
@@ -73,8 +73,18 @@ def _changes(pvf, tree, count, edits, repair):
                 raise ValueError('Duplicate entry ' + path)
             missing.remove(path)
             original, updated = edits[path]
-            if plain[:size] != original or len(updated) != size:
-                raise ValueError('Expected exact source and same length for ' + path)
+            if plain[:size] != original:
+                raise ValueError('Unexpected source for ' + path)
+            if len(updated) != size:
+                if not (grow_profiles and path.endswith('.a12legacy.mob')
+                        and size < len(updated) <= 65536):
+                    raise ValueError('Expected a fixed size edit for ' + path)
+                # The caller will append this block and redirect only its directory
+                # entry. No original offsets, including unrelated gaps, are reused.
+                plain = updated + bytes(-len(updated) % 4)
+                yield path, pos + 4, zlib.crc32(plain, number), None, plain
+                pos += 12
+                continue
             if original != updated:
                 # Preserve nonzero padding. The checksum covers the whole block.
                 plain = updated + plain[size:]
@@ -98,20 +108,28 @@ def verify_archive(pvf):
     return count
 
 
-def write_entries(pvf, edits, destination, *, repair_counts=None):
-    """Encode fixed-length client edits and rebuild entry and index checksums.
+def write_entries(pvf, edits, destination, *, repair_counts=None, grow_profiles=False):
+    """Encode client edits (fixed length unless explicitly opted in) and rebuild entry and index checksums.
 
     Refuse stale inputs except for a pinned, count-checked repair. Historical
     server data is independently fingerprinted. Do not repack that archive.
     """
-    if edits and repair_counts is not None:
+    if (edits or grow_profiles) and repair_counts is not None:
         raise ValueError('Separate repairs from gameplay edits')
     header, tree, count = directory(pvf)
     changed, blocks = set(), []
-    for path, pos, key, start, plain in _changes(pvf, tree, count, edits, repair_counts is not None):
+    end = len(pvf.data)
+    for path, pos, key, start, plain in _changes(pvf, tree, count, edits, repair_counts is not None, grow_profiles):
         if path in changed:
             raise ValueError('Duplicate entry ' + path)
         changed.add(path)
+        if start is None:
+            if end % 4 != pvf.base % 4:
+                raise ValueError('Unaligned archive suffix')
+            struct.pack_into('<I', tree, pos - 4, len(edits[path][1]))
+            struct.pack_into('<I', tree, pos + 4, end - pvf.base)
+            start = end
+            end += len(plain)
         struct.pack_into('<I', tree, pos, key)
         blocks.append((start, encrypt(plain, key)))
     if repair_counts is not None and Counter(p.split('/')[0] for p in changed) != repair_counts:
