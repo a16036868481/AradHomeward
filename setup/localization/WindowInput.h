@@ -29,17 +29,13 @@ namespace AradWindowInput
     static decltype(&ClientToScreen) clientToScreen;
     using DevicePresent = HRESULT (WINAPI*)(void*, const RECT*, const RECT*, HWND, const RGNDATA*);
 
-    // Window callbacks can reenter Present while Direct3D is still presenting
-    // or while the scaler has temporarily replaced the game's drawing state.
-    static std::atomic_flag presenting = ATOMIC_FLAG_INIT;
-    struct PresentationScope
+    // Never erase a completed scaled frame with the window class brush
+    // between two presents. Unowned and not-yet-rendered panes paint normally.
+    static bool OwnsBackground(HWND window)
     {
-        const bool entered = !presenting.test_and_set();
-        ~PresentationScope() { if (entered) presenting.clear(); }
-        PresentationScope() = default;
-        PresentationScope(const PresentationScope&) = delete;
-        PresentationScope& operator=(const PresentationScope&) = delete;
-    };
+        return pixelPresentationAvailable && window && (window == gameWindow || window == chatWindow) &&
+            GetPropW(window, AradPixelPresentation::scaleMethodProperty) != nullptr;
+    }
 
     static void EnableDpiAwareness()
     {
@@ -95,11 +91,13 @@ namespace AradWindowInput
         HWND target, const RGNDATA* dirty)
     {
         if (AradPixelPresentation::InDeviceTransition()) return S_OK;
-        const PresentationScope frame;
+        const AradPixelPresentation::PresentationScope frame;
         if (!frame.entered) return S_OK;
         constexpr size_t presentSlot = 15; // IDirect3DDevice8::Present
         constexpr HRESULT invalidCall = static_cast<HRESULT>(0x8876086c);
+        if (!device || !*static_cast<DevicePresent**>(device)) return invalidCall;
         const auto present = (*static_cast<DevicePresent**>(device))[presentSlot];
+        if (!present) return invalidCall;
         const auto report = [device](HRESULT result)
         {
             if (pixelPresentationAvailable) AradPixelPresentation::ObserveDeviceLoss(device, result);
@@ -127,8 +125,13 @@ namespace AradWindowInput
             {
                 if (EqualRect(&canvas, &client))
                     AradPixelPresentation::CloseWindow(isChat);
-                else if (!dirty && AradPixelPresentation::PresentScaled(device, window, canvas, client, isChat))
-                    return S_OK;
+                else if (!dirty)
+                {
+                    HRESULT unavailable = S_OK;
+                    if (AradPixelPresentation::PresentScaled(device, window, canvas, client, isChat, &unavailable))
+                        return S_OK;
+                    if (FAILED(unavailable)) return AradClientExitTrace::PresentResult(unavailable);
+                }
             }
             const HRESULT result = present(device, &canvas, &client, target, dirty);
             if (result != invalidCall) return report(result);
@@ -225,6 +228,8 @@ namespace AradWindowInput
         const bool isChat = window == chatWindow;
         if (!isChat) AradClientExitTrace::WindowMessage(message, wParam, lParam);
         WNDPROC previous = isChat ? chatProcedure : gameProcedure;
+        if (!previous) return DefWindowProcW(window, message, wParam, lParam);
+        if (message == WM_ERASEBKGND && OwnsBackground(window) && !LegacyFullscreen()) return 1;
         if (!isChat) PrepareSkillWheel(window, message, wParam, lParam);
         if (!isChat && message == WM_COPYDATA && lParam)
         {

@@ -51,7 +51,8 @@ static bool VerifyRasterFailure()
     methods[SetRenderState] = reinterpret_cast<void*>(&RasterState);
     methods[SetTextureStageState] = reinterpret_cast<void*>(&RasterStage);
     void** device = methods;
-    return !SetRasterState(&device, 1280, 960, D3DFVF_XYZRHW | D3DFVF_TEX1, 0) && renderStateCalls == 1;
+    FrameCalls calls;
+    return !SetRasterState(calls, &device, 1280, 960, D3DFVF_XYZRHW | D3DFVF_TEX1, 0) && renderStateCalls == 1;
 }
 
 static bool VerifyRestoreRetry()
@@ -104,5 +105,5 @@ int main()
     std::printf("presents during reset/release=%u, native reentry suppressed=%d, scaled D3D checks=%u\n",
         transitionPresents, nativeNestedSuppressed, cooperativeChecks);
     return transitionPresents || !nativeNestedSuppressed || cooperativeChecks != 1 || !nestedPresentReturned ||
-        devicePresents != 3 || scaled != deviceLost || present != deviceLost || reset != deviceLost || release != 7 ? 1 : 0;
+        devicePresents != 2 || scaled != deviceLost || present != deviceLost || reset != deviceLost || release != 7 ? 1 : 0;
 }

@@ -83,16 +83,53 @@ namespace AradSceneSafety
                !std::memcmp(skip, skipSignature, sizeof(skipSignature));
     }
 
+    static volatile LONG skippedSceneCopies;
+
+    // During a room change either pointer can be stale. Only guard the
+    // two reads. A real zero is still a value that needs to be copied.
+    __declspec(noinline) static bool __cdecl TryReadSceneValue(const BYTE* parent, DWORD* value)
+    {
+        const auto address = reinterpret_cast<ULONG_PTR>(parent);
+        if (address >= 0x10000 && address <= static_cast<ULONG_PTR>(-1) - 0x3b)
+        {
+            __try
+            {
+                const auto child = *reinterpret_cast<const volatile ULONG_PTR*>(address + 0x38);
+                if (child >= 0x10000 && child <= static_cast<ULONG_PTR>(-1) - 3)
+                {
+                    *value = *reinterpret_cast<const volatile DWORD*>(child);
+                    return true;
+                }
+            }
+            __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ||
+                      GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER
+                                                                   : EXCEPTION_CONTINUE_SEARCH)
+            {
+            }
+        }
+        InterlockedIncrement(&skippedSceneCopies);
+        return false;
+    }
+
     __declspec(naked) static void CopyContextValue()
     {
         __asm
         {
             pushfd
-            mov eax, [eax + 38h]
-            test eax, eax
+            push edx
+            push ecx
+            push 0
+            mov ecx, esp
+            push ecx
+            push eax
+            call TryReadSceneValue
+            add esp, 8
+            test al, al
+            pop eax
+            pop ecx
+            pop edx
             jz absent
             popfd
-            mov eax, [eax]
             mov [edi + 20a61ch], eax
             jmp dword ptr [resumeContextCopy]
         absent:

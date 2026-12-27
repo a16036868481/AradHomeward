@@ -1,4 +1,7 @@
 // Exercise the production D3D8 scaler using offscreen GPU readback.
+// Build with /DARAD_OFFSCREEN to skip visible window lifecycle tests.
+// Add /DARAD_TEST_BUILD=19045 or =26300 to exercise either policy without
+// pretending that this also tests the corresponding Windows GPU driver.
 #include "../setup/localization/WindowInput.h"
 #include <cmath>
 #include <cstdio>
@@ -104,11 +107,12 @@ static bool VerifySize(IUnknown* device, HWND hwnd, IUnknown* source, const Surf
     const UINT height = client.bottom;
     D3DLOCKED_RECT pixels = {};
     const bool enlarged = client.right > canvas.right || client.bottom > canvas.bottom;
-    const bool enhanced = enlarged && allowReconstruction;
-    const bool prepared = Prepare(device, hwnd, client, output, desc) &&
+    const bool enhanced = enlarged && allowReconstruction && !FixedFunction();
+    FrameCalls calls;
+    const bool prepared = Prepare(calls, device, hwnd, client, output, desc) &&
         SUCCEEDED(Call<4>(output.chain, 0u, D3DBACKBUFFER_TYPE_MONO, &target.value)) &&
         SUCCEEDED(Call<CopyRects>(device, source, &canvas, 1u, textureSurface, &origin));
-    const auto method = prepared ? DrawFrame(device, allowReconstruction ? source : nullptr, target.value,
+    const auto method = prepared ? DrawFrame(calls, device, allowReconstruction ? source : nullptr, target.value,
         canvas, client, desc.format, output, 1)
         : ScaleMethod::None;
     const bool restored = SUCCEEDED(Call<SetRenderTarget>(device, source, static_cast<IUnknown*>(nullptr)));
@@ -168,13 +172,14 @@ static bool VerifyNativeViewport(void* device, HWND window)
     const auto method = PresentPixels(device, window, {0,0,640,480}, {0,0,800,600}, output, GetTickCount64());
     const bool restored = SUCCEEDED(Call<GetViewport>(device, &after)) && !memcmp(&before, &after, sizeof(before));
     Clear(output);
-    return restored && method.method == ScaleMethod::EdgeReconstruction;
+    return restored && method.method == (FixedFunction() ? ScaleMethod::PixelCoverage : ScaleMethod::EdgeReconstruction);
 }
 
 static bool VerifyScalerCleanupPreservesGameShader(void* device)
 {
+    FrameCalls calls;
     DWORD gameShader = 0, activeShader = 0;
-    if (!PrepareEdges(device) ||
+    if (!PrepareEdges(calls, device) ||
         FAILED(Call<CreatePixelShader>(device, static_cast<const DWORD*>(edgePixelShader), &gameShader)))
         return false;
     const bool gameShaderBound = SUCCEEDED(Call<SetPixelShader>(device, gameShader));
@@ -182,7 +187,7 @@ static bool VerifyScalerCleanupPreservesGameShader(void* device)
     const bool keptShader = SUCCEEDED(Call<GetPixelShader>(device, &activeShader)) && activeShader == gameShader;
     Call<SetPixelShader>(device, DWORD{0});
     Call<DeletePixelShader>(device, gameShader);
-    if (!gameShaderBound || !keptShader || !PrepareEdges(device) ||
+    if (!gameShaderBound || !keptShader || !PrepareEdges(calls, device) ||
         FAILED(Call<SetPixelShader>(device, edges.shader))) return false;
     ClearEdges(device);
     return SUCCEEDED(Call<GetPixelShader>(device, &activeShader)) && activeShader == 0;
@@ -207,7 +212,8 @@ static bool VerifyPaneLifecycle(void* device, HWND window)
     };
     const auto scaled = [](HWND target)
     {
-        return GetPropW(target, scaleMethodProperty) == ULongToHandle(static_cast<DWORD>(ScaleMethod::EdgeReconstruction));
+        const auto method = HandleToULong(GetPropW(target, scaleMethodProperty));
+        return FixedFunction() ? (method == 1 || method == 2) : method == 3;
     };
     constexpr SIZE sizes[] = {{1280, 960}, {800, 600}, {1280, 960}};
     for (const auto size : sizes)
@@ -265,7 +271,7 @@ static bool VerifyDeviceLossRecovery(void* device, HWND window, SwapChainParamet
 {
     const RECT canvas = {0, 0, 640, 480}, client = {0, 0, 1280, 960};
     if (!PresentScaled(device, window, canvas, client, false) || !game.chain || !textureSurface ||
-        !edges.directions || !edges.shader) return false;
+        (!FixedFunction() && (!edges.directions || !edges.shader))) return false;
     const DWORD shader = edges.shader;
     ObserveDeviceLoss(device, lostDevice);
     if (game.chain || chat.chain || texture || textureSurface || GetPropW(window, scaleMethodProperty) ||
@@ -273,19 +279,95 @@ static bool VerifyDeviceLossRecovery(void* device, HWND window, SwapChainParamet
         return false;
     if (FAILED(ResetDevice(device, &parameters)) || renderer || rendererLost || edges.directions || edges.shader)
         return false;
-    return PresentScaled(device, window, canvas, client, false) && game.method == ScaleMethod::EdgeReconstruction;
+    return PresentScaled(device, window, canvas, client, false) &&
+        game.method == (FixedFunction() ? ScaleMethod::Point : ScaleMethod::EdgeReconstruction);
 }
+
+#ifdef ARAD_OFFSCREEN
+// No input or window activation. Alternate both pane sizes and repeatedly
+// release default-pool resources. Check for leaked device references after
+// every reset as well as the first game/chat frames following recovery.
+static bool VerifyGameBindings(IUnknown* device, HWND window)
+{
+    // Lost texture bindings or a stale vertex stream can black out the
+    // game's background even if the scaled frame itself looked correct.
+    constexpr size_t createVertexBuffer = 23, getTexture = 60, setStream = 83, getStream = 84;
+    Surface appTexture, appBuffer;
+    if (FAILED(Call<CreateTexture>(device, 64u, 64u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+            D3DPOOL_MANAGED, &appTexture.value)) ||
+        FAILED(Call<createVertexBuffer>(device, 512u, DWORD{0}, DWORD{0}, D3DPOOL_MANAGED, &appBuffer.value)) ||
+        FAILED(Call<setStream>(device, 0u, appBuffer.value, 32u)) ||
+        FAILED(Call<SetTexture>(device, 0u, appTexture.value))) return false;
+
+    for (const LONG width : {800, 1280, 960})
+    {
+        const RECT viewport = {0, 0, width, width * 3 / 4};
+        if (!PresentScaled(device, window, {0,0,640,480}, viewport, false)) return false;
+        for (DWORD slot = 0; slot < 6; ++slot)
+        {
+            Surface textureSlot;
+            if (FAILED(Call<getTexture>(device, slot, &textureSlot.value)) ||
+                textureSlot.value != (slot ? nullptr : appTexture.value)) return false;
+        }
+        Surface stream;
+        UINT stride = 0;
+        if (FAILED(Call<getStream>(device, 0u, &stream.value, &stride)) ||
+            stream.value != appBuffer.value || stride != 32) return false;
+    }
+    std::puts("Client texture slots, vertex buffer and stream stride restored after each frame.");
+    return true;
+}
+
+static bool VerifySession(IUnknown* device, HWND window, SwapChainParameters& parameters)
+{
+    const HWND sidebar = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"ACT12 offscreen chat",
+        WS_POPUP, 0, 0, 332, 480, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!sidebar || IsWindowVisible(sidebar) || IsWindowVisible(window)) return false;
+    const RECT mainPane = {0,0,640,480}, side = {0,0,332,480};
+    constexpr LONG heights[] = {600,720,960};
+    device->AddRef();
+    const auto baseline = device->Release();
+    for (unsigned cycle = 0; cycle < 12; ++cycle)
+    {
+        for (unsigned frame = 0; frame < 100; ++frame)
+        {
+            const LONG height = heights[(cycle + frame / 25) % 3];
+            const RECT viewport = {0,0,640 * height / 480,height};
+            const RECT sidebarSize = {0,0,332 * height / 480,height};
+            if (!PresentScaled(device, window, mainPane, viewport, false) ||
+                !PresentScaled(device, sidebar, side, sidebarSize, true) ||
+                !game.chain || !chat.chain || !GetPropW(window, scaleMethodProperty) ||
+                !GetPropW(sidebar, scaleMethodProperty) || (FixedFunction() && (edges.directions || edges.shader)))
+                return false;
+            Sleep(3);
+        }
+        if (cycle % 2) ObserveDeviceLoss(device, lostDevice);
+        if (FAILED(ResetDevice(device, &parameters)) || renderer || game.chain || chat.chain ||
+            texture || textureSurface || edges.shader || edges.directions ||
+            GetPropW(window, scaleMethodProperty) || GetPropW(sidebar, scaleMethodProperty)) return false;
+        device->AddRef();
+        const auto refs = device->Release();
+        if (refs != baseline)
+        {
+            std::printf("Device references after cycle %u changed: %lu -> %lu\n", cycle + 1, baseline, refs);
+            return false;
+        }
+    }
+    std::printf("2400 offscreen presents, 12 real resets, 6 simulated losses, refs stable at %lu\n", baseline);
+    return DestroyWindow(sidebar) != FALSE;
+}
+#endif
 
 int main()
 {
-    const auto window = CreateWindowExW(WS_EX_NOACTIVATE, L"STATIC", L"ACT12 presentation test", WS_POPUP,
+    const auto window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"ACT12 presentation test", WS_POPUP,
         0, 0, 640, 480, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     const auto runtime = LoadLibraryW(L"d3d8.dll");
     using CreateD3D = IUnknown* (WINAPI*)(UINT);
     const auto create = runtime ? reinterpret_cast<CreateD3D>(GetProcAddress(runtime, "Direct3DCreate8")) : nullptr;
     Surface api, device, source;
     api.value = create ? create(220) : nullptr;
-    if (!window || !api.value) return 1;
+    if (!window || IsWindowVisible(window) || !api.value) return 1;
     SwapChainParameters parameters = {};
     parameters.width = 640;
     parameters.height = 480;
@@ -329,11 +411,15 @@ int main()
         std::puts("Scaler cleanup changed the game's active pixel shader.");
         return 10;
     }
+    // A hidden D3D8 device still exercises the real GPU readback and Reset.
+#ifndef ARAD_OFFSCREEN
     if (!VerifyPaneLifecycle(device.value, window))
     {
         std::puts("Live game/chat presentation lifecycle failed.");
         return 9;
     }
+    std::puts("Window visibility lifecycle verified.");
+#endif
     Release(source.value);
     if (!VerifyDeviceLossRecovery(device.value, window, parameters))
     {
@@ -343,7 +429,11 @@ int main()
     if (FAILED(ResetDevice(device.value, &parameters)) || texture || textureSurface || renderer ||
         edges.directions || edges.shader || game.chain || chat.chain)
         return 8;
-    std::puts("Input coordinates, game/chat hide and restore, viewport restoration, loss recovery and device reset verified.");
+    std::puts("Input coordinates, viewport restoration, loss recovery and device reset verified.");
+#ifdef ARAD_OFFSCREEN
+    if (!VerifyGameBindings(device.value, window) || FAILED(ResetDevice(device.value, &parameters))) return 13;
+    if (!VerifySession(device.value, window, parameters)) return 12;
+#endif
     Release(device.value);
     Release(api.value);
     DestroyWindow(window);

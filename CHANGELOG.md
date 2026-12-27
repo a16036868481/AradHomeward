@@ -1,5 +1,15 @@
 # Changes
 
+## v2.6.0-preview.87 · 2026-12-28
+
+- Windows 10 uses point sampling for integer scales and pixel coverage for fractional scales in both panes. Repeated failures or low memory return control to native presentation until a successful device reset. This can soften the image.
+- Preserve device loss errors, prevent overlapping reset and presentation, and protect the scene update when a room is unloaded. Windows 11 and Windows 7 keep their usual edge filter when available.
+- Hidden GPU readback and fault tests passed on Windows 11. Windows 10 drivers and live gameplay still need field verification.
+
+Windows 10 的游戏画面和聊天栏使用更简单的缩放方式。整数倍保留像素边界，非整数倍按像素覆盖范围取样。显存或地址空间不足、连续绘制失败时暂时使用客户端原生显示，画面可能略软。设备成功重置后重新启用缩放。
+
+修复绘制期间重复重置、设备丢失状态未传回及切换房间时读取失效场景对象的问题，减少闪屏、背景变黑和闪退风险。保留 preview.86 的资源修复。已在 Windows 11 完成后台测试，仍需 Windows 10 实机长时间游戏验证。
+
 ## v2.6.0-preview.86 · 2026-12-28
 
 - 修复格斗家、圣职者部分技能的特效资源目录，补齐怪物、地图物件和技能引用的 283 组缺失图像。其中 15 组从包中恢复，91 组沿用现有素材，177 组使用新绘制的替代图像，部分外观会有变化。

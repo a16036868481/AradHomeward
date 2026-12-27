@@ -1,6 +1,33 @@
 {
-  "version": "2.6.0-preview.86",
+  "version": "2.6.0-preview.87",
   "checkedOn": "2026-12-28, Windows 11",
+  "displayRecovery20261228": {
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "baseVersion": "2.6.0-preview.86",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "clientRuntimeSha256": "09b41158f308a7b18f172811e60c32a0652d840719d48e27fae36aadec20003b",
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "offscreenSizePairsPerPolicy": 16,
+    "stressPresentsPerPolicy": 2400,
+    "stressResetsPerPolicy": 12,
+    "simulatedLossesPerPolicy": 6,
+    "relatedTestsPassed": 255,
+    "fixtureTestsSkipped": 52,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Hidden D3D8 HAL pixel readbacks for game and chat, fractional and integer scaling, diagonal edges and restored viewport.",
+      "Application textures and stream bindings restored across scaler draws. Device reference count stable after each stress reset.",
+      "Fault injection for lost device, failed reset, low memory, null back buffer, transient failures and nested reset and release.",
+      "x86 scene update handles stale parent and child pointers, preserves registers and flags, and still copies a valid zero.",
+      "Build overrides select only the rendering policy. They do not simulate GPU drivers or prove a Windows 10 play session."
+    ]
+  },
   "resourceSafety20261228": {
     "checkedOn": "2026-12-28",
     "baseVersion": "2.6.0-preview.85",

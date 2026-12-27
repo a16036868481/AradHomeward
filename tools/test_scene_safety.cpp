@@ -19,13 +19,14 @@ __declspec(naked) static void MissingResume()
 
 static void Check(void* parent, BYTE* output, int expected)
 {
-    DWORD beforeStack, afterStack, beforeFlags, afterFlags;
+    DWORD beforeStack, afterStack, beforeFlags, afterFlags, savedC, savedD, actual;
     branch = 0;
     __asm
     {
         mov eax, parent
         mov edi, output
-        xor ecx, ecx
+        mov ecx, 45671234h
+        mov edx, 12345678h
         stc
         mov beforeStack, esp
         pushfd
@@ -33,9 +34,14 @@ static void Check(void* parent, BYTE* output, int expected)
         call AradSceneSafety::CopyContextValue
         pushfd
         pop afterFlags
+        mov savedC, ecx
+        mov savedD, edx
+        mov actual, eax
         mov afterStack, esp
     }
     assert(branch == expected);
+    assert(savedC == 0x45671234 && savedD == 0x12345678);
+    assert(actual == (expected == 1 ? *reinterpret_cast<DWORD*>(output + 0x20a61c) : 0));
     assert(beforeStack == afterStack);
     assert((beforeFlags & 0x8d5) == (afterFlags & 0x8d5));
 }
@@ -136,6 +142,19 @@ int main()
     void* inaccessible = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS);
     assert(inaccessible);
     CheckFrameContext(inaccessible, 0);
+    cached = 0x24681357;
+    for (auto stale : { DWORD{0}, DWORD{0x1234}, reinterpret_cast<DWORD>(inaccessible), DWORD{0xffffffff} })
+    {
+        Check(reinterpret_cast<void*>(stale), output.get(), 2);
+        *reinterpret_cast<DWORD*>(parent + 0x38) = stale;
+        Check(parent, output.get(), 2);
+        assert(cached == 0x24681357);
+    }
+    assert(skippedSceneCopies == 9);
+    *reinterpret_cast<DWORD**>(parent + 0x38) = &value;
+    value = 42;
+    Check(parent, output.get(), 1);
+    assert(cached == 42 && skippedSceneCopies == 9);
     assert(VirtualFree(inaccessible, 0, MEM_RELEASE));
     assert(AradSceneSafety::skippedFrameContexts == 3);
     std::puts("scene context guard: missing child, valid value, zero value, stack, flags and signature checks passed");

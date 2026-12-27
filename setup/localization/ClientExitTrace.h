@@ -11,7 +11,7 @@ namespace AradClientExitTrace
 {
     // Local metadata only: no memory dump, account names, chat or save data.
     enum Kind : DWORD { Window = 1, ResetBegin, ResetEnd, PresentFailure, ReleaseBegin, ReleaseEnd,
-        ScaleFallback, ScaleResumed };
+        ScaleFallback, ScaleResumed, ResetDeferred };
     struct Entry
     {
         std::atomic<DWORD> tick{0}, kind{0}, a{0}, b{0}, c{0};
