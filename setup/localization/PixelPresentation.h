@@ -161,7 +161,7 @@ namespace AradPixelPresentation
         LONG sourceWidth, sourceHeight;
         ULONGLONG retryAt, coverageRetryAt;
         ScaleMethod method;
-        bool retrying;
+        bool retrying, useNativePane;
     };
 
     constexpr UINT textureWidth = 1024, textureHeight = 512;
@@ -183,15 +183,23 @@ namespace AradPixelPresentation
     static ULONGLONG checkMemoryAt;
     static std::atomic<DWORD> nativeFallbacks{0}, deviceLosses{0}, deferredResets{0};
 
-    static bool AddressSpaceTight(ULONGLONG now)
+    static bool HasHeadroom(ULONGLONG available, ULONGLONG pending)
+    {
+        constexpr ULONGLONG reserve = 128ull * 1024 * 1024;
+        return available >= reserve && pending <= available - reserve;
+    }
+
+    static bool AddressSpaceTight(ULONGLONG now, ULONGLONG pending)
     {
         // ACT12 is 32 bit even on x64. Reserve address space for a room
         // change rather than competing with background and monster textures.
-        if (now < checkMemoryAt) return false;
+        // A second pane or resize can allocate in the same frame. Only
+        // throttle the periodic check for windows that reuse their targets.
+        if (!pending && now < checkMemoryAt) return false;
         checkMemoryAt = now + 2000;
         MEMORYSTATUSEX memory = {};
         memory.dwLength = sizeof(memory);
-        return GlobalMemoryStatusEx(&memory) && memory.ullAvailVirtual < 128ull * 1024 * 1024;
+        return GlobalMemoryStatusEx(&memory) && !HasHeadroom(memory.ullAvailVirtual, pending);
     }
 
     static void SetMethod(Output& output, ScaleMethod method)
@@ -204,12 +212,17 @@ namespace AradPixelPresentation
         output.method = method;
     }
 
-    static void Clear(Output& output)
+    static void ReleaseTargets(Output& output)
     {
         SetMethod(output, ScaleMethod::None);
         Release(output.chain);
         Release(output.rowSurface);
         Release(output.rowTexture);
+    }
+
+    static void Clear(Output& output)
+    {
+        ReleaseTargets(output);
         output = {};
     }
 
@@ -378,6 +391,29 @@ namespace AradPixelPresentation
             (client.right % canvas.right != 0 || client.bottom % canvas.bottom != 0);
     }
 
+    static UINT RowWidth(LONG width)
+    {
+        UINT rowWidth = 1;
+        while (rowWidth < static_cast<UINT>(width)) rowWidth *= 2;
+        return rowWidth;
+    }
+
+    // Sizes have already passed WithinBudget. Budget the next swap chain,
+    // shared canvas and possible coverage scratch buffer at four bytes/pixel.
+    static ULONGLONG PendingTargets(const Output& output, const RECT& canvas, const RECT& client, ULONGLONG now)
+    {
+        ULONGLONG bytes = textureSurface ? 0 : 4ull * textureWidth * textureHeight;
+        if (!output.chain) bytes += 4ull * client.right * client.bottom;
+        if ((!output.rowSurface || output.sourceWidth != canvas.right || output.sourceHeight != canvas.bottom) &&
+            now >= output.coverageRetryAt && UsesCoverage(canvas, client) &&
+            (FixedFunction() || now < edges.retryAt || !output.chain))
+        {
+            bytes += 4ull * RowWidth(client.right) * textureHeight;
+            bytes += 2ull * (client.right + client.bottom + 4) * sizeof(Vertex);
+        }
+        return bytes;
+    }
+
     static float SampleCoordinate(LONG pixel, LONG source, LONG target)
     {
         const LONGLONG start = static_cast<LONGLONG>(pixel) * source;
@@ -417,8 +453,7 @@ namespace AradPixelPresentation
         Release(output.rowSurface);
         Release(output.rowTexture);
 
-        UINT rowWidth = 1;
-        while (rowWidth < static_cast<UINT>(client.right)) rowWidth *= 2;
+        const UINT rowWidth = RowWidth(client.right);
         if (!CreateTargetTexture(calls, device, rowWidth, format, output.rowTexture, output.rowSurface))
             return false;
         try
@@ -698,20 +733,26 @@ namespace AradPixelPresentation
             return false;
         }
         const auto now = GetTickCount64();
-        if (AddressSpaceTight(now))
+        auto& output = isChat ? chat : game;
+        if (output.window != window)
+        {
+            Clear(output);
+            output.window = window;
+        }
+        // Resizing should neither cancel a pending retry nor continuously
+        // probe a failed driver. A different window or device starts clean.
+        if (output.useNativePane || now < output.retryAt) return false;
+        if (output.width != client.right || output.height != client.bottom)
+        {
+            ReleaseTargets(output);
+            output.width = client.right;
+            output.height = client.bottom;
+        }
+        if (AddressSpaceTight(now, PendingTargets(output, canvas, client, now)))
         {
             UseNative(device, E_OUTOFMEMORY, isChat, false);
             return false;
         }
-        auto& output = isChat ? chat : game;
-        if (output.window != window || output.width != client.right || output.height != client.bottom)
-        {
-            Clear(output);
-            output.window = window;
-            output.width = client.right;
-            output.height = client.bottom;
-        }
-        if (now < output.retryAt) return false;
         const auto result = PresentPixels(device, window, canvas, client, output, now);
         SetMethod(output, result.method);
         if (result.method != ScaleMethod::None)
@@ -727,14 +768,23 @@ namespace AradPixelPresentation
             if (unavailable) *unavailable = result.error;
             return false;
         }
-        if (result.restoreFailed || LowMemory(result.error) || output.retrying)
+        if (result.restoreFailed || LowMemory(result.error))
         {
             UseNative(device, result.error, isChat, result.restoreFailed);
             return false;
         }
-        Release(output.chain);
-        Release(output.rowSurface);
-        Release(output.rowTexture);
+        ReleaseTargets(output);
+        if (output.retrying)
+        {
+            // The device is still cooperative and all client state was
+            // restored. Retire just this pane, leaving its sibling intact.
+            output.retrying = false;
+            output.useNativePane = true;
+            ++nativeFallbacks;
+            AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback,
+                static_cast<DWORD>(result.error), isChat);
+            return false;
+        }
         output.retryAt = now + 500;
         AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result.error), isChat);
         output.retrying = true;

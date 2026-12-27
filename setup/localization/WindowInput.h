@@ -87,6 +87,28 @@ namespace AradWindowInput
         point.y = ScalePixel(point.y, client.bottom, gameHeight);
     }
 
+    static bool Drawable(HWND window, bool isChat, RECT& client)
+    {
+        return window && IsWindowVisible(window) && !IsIconic(window) &&
+            (!isChat || (gameWindow && !IsIconic(gameWindow))) && ClientArea(window, client);
+    }
+
+    // Chat can stop presenting altogether when it is hidden. Release idle
+    // surfaces from the next rendering call, never from a window procedure.
+    static void RetireInactivePanes(HWND current, bool fullscreen)
+    {
+        using namespace AradPixelPresentation;
+        ClearDetachedWindows(gameWindow, chatWindow);
+        if (fullscreen)
+        {
+            if (game.window || chat.window || texture || textureSurface) ClearSurfaces();
+            return;
+        }
+        RECT area;
+        if (game.window && current != gameWindow && !Drawable(gameWindow, false, area)) Clear(game);
+        if (chat.window && current != chatWindow && !Drawable(chatWindow, true, area)) Clear(chat);
+    }
+
     static HRESULT WINAPI PresentFullFrame(void* device, const RECT* source, const RECT* destination,
         HWND target, const RGNDATA* dirty)
     {
@@ -105,20 +127,28 @@ namespace AradWindowInput
         };
         const HWND window = target ? target : gameWindow;
         const LONG nativeWidth = CanvasWidth(window);
-        if (pixelPresentationAvailable)
-            AradPixelPresentation::ClearDetachedWindows(gameWindow, chatWindow);
+        const bool fullscreen = LegacyFullscreen();
+        if (pixelPresentationAvailable) RetireInactivePanes(window, fullscreen);
 
-        if (nativeWidth && !LegacyFullscreen())
+        if (fullscreen && pixelPresentationAvailable && window && window == chatWindow)
+        {
+            RECT client;
+            if (!Drawable(window, true, client)) return S_OK;
+        }
+
+        if (nativeWidth && !fullscreen)
         {
             // The back buffer contains a fixed canvas for each pane. Scale it
             // to the current client area even while a resize is in flight.
             const RECT canvas = { 0, 0, nativeWidth, gameHeight };
             const bool isChat = window == chatWindow;
             RECT client;
-            if (IsIconic(window) || (isChat && IsIconic(gameWindow)) || !IsWindowVisible(window) ||
-                !ClientArea(window, client))
+            if (!Drawable(window, isChat, client))
             {
                 if (pixelPresentationAvailable) AradPixelPresentation::CloseWindow(isChat);
+                // The main present still polls the native device. A dormant
+                // sidebar must not present stale rectangles on that device.
+                if (isChat && pixelPresentationAvailable) return S_OK;
                 return report(present(device, source, destination, target, dirty));
             }
             if (pixelPresentationAvailable)

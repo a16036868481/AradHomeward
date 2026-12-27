@@ -1,5 +1,17 @@
 # Changes
 
+## v2.6.0-preview.91 · 2026-12-28
+
+- Release idle chat buffers even if the chat window stops drawing. Drop windowed scaling targets on entering fullscreen. Skip stale presents on a hidden chat window.
+- Keep the retry delay across rapid resizes. If one pane repeatedly fails and the device is healthy, use native scaling for that pane until it is reopened or the device is reset. Device loss, failed state restoration and low memory still trigger device-wide protection.
+- Check the 32-bit client's remaining address space before allocating new display buffers. Retains preview.90 LAN fixes and the existing save format. Both rendering policies ran offscreen on Windows 11. Windows 10 driver behavior and long gameplay sessions remain unverified.
+
+隐藏聊天栏时，即使聊天栏停止刷新，也会释放闲置的绘图缓冲区。切换到全屏时清理窗口模式的缩放资源，避免向隐藏的聊天栏继续提交画面。
+
+连续调整窗口大小时保留重试间隔。设备正常、单个窗口连续绘制失败时，仅该窗口暂时使用原生缩放。重新打开窗口或重置设备后可以恢复。设备丢失、状态恢复失败和内存不足时仍会保护整个设备。
+
+新建画面缓冲区前检查 32 位客户端的剩余地址空间，为换图留出余量。保留 preview.90 的联机修复和存档格式。两条渲染路径均在 Windows 11 上完成后台测试，尚未在 Windows 10 实机和长时间实战中验证。
+
 ## v2.6.0-preview.90 · 2026-12-28
 
 - Keep LAN heartbeats running while a guest saves progress. Skip overlapping automatic saves. On room closure, wait for the game connection to drain and check that the host has recorded the last save. If a reward arrives during the final transfer, request one fresh copy.

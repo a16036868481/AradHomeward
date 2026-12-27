@@ -327,6 +327,8 @@ static bool VerifySession(IUnknown* device, HWND window, SwapChainParameters& pa
     constexpr LONG heights[] = {600,720,960};
     device->AddRef();
     const auto baseline = device->Release();
+    AradWindowInput::gameWindow = window;
+    AradWindowInput::chatWindow = sidebar;
     for (unsigned cycle = 0; cycle < 12; ++cycle)
     {
         for (unsigned frame = 0; frame < 100; ++frame)
@@ -341,7 +343,18 @@ static bool VerifySession(IUnknown* device, HWND window, SwapChainParameters& pa
                 return false;
             Sleep(3);
         }
+        // Both HWNDs are hidden. The active main pane keeps drawing,
+        // while a sidebar that stops presenting is retired on its behalf.
+        AradWindowInput::RetireInactivePanes(window, false);
+        if (!game.chain || !textureSurface || !GetPropW(window, scaleMethodProperty) ||
+            chat.chain || chat.rowSurface || chat.rowTexture || GetPropW(sidebar, scaleMethodProperty)) return false;
         if (cycle % 2) ObserveDeviceLoss(device, lostDevice);
+        else
+        {
+            AradWindowInput::RetireInactivePanes(window, true);
+            if (game.chain || game.rowSurface || game.rowTexture || texture || textureSurface ||
+                GetPropW(window, scaleMethodProperty)) return false;
+        }
         if (FAILED(ResetDevice(device, &parameters)) || renderer || game.chain || chat.chain ||
             texture || textureSurface || edges.shader || edges.directions ||
             GetPropW(window, scaleMethodProperty) || GetPropW(sidebar, scaleMethodProperty)) return false;
@@ -354,6 +367,7 @@ static bool VerifySession(IUnknown* device, HWND window, SwapChainParameters& pa
         }
     }
     std::printf("2400 offscreen presents, 12 real resets, 6 simulated losses, refs stable at %lu\n", baseline);
+    AradWindowInput::chatWindow = AradWindowInput::gameWindow = nullptr;
     return DestroyWindow(sidebar) != FALSE;
 }
 #endif

@@ -86,11 +86,12 @@ int main()
             game.retryAt = 0;
             assert(!PresentScaled(&device, nullptr, a, b, false));
         }
-        assert(nativeOnly && !rendererLost && !texture && !textureSurface);
+        assert(nativeOnly == LowMemory(error) && !rendererLost && !texture && !textureSurface);
+        assert(game.useNativePane == !LowMemory(error) && !chat.useNativePane);
         for (unsigned i = 0; i < 120; ++i)
-            assert(!PresentScaled(&device, nullptr, a, b, i % 2 != 0));
+            assert(!PresentScaled(&device, nullptr, a, b, LowMemory(error) && i % 2 != 0));
         assert(attempts == before + (LowMemory(error) ? 1 : 2));
-        assert(SUCCEEDED(ResetDevice(&device, nullptr)) && !nativeOnly && !renderer);
+        assert(SUCCEEDED(ResetDevice(&device, nullptr)) && !nativeOnly && !game.useNativePane && !renderer);
     }
     assert(nativeFallbacks == 4);
     const unsigned before = resets;

@@ -1,6 +1,36 @@
 {
-  "version": "2.6.0-preview.90",
+  "version": "2.6.0-preview.91",
   "checkedOn": "2026-12-28, Windows 11",
+  "paneRecovery20261228": {
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "baseVersion": "2.6.0-preview.90",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "clientRuntimeSha256": "99beaf92bccee3a3fd3b8de49aab38797542a50f5328534f517feed36ca8fab3",
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "stressPresentsPerPolicy": 2400,
+    "stressResetsPerPolicy": 12,
+    "simulatedLossesPerPolicy": 6,
+    "extraFixedFunctionPresents": 4800,
+    "extraResets": 40,
+    "extraSimulatedLosses": 20,
+    "extraReadbacks": 80,
+    "relatedTestsPassed": 305,
+    "fixtureTestsSkipped": 52,
+    "lanContinuityTestsPassed": 15,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Offscreen x86 Direct3D 8 on Windows 11. Exercised both rendering policies, checkerboard and diagonal pixels, state restoration, repeated hidden chat retirement, full screen resource retirement and stable reference counts.",
+      "Checked per-window fallback after repeated errors, resize during recovery, device-wide loss and out-of-memory handling, and address space reservation including 8K target estimates.",
+      "Verified LAN heartbeat during a delayed save, reconnect after socket disconnect and end-of-session progress, plus local and LAN tower retry and exclusive SQLite lock cases.",
+      "No physical Windows 10 or Windows 7 driver tests, foreground gameplay or visible fullscreen transitions."
+    ]
+  },
   "lanContinuity20261228": {
     "checkedOn": "2026-12-28",
     "testHost": "Windows 11 build 26300",
