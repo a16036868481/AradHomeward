@@ -233,15 +233,30 @@ def offline_growth_edit(body):
     return dict(body, values=merged)
 
 
+def check_live_target(session, character, selection):
+    # Even a re-entry into the same character replaces the inventory event.
+    # A queued edit belongs to one selection on one specific connection.
+    if session.character_id != character or session.item_commands_done is not selection:
+        raise ConnectionError('当前角色已切换，请刷新后重新选择')
+    session.require_town()
+
+
 async def notify_currency(s,r):
     rows=[dict(slot_index=n,item_key=n,item_count=r[k]) for n,k in enumerate(('gold','revival_coins','win_points'))]
     await s.notify(14,inventory_body(0,rows))
     for other in tuple(BRIDGE.sessions):
-        if other.account_id==r['account_id'] and other.character_id:
-            await other.notify(53,struct.pack('<BI',1,r['cera']))
+        if other.account_id==r['account_id'] and other.character_id and not other.closed:
+            try:
+                await other.notify(53,struct.pack('<BI',1,r['cera']))
+            except (asyncio.TimeoutError, OSError):
+                if other is s:
+                    raise
+                LOG.info('peer unavailable for account refresh')
 
 async def notify_profile(s,r,fatigue=False):
+    selection = s.item_commands_done
     await notify_currency(s,r)
+    check_live_target(s, r['character_id'], selection)
     if fatigue:
         await s.notify(36,struct.pack('<HHHH',*(max(0,min(65535,r[k])) for k in ('used_fatigue','max_fatigue','cumulative_fatigue','fatigue_buff'))))
 
@@ -294,8 +309,11 @@ async def profile(body):
         await to_thread(gm_api, '/api/character/edit', {'id': id, 'values': offline_values})
         event=record('角色修改',id,'离线数据已保存，下次进入角色生效',backup['path'],{**values, **extra})
         return {'message':event['message'],'event':event,'role':role(id)}
+    selection = s.item_commands_done
     async with s.operation_lock,s.lock:
+        check_live_target(s, id, selection)
         await s.barrier()
+        check_live_target(s, id, selection)
         before=role(id)
         job_change=career_changes(career,before)
         extra=attribute_values(body,before)
@@ -309,6 +327,7 @@ async def profile(body):
             growth_fields = {key: before[key] + delta for key, delta in deltas.items()}
             if 'level' in values and not job_change and old_level != before['level']:
                 growth_fields.update(await to_thread(recover_level_skill_points, before, old_level))
+            check_live_target(s, id, selection)
             growth_fields.update(job_change)
         # Saving the current level can repair legacy stats without resetting
         # this level's earned XP or SP through the native level-change command.
@@ -332,19 +351,23 @@ async def profile(body):
             if job_change:
                 changed.update(('skill_points','skill_points2'))
                 await s.gm(bytes((3,1,job_change['grow_type'])))
+                check_live_target(s, id, selection)
             if 'level' in values:
                 changed.update(GROWTH['columns']+['level','exp','skill_points','skill_points2'])
                 await s.gm(bytes((7,values['level'])))
+                check_live_target(s, id, selection)
             if extra:
                 changed.update(extra)
                 with connect_db() as db:
                     db.execute('begin immediate');update_attributes(db,id,extra)
             if not only_skill_points:
                 await s.refresh()
+                check_live_target(s, id, selection)
             current=role(id)
             if not only_skill_points:
                 await notify_profile(s,current,'used_fatigue' in extra)
             if edit_skill_points:
+                check_live_target(s, id, selection)
                 await notify_skill_points(s,current)
         except Exception:
             with connect_db() as db:
@@ -361,10 +384,13 @@ async def profile(body):
                                       values(:character_id,:tree_index,:skill_id,:skill_level,:required_level,:sp_cost)''',
                                    backup['character_premium_skill_costs'])
             try:
+                check_live_target(s, id, selection)
                 if not only_skill_points:
                     await s.refresh()
+                    check_live_target(s, id, selection)
                     await notify_profile(s,before,'used_fatigue' in extra)
                 if edit_skill_points:
+                    check_live_target(s, id, selection)
                     await notify_skill_points(s,before)
             except Exception:
                 pass
@@ -397,13 +423,15 @@ def grant_item(item_id):
 async def give_items(body, *, guest=None):
     id=integer(body.get('id'),'角色编号',1,2147483647)
     s=guest.trainer_session() if guest else require_session(id)
+    selection = s.item_commands_done if s else None
 
     def check_target():
-        if guest and (s is None or s is not guest.trainer_session() or s.character_id != id):
+        if guest and (s is None or s is not guest.trainer_session() or s.character_id != id
+                      or s.item_commands_done is not selection):
             raise RoomError('lan_items_role_changed')
         if s.in_dungeon and guest:
             raise RoomError('lan_items_town')
-        s.require_town()
+        check_live_target(s, id, selection)
 
     if guest:
         check_target()
@@ -442,7 +470,10 @@ async def give_items(body, *, guest=None):
         # attachment has been received. The native delete command refuses
         # unclaimed attachments and does not affect any other mail.
         try:
-            await s.inject(MAIL_CHANGE_STATE,struct.pack('<IH',mail,0))
+            check_target()
+            change = struct.pack('<IH',mail,0)
+            if (await s.inject(MAIL_CHANGE_STATE,change))[:7] != b'\1' + change:
+                raise RuntimeError('未确认邮件清理结果')
             cleaned.append(mail)
         except Exception:
             try:
@@ -458,17 +489,22 @@ async def give_items(body, *, guest=None):
         if auto_receive:
             async with s.operation_lock:
                 async with s.lock:
+                    check_target()
                     if guest is None:
                         await s.barrier()
-                    else:
-                        await asyncio.wait_for(s.item_commands_done.wait(), REPLY_TIMEOUT_SECONDS)
                 for i,(item,count,level,type,value) in enumerate(requests):
                     async with s.lock:
+                        check_target()
+                        # Wait for any intervening manual item operation, not
+                        # just the first one in the batch.
+                        await asyncio.wait_for(selection.wait(), REPLY_TIMEOUT_SECONDS)
                         check_target()
                         mail=await send_one(i,item,count,level,type,value);sent.append(mail)
                         try:
                             check_target()
-                            await s.inject(MAIL_EXTRACT_ITEM,struct.pack('<I',mail))
+                            key = struct.pack('<I',mail)
+                            if (await s.inject(MAIL_EXTRACT_ITEM,key))[:5] != b'\1' + key:
+                                raise RuntimeError('未确认领取结果')
                         except Exception:
                             # An acknowledgement can be lost after the server
                             # commits the attachment. Never suggest re-sending
@@ -525,9 +561,14 @@ async def edit_inventory(body):
     if not isinstance(entries,list) or not 1<=len(entries)<=128:raise ValueError('请选择背包或穿戴物品')
     level,type,value=item_options(body);count=body.get('count')
     updates=[]
+    selection = s.item_commands_done if s else None
+    slots = set()
     with connect_db() as db:
         for entry in entries:
             space=integer(entry.get('space'),'物品栏',0,7);slot=integer(entry.get('slot'),'格子',0,65535)
+            if (space, slot) in slots:
+                raise ValueError('不能重复选择同一物品格')
+            slots.add((space, slot))
             row=db.execute('select * from character_items where character_id=? and item_space=? and slot_index=?',(id,space,slot)).fetchone()
             if not row or row['item_key']!=entry.get('item'):raise ValueError('背包已经变化，请刷新后重新选择')
             item=ITEMS.get(row['item_key'])
@@ -541,34 +582,58 @@ async def edit_inventory(body):
                 if space not in (0,2,3):raise ValueError('强化和增幅仅适用于普通装备')
                 updates.append((dict(row),dict(item_attr=level,enhance_type=type,enhance_value=value)))
     if not updates:raise ValueError('没有可修改的物品')
+    def contents(db, row):
+        current = db.execute('select * from character_items where character_id=? and item_space=? and slot_index=?',
+                             (id, row['item_space'], row['slot_index'])).fetchone()
+        return dict(current) if current else None
+
     async def apply():
         backup=snapshot(id,'inventory')
         with connect_db() as db:
             db.execute('begin immediate')
             for row,changes in updates:
-                fresh=db.execute('select item_key,lock_state from character_items where character_id=? and item_space=? and slot_index=?',(id,row['item_space'],row['slot_index'])).fetchone()
-                if not fresh or fresh['item_key']!=row['item_key'] or fresh['lock_state']:raise ValueError('背包已经变化或物品已锁定，请刷新后重新选择')
+                if contents(db, row) != row:
+                    raise ValueError('背包已经变化或物品已锁定，请刷新后重新选择')
                 for k,v in changes.items():
                     cursor=db.execute('update character_items set '+k+'=? where character_id=? and item_space=? and slot_index=? and item_key=?',(v,id,row['item_space'],row['slot_index'],row['item_key']))
                     if cursor.rowcount!=1:raise RuntimeError('物品状态已变化，本次修改已回滚')
         if s:
             try:
                 with connect_db() as db:
-                    current=[dict(db.execute('select * from character_items where character_id=? and item_space=? and slot_index=?',(id,row['item_space'],row['slot_index'])).fetchone()) for row,_ in updates]
+                    current = [dict(row, **changes) for row, changes in updates]
+                    if any(contents(db, row) != row for row in current):
+                        raise ValueError('背包已经变化，请刷新后重新选择')
                 for space in sorted({x['item_space'] for x in current}):
+                    check_live_target(s, id, selection)
                     await s.notify(14,inventory_body(space,[x for x in current if x['item_space']==space],r['cargo_capacity']))
+                check_live_target(s, id, selection)
                 await s.refresh()
-            except Exception:
+                check_live_target(s, id, selection)
+            except (Exception, asyncio.CancelledError):
+                # Never roll an old count or enhancement onto a replacement
+                # stack, even a newly acquired item of the same type.
                 with connect_db() as db:
+                    db.execute('begin immediate')
                     for row,changes in updates:
-                        for k in changes:db.execute('update character_items set '+k+'=? where character_id=? and item_space=? and slot_index=?',(row[k],id,row['item_space'],row['slot_index']))
+                        if contents(db, row) != dict(row, **changes):
+                            LOG.warning('skipping changed inventory slot character=%s space=%s slot=%s',
+                                        id, row['item_space'], row['slot_index'])
+                            continue
+                        for k in changes:
+                            db.execute('update character_items set '+k+'=? where character_id=? and item_space=? and slot_index=?',
+                                       (row[k],id,row['item_space'],row['slot_index']))
                 raise
         message=f'已修改 {len(updates)} 件物品'+('，游戏已同步' if s else '，下次进入角色生效')
         event=record('修改背包',id,message,backup['path'])
         return {'message':message,'event':event}
     if s:
         async with s.operation_lock,s.lock:
-            await s.barrier();return await apply()
+            check_live_target(s, id, selection)
+            await asyncio.wait_for(selection.wait(), REPLY_TIMEOUT_SECONDS)
+            check_live_target(s, id, selection)
+            await s.barrier()
+            check_live_target(s, id, selection)
+            return await apply()
     return await apply()
 
 def compact_item(item):

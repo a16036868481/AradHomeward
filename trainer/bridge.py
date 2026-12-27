@@ -15,7 +15,7 @@ from item_unlock import RELEASED_AT
 from pet_evolution import EVOLUTIONS
 from relay_config import relay_tcp_port
 from input_scene import InputScene
-from runtime_compat import to_thread
+from runtime_compat import timeout, to_thread
 from town_access import STARTER_TOWN, restore_saved_town, town_access
 from save_paths import database_path, save_directory
 from market_view import MarketViewSettings, MerchantView
@@ -282,6 +282,9 @@ class Session:
         self.client_write_lock = asyncio.Lock()
         self.seq=0; self.account_id=0; self.character_id=0; self.pending_character=0; self.actor_id=0
         self.injecting = False
+        self.pending_mail = {}
+        self.manual_mail = {}
+        self.market_task = None
         self.pending={}; self.closed=False; self.in_dungeon=False
         self.death_state = None
         self.death_report_until = 0.0
@@ -373,6 +376,9 @@ class Session:
                 self.scene_changed('')
 
     def close_commands(self):
+        if self.market_task is not None:
+            self.market_task.cancel()
+            self.market_task = None
         self.closed = True
         self.reset_mail()
         self.reset_clear_recovery()
@@ -381,6 +387,7 @@ class Session:
             if not future.done():
                 future.set_exception(ConnectionError('游戏连接已断开'))
         self.pending.clear()
+        self.pending_mail.clear()
 
     def reset_clear_recovery(self):
         self.clear_recovery.reset()
@@ -404,13 +411,14 @@ class Session:
                 self.injecting = True
                 self.server_writer.write(command(127, struct.pack('<HHI', self.actor_id, boss_uid, 0), self.seq))
                 self.seq = (self.seq + 1) & 65535
-                await self.server_writer.drain()
+                async with timeout(REPLY_TIMEOUT_SECONDS):
+                    await self.server_writer.drain()
                 LOG.info('sent missing boss check dungeon=%s character=%s boss=%s',
                          self.clear_recovery.dungeon, self.character_id, boss_uid)
         except asyncio.CancelledError:
             pass
-        except (ConnectionError, OSError):
-            LOG.info('boss acknowledgement stopped after disconnect character=%s', self.character_id)
+        except (asyncio.TimeoutError, OSError):
+            LOG.info('boss acknowledgement stopped after timeout or disconnect character=%s', self.character_id)
         finally:
             if self.clear_recovery_task is asyncio.current_task():
                 self.clear_recovery_task = None
@@ -434,9 +442,10 @@ class Session:
                 for action in actions:
                     self.server_writer.write(command(EXIT_ACTION, action, self.seq))
                     self.seq = (self.seq + 1) & 65535
-                await self.server_writer.drain()
-        except (ConnectionError, OSError):
-            LOG.info('tower exit stopped after disconnect character=%s', self.character_id)
+                async with timeout(REPLY_TIMEOUT_SECONDS):
+                    await self.server_writer.drain()
+        except (asyncio.TimeoutError, OSError):
+            LOG.info('tower exit stopped after timeout or disconnect character=%s', self.character_id)
         finally:
             if self.tower_send_task is asyncio.current_task():
                 self.tower_send_task = None
@@ -445,10 +454,36 @@ class Session:
         reader = self.server_reader
         return reader is not None and (reader.at_eof() or reader.exception() is not None)
 
-    async def send_to_client(self, packet):
+    async def send_to_client(self, packet, *, role=None):
         async with self.client_write_lock:
+            if role is not None and (self.closed or role is not self.item_commands_done):
+                raise ConnectionError('角色已切换或游戏连接已断开')
             self.writer.write(packet)
             await self.writer.drain()
+
+    def schedule_market_sync(self):
+        if (self.market_task is None and not self.closed and self.character_id
+                and not self.in_dungeon and self.market_view and not self.client_write_lock.locked()):
+            self.market_task = asyncio.create_task(self.send_market_sync(self.item_commands_done))
+
+    async def send_market_sync(self, role):
+        try:
+            async with self.client_write_lock:
+                # Never queue a cached town snapshot across a scene change.
+                if self.closed or self.in_dungeon or role is not self.item_commands_done:
+                    return
+                updates = self.market_view.sync()
+                if updates:
+                    self.writer.write(b''.join(notification(kind, body) for kind, body in updates))
+                    async with timeout(REPLY_TIMEOUT_SECONDS):
+                        await self.writer.drain()
+        except (OSError, asyncio.TimeoutError):
+            LOG.debug('delayed town view character=%s', self.character_id)
+        except (ValueError, KeyError, TypeError, struct.error):
+            LOG.exception('invalid optional town update')
+        finally:
+            if self.market_task is asyncio.current_task():
+                self.market_task = None
 
     def kagon_is_open(self):
         if not self.account_id or not self.character_id:
@@ -504,6 +539,12 @@ class Session:
     def reset_mail(self):
         # A lost inventory response in the old character must not block the
         # next character's warehouse and mailbox. Wake old waiters to abort.
+        for opcode in tuple(self.pending_mail):
+            future = self.pending.pop(opcode, None)
+            if future is not None and not future.done():
+                future.set_exception(ConnectionError('角色已切换或游戏连接已断开'))
+        self.pending_mail.clear()
+        self.manual_mail.clear()
         self.native_item_commands.clear()
         self.item_commands_done.set()
         self.item_commands_done = asyncio.Event()
@@ -572,8 +613,14 @@ class Session:
         while True:
             h=await self.reader.readexactly(13); length=u32(h,3)
             if not 13<=length<=4*1024*1024: raise ValueError('command length')
-            encrypted=await self.reader.readexactly(length-13)
             frame_type, id = struct.unpack_from('<BH', h)
+            # The reader can be suspended midway through a packet as well as
+            # behind a GM operation. Scope these requests to their original scene.
+            tower = self.tower_exit.generation if frame_type == 1 and id == EXIT_ACTION else None
+            scene = self.clear_recovery.generation if frame_type == 1 and id in (MOVE_MAP, DIE_CHARACTER) else None
+            encrypted=await self.reader.readexactly(length-13)
+            if tower is not None and tower != self.tower_exit.generation:
+                continue
             if frame_type == 1 and id == MAIL_CLAIM_ALL:
                 if (self.account_id and self.character_id and self.mail_task is None
                         and encrypted == MAIL_MARKER + struct.pack('<I', self.character_id)):
@@ -590,6 +637,9 @@ class Session:
                     if not any(body[2:]) and self.tower_exit.defer(body[:2]):
                         self.injecting = True
                         continue
+                    # defer() may expire a lost readiness notice synchronously.
+                    # The current click must then pass through normally.
+                    tower = self.tower_exit.generation
                 if self.tower_send_task is not None and aes(encrypted)[0] == 1:
                     self.cancel_tower_send()
             if frame_type == 1 and id in KAGON_QUEST_COMMANDS and len(encrypted) >= 16 and len(encrypted) % 16 == 0:
@@ -599,14 +649,12 @@ class Session:
                     if self.in_dungeon or not enabled:
                         await self.send_to_client(reply(id, b'\0\x12') + self.refresh_kagon_list(enabled))
                         continue
-            door_generation = None
             if frame_type == 1 and id == MOVE_MAP:
-                door_generation = self.clear_recovery.generation
                 if self.death_state == 'reported' and time.monotonic() >= self.death_report_until:
                     # Return authority to the native handler when it never
                     # confirmed this report. A confirmed death still blocks.
                     self.death_state = None
-                if self.death_state is not None:
+                if self.death_state is not None or scene != self.clear_recovery.generation:
                     await self.send_to_client(MOVE_MAP_DENIED)
                     continue
             if frame_type == 1 and id == VAULT_VIEW:
@@ -640,11 +688,13 @@ class Session:
             async with self.lock:
                 # A helper may have held the socket while the server reported
                 # a death or advanced to another room. Never replay an old door.
-                if door_generation is None or (door_generation == self.clear_recovery.generation
-                                               and self.death_state is None):
+                stale = ((tower is not None and tower != self.tower_exit.generation)
+                         or (scene is not None and scene != self.clear_recovery.generation))
+                if not stale and not (scene is not None and id == MOVE_MAP and self.death_state is not None):
                     await self.forward_native(frame_type, id, h, encrypted)
                     continue
-            await self.send_to_client(MOVE_MAP_DENIED)
+            if id == MOVE_MAP:
+                await self.send_to_client(MOVE_MAP_DENIED)
 
     async def forward_native(self, frame_type, id, h, encrypted):
         sequence = struct.unpack_from('<H', h, 11)[0]
@@ -663,7 +713,7 @@ class Session:
             # A door request can already be queued before the death notice returns.
             self.death_state = 'reported'
             self.death_report_until = time.monotonic() + DEATH_REPORT_GRACE_SECONDS
-        elif id == FINISH_QUEST and encrypted:
+        elif frame_type == 1 and id == FINISH_QUEST and encrypted and len(encrypted) % 16 == 0:
             body = aes(encrypted)
             if len(body) >= 8:
                 operation, quest, choice, count = struct.unpack_from('<4H', body)
@@ -671,6 +721,10 @@ class Session:
                     # One equipped pet can evolve once in a turn-in.
                     packet = command(id, struct.pack('<4H', operation, quest, choice, 1) + body[8:], sequence)
         if frame_type == 1 and id in INVENTORY_COMMANDS:
+            if id in (MAIL_EXTRACT_ITEM, MAIL_CHANGE_STATE):
+                size = 4 if id == MAIL_EXTRACT_ITEM else 6
+                key = aes(encrypted[:16])[:size] if len(encrypted) >= 16 else None
+                self.manual_mail.setdefault(id, []).append(key)
             self.native_item_commands.append(id)
             self.item_commands_done.clear()
         self.server_writer.write(packet); await self.server_writer.drain()
@@ -753,7 +807,7 @@ class Session:
             return denied
         slot, = struct.unpack_from('<H', body, 1)
         try:
-            with connect_db() as db:
+            with connect_db(timeout=0.20) as db:
                 vault.unlock(db, self.account_id, self.character_id, slot)
                 notice = self.vault_locks(db, released=(vault.CARGO, slot))
         except vault.VaultError:
@@ -800,7 +854,7 @@ class Session:
             await self.send_to_client(reply(opcode, denied))
             return
         try:
-            with connect_db() as db:
+            with connect_db(timeout=0.20) as db:
                 if opcode == SORT_ITEM:
                     vault.compact(db, self.account_id, self.character_id)
                     result, refresh = b'\1\2', self.vault_inventory(db)
@@ -902,7 +956,9 @@ class Session:
                         encrypted = evolved_reply.translate(ENC)
                         h = struct.pack('<BHI', type, id, 7 + len(encrypted))
             elif type==0 and (id in (3, FINISH_LOADING_NOTICE, CHANGE_CHARAC_LIVE) or id in DUNGEON_LOAD_NOTICES):
-                self.observe_scene(id, encrypted.translate(DEC))
+                # The four trailing framing bytes are not actor life or
+                # dungeon fields. Keep the exact frame for client delivery.
+                self.observe_scene(id, encrypted[:-4].translate(DEC))
             if type == 0:
                 before = encrypted.translate(DEC)
                 deferred = self.tower_exit.observe(id, before)
@@ -932,7 +988,7 @@ class Session:
                     if pickup is not before:
                         before = pickup
                         encrypted = pickup.translate(ENC)
-                recovery = self.clear_recovery.observe(id, before)
+                recovery = self.clear_recovery.observe(id, before[:-4])
                 if recovery is not None:
                     self.clear_recovery_task = asyncio.create_task(self.recover_boss_clear(recovery))
                 elif id == 31 and self.clear_recovery_task is not None:
@@ -984,6 +1040,8 @@ class Session:
             if packet:
                 await self.send_to_client(packet)
             if type == 1 and id in self.native_item_commands:
+                if self.manual_mail.get(id):
+                    self.manual_mail[id].pop(0)
                 self.native_item_commands.remove(id)
                 if not self.native_item_commands:
                     self.item_commands_done.set()
@@ -1070,8 +1128,7 @@ class Session:
         if opcode in DUNGEON_LOAD_NOTICES:
             # DUNGEON_INFO starts a new run, including a retry without a town
             # visit. Room entries and load acknowledgements cannot revive us.
-            # The decoded notification still includes the four-byte frame tail.
-            if opcode == 28 and len(body) >= 10 and 0 < struct.unpack_from('<H', body)[0] < 65535:
+            if opcode == 28 and len(body) >= 6 and 0 < struct.unpack_from('<H', body)[0] < 65535:
                 self.death_state = None
                 self.death_report_until = 0.0
             self.reset_tower(opcode in TOWER_LOAD)
@@ -1104,6 +1161,28 @@ class Session:
             self.publish_scene()
 
     def complete_helper_reply(self, opcode, body):
+        expected = self.pending_mail.get(opcode)
+        # A timed-out helper may have the same opcode as the player's next
+        # click. Success must echo our letter and, for a change, its state.
+        if expected is not None:
+            # Once abandoned, the helper must not mask a manual retry,
+            # including a second attempt to collect the same letter.
+            if opcode in self.native_item_commands and self.pending[opcode].cancelled():
+                if (body[:1] == bytes((1,)) and body[1:].startswith(expected)
+                        and expected not in self.manual_mail.get(opcode, ())):
+                    # The late helper reply preceded the different manual
+                    # letter. It must not release the manual inventory wait.
+                    self.pending_mail.pop(opcode, None)
+                    self.pending.pop(opcode, None)
+                    return True
+                self.pending_mail.pop(opcode, None)
+                self.pending.pop(opcode, None)
+                return False
+            if body[:1] == b'\1' and not body[1:].startswith(expected):
+                return False
+            if body[:1] != b'\1' and opcode in self.native_item_commands:
+                return False
+            self.pending_mail.pop(opcode, None)
         future = self.pending.pop(opcode, None)
         if future is None:
             return False
@@ -1117,17 +1196,28 @@ class Session:
         if id in self.pending: raise RuntimeError('同类命令尚未结束')
         future = asyncio.get_running_loop().create_future()
         self.pending[id] = future
+        if id in (MAIL_EXTRACT_ITEM, MAIL_CHANGE_STATE):
+            self.pending_mail[id] = body[:4 if id == MAIL_EXTRACT_ITEM else 6]
         sent = False
         try:
             self.injecting = True
             self.server_writer.write(command(id, body, self.seq))
             sent = True
             self.seq = (self.seq + 1) & 65535
-            await self.server_writer.drain()
-            result = await asyncio.wait_for(future, REPLY_TIMEOUT_SECONDS)
+            # Bound the whole operation, including TCP backpressure. An
+            # accepted reply can arrive before drain has finished.
+            try:
+                async with timeout(REPLY_TIMEOUT_SECONDS):
+                    await self.server_writer.drain()
+                    result = await future
+            except asyncio.TimeoutError:
+                if not future.done() or future.cancelled():
+                    raise
+                result = future.result()
         finally:
             if not sent and self.pending.get(id) is future:
                 self.pending.pop(id)
+                self.pending_mail.pop(id, None)
             if future.done() and not future.cancelled():
                 future.exception()
             else:
@@ -1147,17 +1237,20 @@ class Session:
 
     async def barrier(self):
         self.require_town()
+        role = self.item_commands_done
         if self.account_id:
-            with connect_db() as db:
+            with connect_db(timeout=0.20) as db:
                 account = db.execute('SELECT gm_enabled FROM accounts WHERE account_id=?', (self.account_id,)).fetchone()
             if account is not None and not account['gm_enabled']:
                 raise RuntimeError('此账号已关闭 GM 指令。请返回角色选择后再修改。')
         await self.gm(b'\0')
-        # A previously submitted dungeon load can arrive before this reply.
+        # Selection, re-entry and map loads can arrive before this reply.
         self.require_town()
+        if role is not self.item_commands_done:
+            raise ConnectionError('当前角色已切换，请重新选择')
 
     async def refresh(self):
-        with connect_db() as db:
+        with connect_db(timeout=0.20) as db:
             skill=db.execute('select skill_id,skill_level from character_skills where character_id=? and tree_index=0 and skill_level>0 and skill_id between 1 and 255 order by case when skill_id=169 then 0 else 1 end,slot_index limit 1',(self.character_id,)).fetchone()
         if not skill: raise RuntimeError('角色缺少可用于刷新状态的基础技能')
         # Reapply an existing skill at its existing level. Native GM reloads the
@@ -1166,7 +1259,8 @@ class Session:
 
     async def notify(self,id,body):
         if self.closed: raise ConnectionError('游戏连接已断开')
-        self.writer.write(notification(id,body));await self.writer.drain()
+        async with timeout(REPLY_TIMEOUT_SECONDS):
+            await self.send_to_client(notification(id, body), role=self.item_commands_done)
 
 class Bridge:
     def __init__(self):
@@ -1187,15 +1281,6 @@ class Bridge:
         try:
             while self.running:
                 try:
-                    await to_thread(self.market_view.refresh)
-                    for session in tuple(self.sessions):
-                        if not session.in_dungeon and session.market_view and not session.closed:
-                            try:
-                                updates = session.market_view.sync()
-                                if updates:
-                                    await session.send_to_client(b''.join(notification(kind, body) for kind, body in updates))
-                            except (ConnectionError, OSError):
-                                pass
                     ports = await to_thread(local_server_ports)
                     for port in ports-self.servers.keys():
                         self.servers[port]=await asyncio.start_server(lambda r,w,p=port:self.accept(r,w,p),'127.0.0.2',port)
@@ -1203,6 +1288,12 @@ class Bridge:
                         self.servers.pop(port).close()
                     self.error=''
                 except Exception as e: self.error=str(e);LOG.exception('bridge discovery')
+                try:
+                    await to_thread(self.market_view.refresh)
+                    for session in tuple(self.sessions):
+                        session.schedule_market_sync()
+                except Exception:
+                    LOG.exception('merchant refresh unavailable')
                 await asyncio.sleep(2)
         finally:
             self.running = False

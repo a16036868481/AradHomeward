@@ -1,6 +1,39 @@
 {
-  "version": "2.6.0-preview.88",
+  "version": "2.6.0-preview.89",
   "checkedOn": "2026-12-28, Windows 11",
+  "runtimeContinuity20261228": {
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "baseVersion": "2.6.0-preview.88",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "clientRuntimeSha256": "d3c9d031236e28bfdb4e45e7d8c95bd2a69c5350895845c6fd406c84e647681f",
+    "relaySha256": {
+      "trainer/bridge.py": "3d8fbf5360be5d4339b0099f4b0293302d870f94463c03729bc1b6f32774018d",
+      "trainer/server.py": "1dcd9a577e0fccb2cc3d2348026882de9cd49f0e48e1a51c832a2dda90eefd61",
+      "trainer/market_view.py": "9caa5e292908152e636b0b6b31e5099bd77fbcbbf6aad0325b14d669c6895fb0"
+    },
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "stressPresentsPerPolicy": 2400,
+    "stressResetsPerPolicy": 12,
+    "simulatedLossesPerPolicy": 6,
+    "resourceEntriesVerified": 145746,
+    "relatedTestsPassed": 290,
+    "fixtureTestsSkipped": 52,
+    "continuityTestsPassed": 23,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Partial frames, lock contention, tower selection expiry, malformed life and boss notices, manual mail retries and delayed responses.",
+      "GM operations across character changes, item substitution, concurrent stack changes, cancellation and confirmed mail delivery.",
+      "Shipped SQLite schema with disposable characters. Verified a pair of +20 equipment updates, profile sync with simulated acknowledgements and conditional rollback.",
+      "Local and LAN relay fixtures with 500 blocked deaths and 500 accepted retries per path. Checked peer recovery under a real exclusive SQLite lock.",
+      "Offscreen x86 graphics tests using both render paths on Windows 11. Windows 10 drivers and live game sessions were not tested."
+    ]
+  },
   "encounterRecovery20261228": {
     "checkedOn": "2026-12-28",
     "testHost": "Windows 11 build 26300",

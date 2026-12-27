@@ -1,5 +1,18 @@
 # Changes
 
+## v2.6.0-preview.89 · 2026-12-28
+
+- Discard queued tower selections, door requests and death reports after a room change. Ignore incomplete life and monster death notices when deciding whether to block a door or request a boss check.
+- Match automatic mail replies with their letter. Keep manual claims responsive after a timeout. Limit how long optional writes can hold the connection lock and isolate town updates by session.
+- Cancel stale GM edits on character changes. Verify each selected item again before writing and before rolling back. Keep any replacement item or newer count intact. Clear stale merchant data when an actor ID changes hands.
+- Cumulative update with the previous rendering and encounter fixes. The save format is unchanged. Tested on Windows 11 in the background. Physical Windows 10 systems and live combat still need field verification.
+
+切换房间后丢弃上一场景排队中的死亡之塔结算、过门和死亡请求。角色或怪物状态消息不完整时，不据此拦截过门或补发领主检查。
+
+修复自动领取超时后手动收信可能卡住的问题。修改器写入、仓库操作和摊位刷新遇到阻塞时缩短等待。假人编号被复用时清理上一摊位的信息。
+
+切换角色后取消旧的在线修改，写入和回滚前都核对背包内容。换入新物品或数量已变化时，不再写回旧数值。保留此前显示和副本修复，存档格式不变。已在 Windows 11 后台验证，尚未在 Windows 10 实机刷图。
+
 ## v2.6.0-preview.88 · 2026-12-28
 
 - Reset stale death state on a new dungeon attempt. Discard obsolete door commands after a death or a room change. Require unambiguous monster IDs before replaying a missing boss acknowledgement.

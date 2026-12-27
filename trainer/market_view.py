@@ -152,6 +152,13 @@ class MerchantView:
                 # Cached notifications are payloads; the bridge adds their tail
                 # once when restoring an actor after a visibility toggle.
                 info = b'\0\1\0' + record
+                previous = self.identities.get(actor)
+                if previous and previous[0] != name:
+                    # An actor ID can be reused without a REMOVE_USER between
+                    # adjacent definitions. Do not revive the previous store.
+                    self.actors.pop(actor, None)
+                    self.positions.pop(actor, None)
+                    self.states.pop(actor, None)
                 self.identities[actor] = (name, info)
                 merchant = self.settings.roster.get(name)
                 if merchant:
