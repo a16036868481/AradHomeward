@@ -4,7 +4,9 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.89)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.90)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+
+**v2.6.0-preview.90** Fixed LAN heartbeat stalls, late rewards during room closure and stale writes after reconnecting. Added checks for inventory, pet and shared storage transfers. Update both host and guest.
 
 **v2.6.0-preview.89** Fixed stale room and tower commands, manual mail collection after a timeout and incorrect inventory rollbacks. Character changes invalidate pending edits. Includes earlier rendering and encounter fixes.
 
@@ -48,7 +50,7 @@ For a one-time repair on preview.68–79, download the [standalone tool](https:/
 
 **v2.6.0-preview.70** Reduces stalls during loot collection, quest updates and town changes. Use **Take+Del** in the inbox to collect attachments across pages and remove the successfully claimed letters. Kagon now offers class-specific growth boxes from level 5. [Validation](VALIDATION.json)
 
-**Cumulative update** · Standard Windows x64 supports preview.68–88. The Windows 7 SP1 x64 test update supports preview.69–88. Use the ZIP matching your installed edition.
+**Cumulative update** · Standard Windows x64 supports preview.68–89. The Windows 7 SP1 x64 test update supports preview.69–89. Use the ZIP matching your installed edition.
 
 Close the game and its services. Extract the matching update ZIP over your installation and start `AradHomeward.exe`. Your existing `saves` folder contains your progress.
 

@@ -217,6 +217,7 @@ class RoomGuest:
         self.tunnels_closed = asyncio.Event()
         self.tunnels_closed.set()
         self.save_received = asyncio.Event()
+        self.save_finished = asyncio.Event()
         self.portable = self.control_writer = None
         self.channel = None
         self.account_id = None
@@ -353,7 +354,7 @@ class RoomHost:
                 with suppress(OSError, RuntimeError):
                     guest.control_writer.write(SAVE_CLOSE)
         with suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(asyncio.gather(*(guest.save_received.wait() for guest in portable)), 5)
+            await asyncio.wait_for(asyncio.gather(*(guest.save_finished.wait() for guest in portable)), SAVE_TIMEOUT)
 
     async def accept(self, reader, writer):
         peer = writer.get_extra_info('peername')
@@ -467,6 +468,7 @@ class RoomHost:
 
     async def guest_left(self, identity, ticket, guest):
         self.guests.pop(ticket, None)
+        guest.save_finished.set()
         try:
             await guest.finish()
         finally:
@@ -510,22 +512,32 @@ class RoomHost:
         final = request.get('final') is True
         if final:
             await guest.finish()
+            if not guest.tunnels_closed.is_set():
+                raise SaveError('lan_save_pending')
         try:
             state = await to_thread(guest.portable.export)
             digest = snapshot_hash(state)
         except (sqlite3.Error, OSError):
             raise SaveError('lan_save_invalid') from None
         changed = digest != request.get('known')
-        await write_message(writer, {'ok': True, 'sha256': digest, 'changed': changed})
+        receipt = request.get('receipt') is True and (changed or final)
+        await write_message(writer, {'ok': True, 'sha256': digest, 'changed': changed, 'receipt': receipt})
         if changed:
             await write_save(writer, state)
         if final or changed:
             async with timeout(SAVE_TIMEOUT):
-                if await reader.readexactly(1) == SAVE_ACK:
-                    if final:
-                        guest.save_received.set()
-                    with suppress(sqlite3.Error, OSError):
-                        await to_thread(guest.portable.acknowledge, digest)
+                if await reader.readexactly(1) != SAVE_ACK:
+                    return
+            try:
+                await to_thread(guest.portable.acknowledge, digest, final=final)
+            except (sqlite3.Error, OSError):
+                raise SaveError('lan_save_pending') from None
+            if receipt:
+                async with timeout(SAVE_TIMEOUT):
+                    await write_message(writer, {'ok': True, 'saved': digest})
+            if final:
+                guest.save_received.set()
+                guest.save_finished.set()
 
     async def tunnel(self, request, reader, writer):
         kind, port, ticket = request.get('op'), request.get('port'), request.get('ticket')

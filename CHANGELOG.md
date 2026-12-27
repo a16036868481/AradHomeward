@@ -1,5 +1,17 @@
 # Changes
 
+## v2.6.0-preview.90 · 2026-12-28
+
+- Keep LAN heartbeats running while a guest saves progress. Skip overlapping automatic saves. On room closure, wait for the game connection to drain and check that the host has recorded the last save. If a reward arrives during the final transfer, request one fresh copy.
+- Retire stale writers on reconnect without losing access to uncollected room progress. Check for local changes even when the host reports an unchanged final snapshot. Reject incomplete inventory, pet links and invalid shared storage ranges before replacing data.
+- Includes earlier rendering, dungeon and inventory fixes. No save database migration. Upgrade both sides for confirmation of the final write. Tested over loopback on Windows 11. Physical Windows 10 and Windows 7 systems and live gameplay remain unverified.
+
+局域网来宾同步存档时继续发送心跳，避免磁盘写入较慢导致房主误判掉线。关房时等待游戏连接收尾，核对房主已记录的存档。如果最后一次同步期间又收到奖励，自动再同步一次。
+
+重连后保留房间内尚未取回的进度，阻止旧连接覆盖新存档。房主进度未变时也会检查本地存档冲突。收到缺失背包、宠物关联异常或仓库格子范围错误的数据时，保留原存档。
+
+建议房主和来宾一起更新。保留此前的画面、副本和背包修复，存档数据库无需迁移。已在 Windows 11 后台回环联机测试，尚未在 Windows 10 或 Windows 7 实机及长时间实战中验证。
+
 ## v2.6.0-preview.89 · 2026-12-28
 
 - Discard queued tower selections, door requests and death reports after a room change. Ignore incomplete life and monster death notices when deciding whether to block a door or request a boss check.

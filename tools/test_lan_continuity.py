@@ -1,0 +1,270 @@
+"""Room progress stays bound to the active session even on slow disks and reconnects."""
+import asyncio
+from contextlib import AsyncExitStack
+from pathlib import Path
+import sqlite3
+import sys
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'trainer'))
+import test_lan_room as network
+import test_lan_save as saves
+import lan_guest
+import lan_room
+import test_account_vault as storage
+import account_vault as vault
+from lan_save import HomeSave, SaveError, preference, snapshot_hash
+
+
+class SaveOwnershipTests(unittest.TestCase):
+    def setUp(self):
+        self.f = saves.PortableCharacterTests()
+        self.addCleanup(self.f.doCleanups)
+        self.f.setUp()
+        self.remote = self.f.arrive(self.f.home)
+
+    def test_late_writer_cannot_apply_after_reconnect(self):
+        stale = self.remote.export()
+        stale['character']['gold'] = 890
+        newer = HomeSave(self.f.guest, self.f.source)
+        host = self.f.arrive(newer)
+        self.assertEqual(host.visit, self.remote.visit)
+        with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
+            self.f.home.apply(stale)
+        newer.apply(host.export())
+
+    def test_reseed_rejects_previous_visit_export(self):
+        with self.f.guest.connect() as db:
+            db.execute('UPDATE characters SET gold=427 WHERE character_id=?', (self.f.source,))
+        fresh = self.f.arrive(HomeSave(self.f.guest, self.f.source))
+        self.assertNotEqual(fresh.visit, self.remote.visit)
+        with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
+            self.remote.export()
+        self.assertEqual(fresh.export()['character']['gold'], 427)
+
+    def test_missing_inventory_cannot_orphan_pets(self):
+        state = self.remote.export()
+        del state['tables']['character_items']
+        state['pets'] = {}
+        with self.assertRaisesRegex(SaveError, 'lan_save_invalid'):
+            self.f.home.apply(state)
+        with self.f.guest.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM character_creatures WHERE creature_uid=?',
+                                        (self.f.pet,)).fetchone()[0], 1)
+
+    def test_unreferenced_or_unknown_pets_rejected(self):
+        for mode in ('missing', 'orphan', 'duplicate'):
+            with self.subTest(mode=mode):
+                state = self.remote.export()
+                items = state['tables']['character_items']
+                if mode == 'missing':
+                    state['pets'].clear()
+                elif mode == 'orphan':
+                    items.clear()
+                else:
+                    items.append(dict(items[0], slot_index=12))
+                with self.assertRaisesRegex(SaveError, 'lan_save_invalid'):
+                    self.f.home.apply(state)
+
+
+class RoomFixture(unittest.IsolatedAsyncioTestCase):
+    short_heartbeat = False
+
+    async def asyncSetUp(self):
+        self.f = saves.PortableCharacterTests()
+        self.addCleanup(self.f.doCleanups)
+        self.f.setUp()
+        self.resources = AsyncExitStack()
+        self.addAsyncCleanup(self.resources.aclose)
+        if self.short_heartbeat:
+            for module in (lan_room, lan_guest):
+                self.resources.enter_context(patch.object(module, 'HEARTBEAT_INTERVAL', .075))
+                self.resources.enter_context(patch.object(module, 'HEARTBEAT_TIMEOUT', .6))
+        self.room, _, _, _ = await network.LanRoomTests.open_room(self, self.resources)
+        self.guest = lan_guest.GuestConnection(self.room.profiles.root, self.room.invite)
+        self.resources.push_async_callback(self.guest.close)
+        await self.guest.join('Guest')
+        self.host = self.room.guests[self.guest.ticket]
+        self.host.portable = self.f.arrive(self.f.home)
+        self.guest.home_save = self.f.home
+
+    def set_host_gold(self, amount):
+        with self.f.host.connect() as db:
+            db.execute('UPDATE characters SET gold=? WHERE character_id=?', (amount, self.host.portable.character))
+
+
+class SlowRoomTests(RoomFixture):
+    short_heartbeat = True
+
+    async def test_slow_write_does_not_lose_heartbeat_or_overlap(self):
+        guest, host = self.guest, self.host
+        self.set_host_gold(550)
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+        release = threading.Event()
+        apply = guest.home_save.apply
+
+        def slow_write(state):
+            loop.call_soon_threadsafe(started.set)
+            if not release.wait(8):
+                raise RuntimeError('write never released')
+            apply(state)
+
+        with patch.object(guest.home_save, 'apply', slow_write), \
+                patch.object(guest, 'checkpoint', wraps=guest.checkpoint) as calls:
+            watch = asyncio.create_task(guest.wait_for_room_loss())
+            try:
+                await asyncio.wait_for(started.wait(), 4)
+                await asyncio.sleep(1.05)
+                self.assertEqual(self.room.status()['guests'], 1)
+                self.assertEqual(calls.call_count, 1)
+                self.set_host_gold(910)
+                closing = asyncio.create_task(self.room.close())
+                await asyncio.sleep(.15)
+                release.set()
+                await asyncio.wait_for(asyncio.gather(watch, closing), 5)
+                self.assertTrue(guest.final_saved)
+                self.assertTrue(host.save_received.is_set())
+                with self.f.guest.connect() as db:
+                    self.assertEqual(db.execute('SELECT gold FROM characters WHERE character_id=?',
+                                                (self.f.source,)).fetchone()[0], 910)
+            finally:
+                release.set()
+                watch.cancel()
+                await asyncio.gather(watch, return_exceptions=True)
+
+
+class RoomCheckpointTests(RoomFixture):
+    async def test_unchanged_final_cannot_ack_local_edit(self):
+        self.assertIsNone(await self.guest.checkpoint())
+        with self.f.guest.connect() as db:
+            db.execute('UPDATE characters SET gold=333 WHERE character_id=?', (self.f.source,))
+        self.assertEqual(await self.guest.checkpoint(final=True), 'lan_save_conflict')
+        self.assertFalse(self.guest.final_saved)
+        self.assertFalse(self.host.save_received.is_set())
+
+    async def test_no_success_before_commit_and_can_retry(self):
+        self.set_host_gold(782)
+        with patch.object(self.host.portable, 'acknowledge', side_effect=sqlite3.OperationalError('busy')):
+            self.assertEqual(await self.guest.checkpoint(final=True), 'lan_save_pending')
+        self.assertFalse(self.guest.final_saved)
+        self.assertFalse(self.host.save_received.is_set())
+        self.assertIsNone(await self.guest.checkpoint(final=True))
+        self.assertTrue(self.guest.final_saved)
+        await asyncio.wait_for(self.host.save_received.wait(), 2)
+        expected = snapshot_hash(self.host.portable.export())
+        with self.f.host.connect() as db:
+            self.assertEqual(preference(db, self.host.portable.key)['received'], expected)
+
+    async def test_never_ack_unknown_or_mismatched_state(self):
+        original = self.guest.exchange
+
+        async def incomplete(*args, **kwargs):
+            reader, writer, reply = await original(*args, **kwargs)
+            reply.pop('changed')
+            return reader, writer, reply
+
+        with patch.object(self.guest, 'exchange', incomplete):
+            self.assertEqual(await self.guest.checkpoint(final=True), 'lan_save_invalid')
+        self.assertFalse(self.guest.final_saved)
+        self.assertFalse(self.host.save_received.is_set())
+
+
+    async def test_final_rereads_progress_arriving_during_commit(self):
+        apply = self.guest.home_save.apply
+        updates = []
+
+        def apply_with_late_progress(state):
+            apply(state)
+            updates.append(state['character']['gold'])
+            if len(updates) == 1:
+                self.set_host_gold(801)
+
+        self.set_host_gold(734)
+        with patch.object(self.guest.home_save, 'apply', apply_with_late_progress):
+            self.assertIsNone(await self.guest.checkpoint(final=True))
+        self.assertTrue(self.guest.final_saved)
+        self.assertEqual(updates, [734, 801])
+        with self.f.guest.connect() as db:
+            self.assertEqual(db.execute('SELECT gold FROM characters WHERE character_id=?',
+                                        (self.f.source,)).fetchone()[0], 801)
+
+    async def test_previous_guest_without_receipt_can_save(self):
+        reader, writer, reply = await self.guest.exchange('save', known='', final=True)
+        try:
+            state = await lan_guest.read_save(reader)
+            self.assertEqual(snapshot_hash(state), reply['sha256'])
+            self.assertFalse(reply.get('receipt'))
+            writer.write(lan_room.SAVE_ACK)
+            await writer.drain()
+            await asyncio.wait_for(self.host.save_received.wait(), 2)
+            self.assertEqual(await asyncio.wait_for(reader.read(1), 2), b'')
+        finally:
+            await lan_room.close_writer(writer)
+
+    async def test_no_final_ack_before_tunnels_finish(self):
+        self.host.tunnels_closed.clear()
+        try:
+            with patch.object(self.host, 'finish', return_value=None):
+                self.assertEqual(await self.guest.checkpoint(final=True), 'lan_save_pending')
+            self.assertFalse(self.guest.final_saved)
+            self.assertFalse(self.host.save_received.is_set())
+        finally:
+            self.host.tunnels_closed.set()
+
+    async def test_previous_host_without_receipt_can_save(self):
+        original = self.guest.exchange
+
+        async def legacy(*args, **kwargs):
+            kwargs.pop('receipt', None)
+            reader, writer, reply = await original(*args, **kwargs)
+            reply.pop('receipt', None)
+            return reader, writer, reply
+
+        with patch.object(self.guest, 'exchange', legacy):
+            self.assertIsNone(await self.guest.checkpoint(final=True))
+        await asyncio.wait_for(self.host.save_received.wait(), 2)
+        self.assertTrue(self.guest.final_saved)
+
+
+class SharedStorageTests(unittest.TestCase):
+    def setUp(self):
+        self.v = storage.VaultTests()
+        self.addCleanup(self.v.doCleanups)
+        self.v.setUp()
+        self.v.store_item(1, 0, 9, 1000)
+        self.v.move(1, 1, 0, 9, 1000, 1, 2, 0)
+        with self.v.store.connect() as db:
+            self.state = vault.portable_vault(db, 1)
+
+    def test_incomplete_or_null_item_cannot_replace_shared_storage(self):
+        for field in ('expires_at', 'item_key', 'item_count'):
+            for missing in (True, False):
+                with self.subTest(field=field, missing=missing), self.v.store.connect() as db:
+                    item = self.state['slots'][0][1]['item']
+                    old = item.pop(field)
+                    if not missing:
+                        item[field] = None
+                    with self.assertRaises(vault.VaultError):
+                        vault.restore_vault(db, 1, self.state)
+                    item[field] = old
+                    self.assertEqual(vault.portable_vault(db, 1), self.state)
+
+    def test_incomplete_pet_cannot_turn_into_plain_item(self):
+        record = self.state['slots'][0][1]
+        record['pet'] = {}
+        with self.v.store.connect() as db, self.assertRaises(vault.VaultError):
+            vault.restore_vault(db, 1, self.state)
+
+    def test_wrong_section_and_cross_section_placement_rejected(self):
+        record = self.state['slots'][0][1]
+        for bounds in ([0, 9, 72, 1], [7, 139, 140, 1], [0, 3, 231, 1]):
+            record['placement'] = bounds
+            with self.subTest(bounds=bounds), self.v.store.connect() as db, self.assertRaises(vault.VaultError):
+                vault.restore_vault(db, 1, self.state)
+
+
+if __name__ == '__main__':
+    unittest.main()

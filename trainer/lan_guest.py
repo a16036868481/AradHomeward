@@ -25,7 +25,7 @@ from lan_room import (
     RoomError, SAVE_ACK, SAVE_CLOSE, SCENE_BYTES, client_build, close_writer, copy_stream, parse_invitation,
     read_message, receive_datagrams, send_datagrams, write_message,
 )
-from lan_save import HomeSave, SaveError, read_save, snapshot_hash, write_save
+from lan_save import HomeSave, SAVE_TIMEOUT, SaveError, read_save, snapshot_hash, write_save
 from local_profiles import LAN_PLAYER_KEY_PATH, ROOT, ProfileStore, account_name
 from runtime_compat import TLS_STREAM_OPTIONS, timeout, to_thread
 
@@ -106,6 +106,7 @@ class GuestConnection:
         self.save_lock = asyncio.Lock()
         self.synced_hash = ''
         self.final_saved = False
+        self.periodic_save = None
         self.trainer_items = False
         self.tcp_listeners, self.udp_listeners, self.tasks = [], [], set()
         self.tcp_writers = set()
@@ -269,27 +270,51 @@ class GuestConnection:
         async with self.save_lock:
             if self.final_saved:
                 return None
-            writer = None
-            try:
-                reader, writer, reply = await self.exchange('save', known=self.synced_hash, final=final)
-                if reply.get('changed') is True:
-                    state = await read_save(reader)
-                    if snapshot_hash(state) != reply.get('sha256'):
-                        raise SaveError('lan_save_invalid')
-                    await to_thread(self.home_save.apply, state)
-                    self.synced_hash = reply['sha256']
-                if final or reply.get('changed') is True:
+            result = await self.transfer_checkpoint(final)
+            if final and result == 'lan_save_changed':
+                result = await self.transfer_checkpoint(True)
+            return 'lan_save_pending' if result == 'lan_save_changed' else result
+
+    async def transfer_checkpoint(self, final):
+        writer = None
+        try:
+            reader, writer, reply = await self.exchange('save', known=self.synced_hash, final=final, receipt=True)
+            changed = reply.get('changed')
+            digest = reply.get('sha256')
+            if type(changed) is not bool or not digest:
+                raise SaveError('lan_save_invalid')
+            if changed:
+                state = await read_save(reader)
+                if snapshot_hash(state) != digest:
+                    raise SaveError('lan_save_invalid')
+                await to_thread(self.home_save.apply, state)
+                self.synced_hash = digest
+            elif digest != self.synced_hash:
+                raise SaveError('lan_save_invalid')
+            elif final:
+                await to_thread(self.home_save.verify)
+            if final or changed:
+                async with timeout(SAVE_TIMEOUT):
                     writer.write(SAVE_ACK)
                     await writer.drain()
-                if final:
-                    self.final_saved = True
-            except SaveError as error:
+                    # Older hosts only accept the one-byte acknowledgement.
+                    if reply.get('receipt') is True:
+                        receipt = await self.reply(reader)
+                        if receipt.get('saved') != digest:
+                            raise SaveError('lan_save_invalid')
+            if final:
+                self.final_saved = True
+        except RoomError as error:
+            if str(error) in ('lan_save_conflict', 'lan_save_changed'):
                 return str(error)
-            except (RoomError, OSError, EOFError, asyncio.TimeoutError, sqlite3.Error, ValueError, KeyError, TypeError, OverflowError):
-                return 'lan_save_pending'
-            finally:
-                if writer is not None:
-                    await close_writer(writer)
+            return 'lan_save_pending'
+        except SaveError as error:
+            return str(error)
+        except (OSError, EOFError, asyncio.TimeoutError, sqlite3.Error, ValueError, KeyError, TypeError, OverflowError):
+            return 'lan_save_pending'
+        finally:
+            if writer is not None:
+                await close_writer(writer)
         return None
 
     async def read_control(self, reader):
@@ -323,7 +348,12 @@ class GuestConnection:
                     return
                 if response != HEARTBEAT_PONG:
                     return
-                await self.checkpoint()
+                # Keep the control socket responsive during a slow transfer or
+                # SQLite lock. Skip elapsed ticks instead of queueing saves.
+                if (self.home_save is not None and not self.closing and not self.final_saved
+                        and not self.save_lock.locked()
+                        and (self.periodic_save is None or self.periodic_save.done())):
+                    self.periodic_save = self.spawn(self.checkpoint())
         except (OSError, asyncio.TimeoutError, EOFError):
             return
         finally:
@@ -373,6 +403,10 @@ class GuestConnection:
             self.control_writer.close()
         for writer in self.tcp_writers:
             writer.close()
+        # Cancelling a worker await cannot stop a SQLite transaction which
+        # has already started. Join that one bounded operation before exit.
+        if self.periodic_save is not None:
+            await asyncio.gather(self.periodic_save, return_exceptions=True)
         tasks = tuple(self.tasks)
         for task in tasks:
             task.cancel()

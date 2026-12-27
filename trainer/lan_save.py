@@ -247,8 +247,25 @@ def restore_pets(db, character, pets, old_ids):
 def restore(db, character, payload, *, new_character=None):
     if not isinstance(payload, dict) or payload.get('format') != 1:
         raise SaveError('lan_save_invalid')
-    role, tables, pets = payload['character'], payload['tables'], payload['pets']
+    role, tables, pets = (payload.get(k) for k in ('character', 'tables', 'pets'))
     if not isinstance(tables, dict) or not tables.keys() <= set(ROLE_TABLES) or not isinstance(pets, dict):
+        raise SaveError('lan_save_invalid')
+    # A missing bag is not an empty bag. Never remove an existing companion
+    # until we know every portable key has exactly one inventory owner.
+    items = tables.get('character_items')
+    if not isinstance(items, list):
+        raise SaveError('lan_save_invalid')
+    references = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise SaveError('lan_save_invalid')
+        key = item.get('creature_uid')
+        if key is None or type(key) is int and key == 0:
+            continue
+        if not isinstance(key, str) or key not in pets or key in references:
+            raise SaveError('lan_save_invalid')
+        references.add(key)
+    if references != pets.keys():
         raise SaveError('lan_save_invalid')
     definitions = {row[1]: row[2] for row in schema(db, 'characters')}
     values = record_values(role, definitions, dict.fromkeys(ROLE_FIELDS))
@@ -319,17 +336,30 @@ class HomeSave:
             saved = preference(db, self.key)
             if (saved.get('host'), saved.get('base'), saved.get('profile')) != (host, digest, self.profile):
                 saved = {'host': host, 'visit': uuid.uuid4().hex, 'base': digest, 'profile': self.profile}
-                save_preference(db, self.key, saved)
+            # Keep the visit for recovering room progress but retire the
+            # previous connection's writer, even when the base is identical.
+            self.writer = saved['writer'] = uuid.uuid4().hex
+            save_preference(db, self.key, saved)
             self.visit = saved['visit']
             return {'visit': self.visit, 'snapshot': state}
+
+    def checked_save(self, db):
+        saved = preference(db, self.key)
+        if (saved.get('visit') != self.visit or saved.get('writer') != self.writer
+                or self.owner(db) != (self.name, self.profile)
+                or snapshot_hash(snapshot(db, self.character)) != saved.get('base')):
+            raise SaveError('lan_save_conflict')
+        return saved
+
+    def verify(self):
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self.checked_save(db)
 
     def apply(self, state):
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            saved = preference(db, self.key)
-            if (saved.get('visit') != self.visit or self.owner(db) != (self.name, self.profile)
-                    or snapshot_hash(snapshot(db, self.character)) != saved.get('base')):
-                raise SaveError('lan_save_conflict')
+            saved = self.checked_save(db)
             restore(db, self.character, state)
             saved['base'] = snapshot_hash(snapshot(db, self.character))
             save_preference(db, self.key, saved)
@@ -377,18 +407,28 @@ class HostedSave:
             received = snapshot_hash(snapshot(db, self.character))
             save_preference(db, self.key, {'character': self.character, 'visit': visit, 'received': received})
 
+    def checked_visit(self, db):
+        record = preference(db, self.key)
+        if record.get('visit') != self.visit or record.get('character') != self.character:
+            raise SaveError('lan_save_conflict')
+        return record
+
     def export(self):
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
+            self.checked_visit(db)
             if not db.execute('SELECT 1 FROM characters WHERE character_id=? AND account_id=?',
                               (self.character, self.account)).fetchone():
                 raise SaveError('lan_save_missing')
             return snapshot(db, self.character)
 
-    def acknowledge(self, digest):
+    def acknowledge(self, digest, *, final=False):
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            record = preference(db, self.key)
-            if record.get('visit') == self.visit and record.get('character') == self.character:
-                record['received'] = digest
-                save_preference(db, self.key, record)
+            record = self.checked_visit(db)
+            # A reward may commit between tunnel shutdown and the client ACK.
+            # Confirm only the exact state sent for this final transaction.
+            if final and snapshot_hash(snapshot(db, self.character)) != digest:
+                raise SaveError('lan_save_changed')
+            record['received'] = digest
+            save_preference(db, self.key, record)

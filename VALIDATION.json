@@ -1,6 +1,41 @@
 {
-  "version": "2.6.0-preview.89",
+  "version": "2.6.0-preview.90",
   "checkedOn": "2026-12-28, Windows 11",
+  "lanContinuity20261228": {
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "baseVersion": "2.6.0-preview.89",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "clientRuntimeSha256": "d3c9d031236e28bfdb4e45e7d8c95bd2a69c5350895845c6fd406c84e647681f",
+    "relaySha256": {
+      "trainer/lan_room.py": "b819c3c8870d74474a2ae259052fd7d5ad98e87bcd8241dca1572bd5d404812d",
+      "trainer/lan_save.py": "69095a97d7e6f34a4cb26f4c35843923f3d3237c6584ecaa4699fa1b6440cdcf",
+      "trainer/lan_guest.py": "b84e94278b5f73ca17b22f35f4bcaf076c9a0966a8780fa14b76577b586314e1",
+      "trainer/account_vault.py": "c12cf6da93e3abc97419f077967d281c6289fa8d54cda45bcd05128407c7b8ec",
+      "trainer/server.py": "24f061bcf7c04325fa0d816409770e8227a4361d860f82d717a0f19b6c3dad19"
+    },
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "stressPresentsPerPolicy": 2400,
+    "stressResetsPerPolicy": 12,
+    "simulatedLossesPerPolicy": 6,
+    "resourceEntriesVerified": 145746,
+    "relatedTestsPassed": 305,
+    "fixtureTestsSkipped": 52,
+    "lanContinuityTestsPassed": 15,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Guest heartbeats during slow SQLite writes, bounded save queues, final receipt failures and retries, late rewards, and compatibility with one-byte acknowledgements.",
+      "Loopback room with separate copies of the default database and simulated local login. A guest rejoined after a socket disconnect, recovered prior progress, then stayed connected during a 32-second write delay with normal heartbeat deadlines.",
+      "Checked the last gold update after host closure, both +20 warehouse items, pets, quests, foreign keys and database integrity. Denied stale session writes and incomplete inventory, pet and shared storage transfers.",
+      "Local and LAN relay fixtures with 500 blocked deaths and 500 accepted retries on each path. Checked recovery under a real exclusive SQLite lock.",
+      "Offscreen x86 graphics tests using both render paths on Windows 11. Windows 10 drivers and live game sessions were not tested."
+    ]
+  },
   "runtimeContinuity20261228": {
     "checkedOn": "2026-12-28",
     "testHost": "Windows 11 build 26300",

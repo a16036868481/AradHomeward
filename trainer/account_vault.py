@@ -16,6 +16,7 @@ BAGS = {0, 1, 7}
 CAPACITIES = tuple(range(8, 121, 16))
 ITEM_EXCLUDED = {'character_id', 'item_space', 'slot_index', 'creature_uid'}
 MAIN_SECTIONS = ((9, 40), (41, 72), (73, 104), (105, 136), (137, 168), (169, 231))
+BAG_SECTIONS = {0: MAIN_SECTIONS, 1: ((0, 104),), 7: ((0, 139), (140, 188), (189, 237))}
 MATERIAL_GROUPS = {
     b'`[material]`': (0, 73, 104),
     b'`[quest]`': (0, 105, 136),
@@ -141,7 +142,7 @@ def original_placement(row):
     known = definition(row['item_key'])
     if known and known[0] == space and (known[1] <= slot <= known[2] or space == 0 and 3 <= slot <= 8):
         return known
-    groups = MAIN_SECTIONS if space == 0 else ((0, 104),) if space == 1 else ((0, 139), (140, 188), (189, 237))
+    groups = BAG_SECTIONS[space]
     begin, end = next(((lo, hi) for lo, hi in groups if lo <= slot <= hi), (slot, slot))
     return space, begin, end, max(1, row['item_count'])
 
@@ -336,7 +337,8 @@ def portable_vault(db, account):
 
 
 def restore_vault(db, account, payload):
-    if not isinstance(payload, dict) or payload.get('capacity') not in CAPACITIES:
+    if (not isinstance(payload, dict) or type(payload.get('capacity')) is not int
+            or payload['capacity'] not in CAPACITIES):
         raise VaultError('invalid saved warehouse size')
     size = payload['capacity']
     entries = payload.get('slots')
@@ -346,25 +348,42 @@ def restore_vault(db, account, payload):
     creatures = fields(db, 'character_creatures')
     effects = fields(db, 'creature_feed_effects')
     copy = {}
-    for slot, record in entries:
+    for entry in entries:
+        if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+            raise VaultError('invalid saved warehouse slot')
+        slot, record = entry
         if (type(slot) is not int or not 0 <= slot < size or slot in copy
                 or not isinstance(record, dict) or record.keys() != {'item', 'placement', 'lock', 'pet', 'feed'}):
             raise VaultError('invalid saved warehouse item')
-        record_values(record['item'], items, dict.fromkeys(ITEM_EXCLUDED))
-        if key(record) <= 2 or count(record) <= 0:
+        item = record['item']
+        if (not isinstance(item, dict)
+                or any(type(item.get(field)) is not int for field in ('item_key', 'item_count', 'expires_at'))
+                or key(record) <= 2 or count(record) <= 0):
             raise VaultError('invalid saved warehouse item')
-        space, begin, end, limit = record['placement']
-        if (space not in BAGS or not 0 <= begin <= end <= {0: 231, 1: 104, 7: 237}[space]
-                or space == 0 and begin < 3 or not 0 < limit <= 2147483647
-                or any(type(v) is not int for v in (space, begin, end, limit))):
+        record_values(item, items, dict.fromkeys(ITEM_EXCLUDED))
+        placement = record['placement']
+        if (not isinstance(placement, list) or len(placement) != 4
+                or any(type(v) is not int for v in placement)):
+            raise VaultError('invalid saved item placement')
+        space, begin, end, limit = placement
+        # Unknown quick-slot items can return to their original slot, but
+        # no imported range should cross sections or include equipped slots.
+        single_quick_slot = space == 0 and 3 <= begin == end <= 8
+        if (not 0 < limit <= 2147483647 or not (single_quick_slot or
+                any(lo <= begin <= end <= hi for lo, hi in BAG_SECTIONS.get(space, ())))):
             raise VaultError('invalid saved item placement')
         lock = record['lock']
         if lock is not None and (type(lock) is not int or not 0 <= lock < 2**63):
             raise VaultError('invalid saved item lock')
         if record['pet'] is not None:
-            record_values(record['pet'], creatures, {'character_id': None, 'creature_uid': None})
+            pet = record['pet']
+            if (not isinstance(pet, dict) or type(pet.get('item_key')) is not int
+                    or pet['item_key'] <= 2 or pet.get('stomach') is None or pet.get('level') is None):
+                raise VaultError('invalid saved creature')
+            record_values(pet, creatures, {'character_id': None, 'creature_uid': None})
         if record['feed'] is not None:
-            if record['pet'] is None:
+            if (record['pet'] is None or not isinstance(record['feed'], dict)
+                    or type(record['feed'].get('expires_at_ms')) is not int):
                 raise VaultError('invalid saved creature effect')
             record_values(record['feed'], effects, {'creature_uid': None})
         copy[slot] = record

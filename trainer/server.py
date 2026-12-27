@@ -12,6 +12,7 @@ from admin import AdminService, checked_path
 import batch_cleanup
 from local_profiles import ProfileStore
 from lan_room import RoomError, RoomHost, TRAINER_TIMEOUT
+from lan_save import SAVE_TIMEOUT
 from display_locale import names as locale_names, matches as locale_matches, public_page as locale_public_page
 from runtime_compat import to_thread
 from login_service import management_request
@@ -905,7 +906,8 @@ def main():
         BRIDGE.running = False
         market_stop.set()
         server.server_close()
-        thread.join(timeout=4)
+        # Allow the same bounded final-save window as a manual room close.
+        thread.join(timeout=4 + SAVE_TIMEOUT)
         market.join(timeout=4)
 
 
