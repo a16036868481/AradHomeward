@@ -1,6 +1,27 @@
 {
-  "version": "2.6.0-preview.84",
-  "checkedOn": "2026-12-27, Windows 11",
+  "version": "2.6.0-preview.85",
+  "checkedOn": "2026-12-28, Windows 11",
+  "shopAndHameln20261228": {
+    "checkedOn": "2026-12-28",
+    "baseVersion": "2.6.0-preview.84",
+    "relatedTestsPassed": 196,
+    "previousFixtureTestsSkipped": 45,
+    "clientEntriesVerified": 145746,
+    "serverArchiveUnchanged": true,
+    "liveGameplayVerified": false,
+    "scope": "Simplified Chinese shop hints and ranged thief 1071 in rooms 6207, 6208, 6220, 6401 and 6403. The server, shop prices, rewards, inventory capacity, cube handling and saves are unchanged.",
+    "checks": [
+      "Isolated Windows 11 baseline. Buying 9000002 with free slots cost 18800 points once. All nine avatars were in the wardrobe, with the title in equipment, and persisted after login.",
+      "Matched both catalogues and ten reward lists, including one title each. Checked the revised Chinese pack with the native x86 LanguageMap and NativeLanguageCache using the shop prompts.",
+      "The native client started with the revised thief profiles and entered the avatar selection dialog. The final wording was checked separately with a native console test.",
+      "Verified all 145746 client entries. Only the two definitions of 1071 changed. Checked 27 placements across five rooms, 10 animation clips with sprite data, dagger resources, 1217 monster definitions and 1484 layouts."
+    ],
+    "limitation": "The new targeting and approach behavior needs in-game confirmation. No completed full-inventory checkout or native Windows 7 gameplay test.",
+    "clientScriptSha256": "d8266950c7cb5510959de05afdf25d0e6fadceb5bc0ad022ba0661d1d3c2f3db",
+    "serverScriptSha256": "1d79e6dab2afb4af17ecec49c252069cdcb6862d16e1193cf589648e83f78fae",
+    "combatLibrarySha256": "5227c5eac703e7668400bebe83e3faa9d71e42ecf860765549e3b9a7f9af25cd",
+    "shopPackSha256": "0432e07352b7c2c4fabc4173a843ddc6d9c459b9ecf959527b6a0af366de901f"
+  },
   "monsterMotions20261227": {
     "checkedOn": "2026-12-27",
     "baseVersion": "2.6.0-preview.83",
