@@ -158,6 +158,106 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         await self.relay_frames(session, 'client', move)
         self.assertEqual(session.server_writer.frames, [death, move])
 
+    async def test_retry_without_town_clears_only_previous_run_death(self):
+        for upstream in (bridge.Bridge(), None):
+            s = bridge.Session(upstream, None, Writer(), 7010, scene_changed=lambda _: None)
+            s.server_writer = Writer()
+            s.observe_reply(4, struct.pack('<BIIH', 1, 7, 0, 42))
+            start = bridge.notification(28, struct.pack('<HBB2B', 25, 3, 0, 3, 1) + bytes(6))
+            died = bridge.notification(32, struct.pack('<HB', 42, 0))
+            room, ready = bridge.notification(29, bytes(13)), bridge.notification(30, bytes(4))
+            move = bridge.command(48, b'\2\1' + bytes(78), 0)
+            await self.relay_frames(s, 'server', start, died, room, ready)
+            for body in (b'\x19\0', bytes(8), b'\xff\xff'+bytes(6)):
+                await self.relay_frames(s, 'server', bridge.notification(28, body))
+                await self.relay_frames(s, 'client', move)
+                self.assertEqual(s.writer.frames[-1], bridge.MOVE_MAP_DENIED)
+                self.assertEqual(s.server_writer.frames, [])
+            await self.relay_frames(s, 'server', start, room, ready)
+            await self.relay_frames(s, 'client', move)
+            self.assertEqual(s.server_writer.frames, [move])
+
+    async def test_queued_door_cannot_cross_death_or_room_transition(self):
+        for event in (bridge.notification(32, struct.pack('<HB', 42, 0)), bridge.notification(29, bytes(13))):
+            s = bridge.Session(bridge.Bridge(), None, Writer(), 7010, scene_changed=lambda _: None)
+            s.server_writer = Writer()
+            s.observe_reply(4, struct.pack('<BIIH', 1, 7, 0, 42))
+            s.observe_scene(29, bytes(13))
+            move = bridge.command(48, b'\2\1' + bytes(78), 0)
+            async with s.lock:
+                queued = asyncio.create_task(self.relay_frames(s, 'client', move))
+                await asyncio.sleep(0)
+                await self.relay_frames(s, 'server', event)
+            await queued
+            self.assertEqual(s.server_writer.frames, [])
+            self.assertEqual(s.seq, 0)
+            self.assertEqual(s.writer.frames[-1], bridge.MOVE_MAP_DENIED)
+
+    async def test_switch_character_abandons_stale_inventory_and_warehouse_waiters(self):
+        s = bridge.Session(None, None, Writer(), 7010)
+        s.account_id = 7
+        s.observe_reply(4, struct.pack('<BIIH', 1, 8, 0, 42))
+        s.native_item_commands.append(bridge.MOVE_ITEMSPACE)
+        s.item_commands_done.clear()
+        queued = asyncio.create_task(s.select_vault(bridge.VAULT_MARKER + struct.pack('<IB', 777, 1)))
+        await asyncio.sleep(0)
+        s.observe_reply(bridge.RETURN_SELECT_CHARACTER, b'\1\0')
+        s.observe_reply(4, struct.pack('<BIIH', 1, 9, 0, 43))
+        with patch.object(bridge, 'connect_db') as db:
+            await asyncio.wait_for(queued, 1)
+            db.assert_not_called()
+        self.assertFalse(s.shared_vault)
+        self.assertTrue(s.item_commands_done.is_set())
+        self.assertEqual(s.native_item_commands, [])
+
+    async def test_busy_warehouse_hides_private_rows_and_continues_loading(self):
+        s = bridge.Session(None, None, Writer(), 7010)
+        s.character_id, s.account_id, s.shared_vault = 8, 9, True
+        personal = bridge.notification(bridge.ITEM_LIST, b'\2' + bytes(8))
+        delta = bridge.notification(bridge.UPDATE_ITEM_LIST, b'\2' + bytes(8))
+        locks = bridge.notification(bridge.ITEM_LOCK_LIST, bytes(4))
+        unlock = bridge.reply(bridge.REQUEST_ITEM_UNLOCK, b'\1' + bytes(7))
+        ready = bridge.notification(30, bytes(4))
+        with patch.object(bridge, 'connect_db', side_effect=sqlite3.OperationalError('database is locked')) as db:
+            await self.relay_frames(s, 'server', personal, delta, locks, unlock, ready)
+            self.assertEqual(db.call_count, 4)
+            self.assertLessEqual(db.call_args.kwargs['timeout'], .25)
+        self.assertTrue(s.shared_vault)
+        self.assertEqual(s.writer.frames, [unlock, ready])
+        with patch.object(bridge, 'connect_db'), patch.object(s, 'vault_inventory', return_value=b'shared'):
+            await self.relay_frames(s, 'server', personal)
+        self.assertEqual(s.writer.frames[-1], b'shared')
+
+    async def test_invalid_warehouse_entry_does_not_drop_channel(self):
+        s = bridge.Session(None, None, Writer(), 7010)
+        s.character_id, s.account_id, s.shared_vault = 8, 9, True
+        personal = bridge.notification(bridge.ITEM_LIST, b'\2' + bytes(8))
+        ready = bridge.notification(30, bytes(4))
+        with patch.object(bridge, 'connect_db'), patch.object(s, 'vault_inventory', side_effect=ValueError):
+            await self.relay_frames(s, 'server', personal, ready)
+        self.assertEqual(s.writer.frames, [ready])
+
+    async def test_busy_pet_refresh_keeps_server_reply_and_next_notice(self):
+        s = bridge.Session(None, None, Writer(), 7010)
+        s.character_id = 7
+        quest = next(iter(bridge.EVOLUTIONS))
+        success = bridge.reply(bridge.FINISH_QUEST, struct.pack('<BH', 1, quest) + bytes(8))
+        ready = bridge.notification(30, bytes(4))
+        with patch.object(bridge, 'connect_db', side_effect=sqlite3.OperationalError('database is locked')) as db:
+            await self.relay_frames(s, 'server', success, ready)
+            db.assert_called_once()
+        self.assertEqual(s.writer.frames, [success, ready])
+
+    async def test_retry_busy_role_lookup_only_once(self):
+        locked = sqlite3.OperationalError('database is locked')
+        with patch.object(bridge, 'companion_door_roles', side_effect=[locked, b'tagged']) as lookup:
+            self.assertEqual(bridge.resolved_party_roles(b'peers', 42, 7), b'tagged')
+            self.assertEqual(lookup.call_count, 2)
+        with patch.object(bridge, 'companion_door_roles', side_effect=sqlite3.OperationalError('missing')) as lookup:
+            with self.assertRaises(sqlite3.OperationalError):
+                bridge.resolved_party_roles(b'peers', 42, 7)
+            lookup.assert_called_once()
+
     async def test_stale_death_report_does_not_block_every_door(self):
         for editor in (bridge.Bridge(), None):
             with self.subTest(relay='local' if editor else 'LAN guest'):

@@ -205,7 +205,20 @@ def local_server_ports():
 def party_db():
     # A party lookup should not block a room load for the normal
     # eight-second write timeout. Never guess a player is a companion.
-    return connect_db(timeout=0.25)
+    return connect_db(timeout=0.20)
+
+
+def resolved_party_roles(body, actor, account):
+    # One short retry off the reader thread when a simultaneous save held
+    # SQLite. Never reuse an old party mask, even when the actors look alike.
+    try:
+        return companion_door_roles(body, actor, account, party_db)
+    except sqlite3.OperationalError as error:
+        code = getattr(error, 'sqlite_errorcode', 0) or 0
+        if code & 255 not in (5, 6) and str(error) not in ('database is locked', 'database table is locked'):
+            raise
+        time.sleep(0.025)
+        return companion_door_roles(body, actor, account, party_db)
 
 
 def own_town_notice(body, actor):
@@ -489,6 +502,12 @@ class Session:
         return True
 
     def reset_mail(self):
+        # A lost inventory response in the old character must not block the
+        # next character's warehouse and mailbox. Wake old waiters to abort.
+        self.native_item_commands.clear()
+        self.item_commands_done.set()
+        self.item_commands_done = asyncio.Event()
+        self.item_commands_done.set()
         if self.mail_task is not None:
             self.mail_task.cancel()
             self.mail_task = None
@@ -580,7 +599,9 @@ class Session:
                     if self.in_dungeon or not enabled:
                         await self.send_to_client(reply(id, b'\0\x12') + self.refresh_kagon_list(enabled))
                         continue
+            door_generation = None
             if frame_type == 1 and id == MOVE_MAP:
+                door_generation = self.clear_recovery.generation
                 if self.death_state == 'reported' and time.monotonic() >= self.death_report_until:
                     # Return authority to the native handler when it never
                     # confirmed this report. A confirmed death still blocks.
@@ -617,33 +638,42 @@ class Session:
                     await self.send_to_client(self.shared_lock_reply(id, body))
                     continue
             async with self.lock:
-                sequence = struct.unpack_from('<H', h, 11)[0]
-                if self.bridge or self.injecting:
-                    sequence = self.seq
-                    h = h[:11] + struct.pack('<H', sequence)
-                self.seq = (sequence + 1) & 65535
-                packet = h + encrypted
-                if frame_type == 1 and id == SELECT_CHARACTER and len(encrypted) == 16:
-                    body = aes(encrypted)
-                    if body[0] < 16 and not any(body[1:]):
-                        await self.prepare_character_selection(body[0])
-                elif (frame_type == 1 and id == DIE_CHARACTER and self.in_dungeon
-                      and self.death_state is None and len(encrypted) == 16
-                      and not any(aes(encrypted)[4:])):
-                    # A door request can already be queued before the death notice returns.
-                    self.death_state = 'reported'
-                    self.death_report_until = time.monotonic() + DEATH_REPORT_GRACE_SECONDS
-                elif id == FINISH_QUEST and encrypted:
-                    body = aes(encrypted)
-                    if len(body) >= 8:
-                        operation, quest, choice, count = struct.unpack_from('<4H', body)
-                        if operation == FINISH_QUEST and quest in EVOLUTIONS and count > 1:
-                            # One equipped pet can evolve once in a turn-in.
-                            packet = command(id, struct.pack('<4H', operation, quest, choice, 1) + body[8:], sequence)
-                if frame_type == 1 and id in INVENTORY_COMMANDS:
-                    self.native_item_commands.append(id)
-                    self.item_commands_done.clear()
-                self.server_writer.write(packet); await self.server_writer.drain()
+                # A helper may have held the socket while the server reported
+                # a death or advanced to another room. Never replay an old door.
+                if door_generation is None or (door_generation == self.clear_recovery.generation
+                                               and self.death_state is None):
+                    await self.forward_native(frame_type, id, h, encrypted)
+                    continue
+            await self.send_to_client(MOVE_MAP_DENIED)
+
+    async def forward_native(self, frame_type, id, h, encrypted):
+        sequence = struct.unpack_from('<H', h, 11)[0]
+        if self.bridge or self.injecting:
+            sequence = self.seq
+            h = h[:11] + struct.pack('<H', sequence)
+        self.seq = (sequence + 1) & 65535
+        packet = h + encrypted
+        if frame_type == 1 and id == SELECT_CHARACTER and len(encrypted) == 16:
+            body = aes(encrypted)
+            if body[0] < 16 and not any(body[1:]):
+                await self.prepare_character_selection(body[0])
+        elif (frame_type == 1 and id == DIE_CHARACTER and self.in_dungeon
+              and self.death_state is None and len(encrypted) == 16
+              and not any(aes(encrypted)[4:])):
+            # A door request can already be queued before the death notice returns.
+            self.death_state = 'reported'
+            self.death_report_until = time.monotonic() + DEATH_REPORT_GRACE_SECONDS
+        elif id == FINISH_QUEST and encrypted:
+            body = aes(encrypted)
+            if len(body) >= 8:
+                operation, quest, choice, count = struct.unpack_from('<4H', body)
+                if operation == FINISH_QUEST and quest in EVOLUTIONS and count > 1:
+                    # One equipped pet can evolve once in a turn-in.
+                    packet = command(id, struct.pack('<4H', operation, quest, choice, 1) + body[8:], sequence)
+        if frame_type == 1 and id in INVENTORY_COMMANDS:
+            self.native_item_commands.append(id)
+            self.item_commands_done.clear()
+        self.server_writer.write(packet); await self.server_writer.drain()
 
     def vault_notice(self, body, records=None):
         marker = VAULT_MARKER + struct.pack('<IB', self.vault_serial, int(self.shared_vault))
@@ -703,6 +733,19 @@ class Session:
                 body += struct.pack('<I', min(expires - now, 0xffffffff))
         return notification(ITEM_LOCK_LIST, bytes(body))
 
+    def refresh_shared_vault(self, *, locks=False, released=None):
+        # Only a read-back. Do not send a personal stash into the shared view
+        # or abort the game connection when the save is temporarily busy.
+        try:
+            with connect_db(timeout=0.15) as db:
+                if locks:
+                    return self.vault_locks(db, released=released)
+                return self.vault_inventory(db)
+        except (sqlite3.Error, ValueError, KeyError, IndexError, TypeError,
+                OverflowError, StopIteration, struct.error):
+            LOG.warning('shared warehouse refresh skipped character=%s', self.character_id)
+            return b''
+
     def shared_lock_reply(self, opcode, body):
         denied = reply(opcode, b'\0\x13' + (bytes(4) if opcode == REQUEST_ITEM_UNLOCK else b''))
         if (opcode != REQUEST_ITEM_UNLOCK or len(body) != 16 or body[0] != vault.CARGO or any(body[3:]) or
@@ -727,15 +770,19 @@ class Session:
         if not self.character_id or not self.account_id:
             return
         try:
-            await asyncio.wait_for(self.item_commands_done.wait(), REPLY_TIMEOUT_SECONDS)
+            pending = self.item_commands_done
+            await asyncio.wait_for(pending.wait(), REPLY_TIMEOUT_SECONDS)
         except asyncio.TimeoutError:
             shared = self.shared_vault
+        if self.closed or pending is not self.item_commands_done:
+            return
         previous = self.shared_vault, self.vault_serial
         self.shared_vault, self.vault_serial = bool(shared) and not self.in_dungeon, serial
         try:
-            with connect_db() as db:
+            with connect_db(timeout=0.20) as db:
                 packet = self.vault_inventory(db)
-        except (sqlite3.Error, ValueError, OSError, KeyError, struct.error):
+        except (sqlite3.Error, ValueError, OSError, KeyError, struct.error, IndexError,
+                TypeError, StopIteration, OverflowError):
             self.shared_vault, self.vault_serial = previous
             LOG.exception('cannot load account warehouse')
             return
@@ -841,10 +888,16 @@ class Session:
                     # Only the native success response follows a committed unlock. Its legacy duration is fixed at 72h.
                     encrypted = (body[:4] + bytes(4) + body[8:]).translate(ENC)
                     if self.shared_vault:
-                        with connect_db() as db:
-                            unlock_notice = self.vault_locks(db, released=struct.unpack_from('<BH', body, 1))
+                        unlock_notice = self.refresh_shared_vault(
+                            locks=True, released=struct.unpack_from('<BH', body, 1))
                 if id == FINISH_QUEST:
-                    evolved_reply = self.pet_evolution_reply(body)
+                    try:
+                        evolved_reply = self.pet_evolution_reply(body)
+                    except (sqlite3.Error, ValueError, KeyError, IndexError, OverflowError, struct.error):
+                        # The transaction has already committed on the server.
+                        # Leave its reply intact and keep reading this channel.
+                        LOG.warning('pet refresh unavailable character=%s', self.character_id)
+                        evolved_reply = None
                     if evolved_reply is not None:
                         encrypted = evolved_reply.translate(ENC)
                         h = struct.pack('<BHI', type, id, 7 + len(encrypted))
@@ -861,7 +914,7 @@ class Session:
                         self.send_tower_selection(self.tower_exit.generation, deferred))
                 if id == PEER_ADDRESSES and self.actor_id and self.account_id:
                     try:
-                        tagged = await to_thread(companion_door_roles, before, self.actor_id, self.account_id, party_db)
+                        tagged = await to_thread(resolved_party_roles, before, self.actor_id, self.account_id)
                         if tagged != before:
                             before = tagged
                             encrypted = tagged.translate(ENC)
@@ -904,17 +957,14 @@ class Session:
                     packet = self.mail_notice(MAIL_IDLE)
                 if id == ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
                     if self.shared_vault:
-                        with connect_db() as db:
-                            packet = self.vault_inventory(db)
+                        packet = self.refresh_shared_vault()
                     else:
                         body = encrypted.translate(DEC)
                         packet = self.vault_notice(body[:-4])
                 elif self.shared_vault and id == UPDATE_ITEM_LIST and encrypted[:1].translate(DEC) == b'\2':
-                    with connect_db() as db:
-                        packet = self.vault_inventory(db)
+                    packet = self.refresh_shared_vault()
                 elif self.shared_vault and id == ITEM_LOCK_LIST:
-                    with connect_db() as db:
-                        packet = self.vault_locks(db)
+                    packet = self.refresh_shared_vault(locks=True)
             if type == 0 and id == CHARACTER_INFO and self.pet_refresh:
                 details = encrypted[:5].translate(DEC)
                 if details == struct.pack('<BHH', 1, 1, self.actor_id):
@@ -950,7 +1000,7 @@ class Session:
         reward_offset = 9 + body[8] * 7 if body[3] == 0 else 8
         if body[reward_offset:reward_offset + 2] != b'\0\0':
             return None
-        with connect_db() as db:
+        with connect_db(timeout=0.15) as db:
             pets = db.execute('''SELECT c.*, i.item_space, i.slot_index FROM character_items i
                 JOIN character_creatures c USING (character_id, creature_uid, item_key)
                 WHERE i.character_id=? AND (i.expires_at=0 OR i.expires_at>unixepoch())
@@ -1018,6 +1068,12 @@ class Session:
         if not self.character_id:
             return
         if opcode in DUNGEON_LOAD_NOTICES:
+            # DUNGEON_INFO starts a new run, including a retry without a town
+            # visit. Room entries and load acknowledgements cannot revive us.
+            # The decoded notification still includes the four-byte frame tail.
+            if opcode == 28 and len(body) >= 10 and 0 < struct.unpack_from('<H', body)[0] < 65535:
+                self.death_state = None
+                self.death_report_until = 0.0
             self.reset_tower(opcode in TOWER_LOAD)
             if opcode != 29:
                 # A tower or altar load may replace the previous boss scene

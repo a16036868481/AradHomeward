@@ -39,6 +39,15 @@ def pending(recovery):
 
 
 class RecoveryStateTests(unittest.TestCase):
+    def test_ambiguous_boss_id_never_authorizes_replay(self):
+        for uid in (0, 200, 65535, 201):
+            state = DungeonClearRecovery()
+            state.observe(28, dungeon())
+            roster = room(count=2)[:25] + room(template=123, kind=0, uid=uid)[11:]
+            state.observe(29, roster)
+            state.observe(30, bytes(8))
+            self.assertEqual(state.observe(38, death()) is not None, uid == 201)
+
     def test_spine_normal_and_quest_maps_wait_for_committed_death(self):
         for map_id in (3818, 3819, 3820):
             with self.subTest(map_id=map_id):

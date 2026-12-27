@@ -32,6 +32,7 @@ namespace AradCompanionDoors
 
     static int PartyIndex(const PartyPeers& peers, WORD actor)
     {
+        if (!actor || actor == 0xffff || peers.count > maxMembers) return -1;
         for (unsigned i = 0; i < peers.count; ++i)
             if (peers.actors[i] == actor) return i;
         return -1;
@@ -84,6 +85,8 @@ namespace AradCompanionDoors
         const auto character = Read<BYTE*>(player + 0x2ac);
         if (!character) return false;
         const auto methods = Read<void**>(character);
+        if (!methods || !methods[0x418 / sizeof(void*)] || !methods[0x44c / sizeof(void*)])
+            return false;
         using IsDead = bool (__thiscall*)(void*);
         using HasStatus = bool (__thiscall*)(void*, int);
         return !reinterpret_cast<IsDead>(methods[0x418 / sizeof(void*)])(character) &&
@@ -127,7 +130,7 @@ namespace AradCompanionDoors
 
     static bool IsCompanionCharacter(const BYTE* character, const BYTE* local, bool requireOnlyHuman)
     {
-        if (!character || !local || character == local || !party.count) return false;
+        if (!image || !character || !local || character == local || !party.count) return false;
         __try
         {
             const PartyPeers peers = party;
@@ -142,32 +145,50 @@ namespace AradCompanionDoors
         }
     }
 
-    static bool __cdecl SkipCompanion(const BYTE* member)
+    // The old and new room may briefly have different objects for one actor.
+    // Only skip a member from the exact, complete roster being traversed.
+    static bool DoorRoster(const PartyPeers& peers, const BYTE* group,
+                           const BYTE* local, const BYTE* member)
     {
-        if (!party.count) return false;
-        const int index = PartyIndex(party, Read<WORD>(member + 8));
-        if (index < 0 || !(party.companions & (1u << index))) return false;
-
-        const auto group = Read<const BYTE*>(image + 0xdb161c);
-        const auto players = Read<void*>(image + 0xdb1610);
-        if (!group || !players) return false;
-        using LocalPlayer = const BYTE* (__thiscall*)(void*);
-        const auto local = reinterpret_cast<LocalPlayer>(image + 0x45f0)(players);
-        if (!local || Read<WORD>(local + 8) != party.self) return false;
-
+        if (!group || !local || !member || member == local ||
+            peers.count < 2 || peers.count > maxMembers || (peers.companions >> peers.count))
+            return false;
+        const int self = PartyIndex(peers, peers.self);
+        if (self < 0 || (peers.companions & (1u << self))) return false;
         unsigned present = 0;
-        bool localInParty = false;
+        bool found = false, localInParty = false;
         for (unsigned slot = 0; slot < maxMembers; ++slot)
         {
             const auto peer = Read<const BYTE*>(group + 0x10 + slot * sizeof(void*));
             if (!peer) continue;
-            const int peerIndex = PartyIndex(party, Read<WORD>(peer + 8));
-            if (peerIndex < 0 || (present & (1u << peerIndex))) return false;
-            present |= 1u << peerIndex;
-            localInParty |= peer == local;
+            const int index = PartyIndex(peers, Read<WORD>(peer + 8));
+            if (index < 0 || (present & (1u << index))) return false;
+            present |= 1u << index;
+            if (peer == local) localInParty = index == self;
+            if (peer == member) found = (peers.companions & (1u << index)) != 0;
         }
-        // Never turn an empty or all-ineligible human group into a ready group.
-        return localInParty && present == (1u << party.count) - 1 && IsEligible(local);
+        return found && localInParty && present == (1u << peers.count) - 1;
+    }
+
+    static bool __cdecl SkipCompanion(const BYTE* member)
+    {
+        if (!member || !image || !party.count) return false;
+        __try
+        {
+            const PartyPeers peers = party;
+            const auto group = Read<const BYTE*>(image + 0xdb161c);
+            const auto players = Read<void*>(image + 0xdb1610);
+            if (!group || !players) return false;
+            using LocalPlayer = const BYTE* (__thiscall*)(void*);
+            const auto local = reinterpret_cast<LocalPlayer>(image + 0x45f0)(players);
+            return DoorRoster(peers, group, local, member) && IsEligible(local);
+        }
+        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ||
+                  GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER
+                                                               : EXCEPTION_CONTINUE_SEARCH)
+        {
+            return false; // Keep the normal human readiness check.
+        }
     }
 
     __declspec(naked) static void ChooseDoorMember()

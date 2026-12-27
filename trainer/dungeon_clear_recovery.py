@@ -100,10 +100,11 @@ class DungeonClearRecovery:
             for index in range(count):
                 record = struct.unpack_from('<HIHHBBBB', body, 11 + index * 14)
                 uid, template = record[2:4]
-                if layout is not None:
-                    if not 0 < uid < 65535 or uid in roster:
-                        return None
-                    roster[uid] = template
+                # A death packet only carries a UID. Even the single-boss
+                # layouts cannot attribute it if another enemy shares the ID.
+                if not 0 < uid < 65535 or uid in roster:
+                    return None
+                roster[uid] = template
                 if record[5] == 3:
                     bosses.append((record[2], record[3]))
             if len(bosses) == 1 and bosses[0][1] == expected and 0 < bosses[0][0] < 65535:

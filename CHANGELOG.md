@@ -1,5 +1,18 @@
 # Changes
 
+## v2.6.0-preview.88 · 2026-12-28
+
+- Reset stale death state on a new dungeon attempt. Discard obsolete door commands after a death or a room change. Require unambiguous monster IDs before replaying a missing boss acknowledgement.
+- Verify active party objects during transitions. Retry a busy companion lookup once. Keep reading the game connection when warehouse or pet refresh data is temporarily unavailable and clear stale inventory waits on character changes.
+- Repair incomplete conditionals and pattern boundaries in 51 monster scripts. Restore the burrowing worm's exit action without changing King Nugol.
+- Relay, resource and isolated x86 tests passed on Windows 11. Windows 10 hardware and live combat still need field verification.
+
+修复死亡后直接重开副本可能无法过门的问题。角色死亡或已换房时丢弃过期的过门请求。领主与其他怪物编号冲突时停止补发结算确认，保留服务器原有结算判定。
+
+换房时核对当前队员对象，减少读取失效对象导致的闪退。存档忙时短暂重试假人识别。仓库或宠物刷新失败时继续接收游戏消息，切换角色后不再等待上一角色的背包回包。
+
+修正 51 份怪物脚本的分支和结束标记，修复普通戮蛊钻地后可能无法出土的问题。保留虫王原有动作。已在 Windows 11 后台验证，尚未在 Windows 10 实机和实际副本中复测。
+
 ## v2.6.0-preview.87 · 2026-12-28
 
 - Windows 10 uses point sampling for integer scales and pixel coverage for fractional scales in both panes. Repeated failures or low memory return control to native presentation until a successful device reset. This can soften the image.

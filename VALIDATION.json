@@ -1,6 +1,48 @@
 {
-  "version": "2.6.0-preview.87",
+  "version": "2.6.0-preview.88",
   "checkedOn": "2026-12-28, Windows 11",
+  "encounterRecovery20261228": {
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "baseVersion": "2.6.0-preview.87",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "clientRuntimeSha256": "d3c9d031236e28bfdb4e45e7d8c95bd2a69c5350895845c6fd406c84e647681f",
+    "clientScriptSha256": "f5c16835166cb3d0060c107672b85be8a725fc9aef4d25d59370b3a4052ea0f9",
+    "serverScriptSha256": "1d79e6dab2afb4af17ecec49c252069cdcb6862d16e1193cf589648e83f78fae",
+    "combatLibrarySha256": "1748d2ae63155eb36302607f4bffc3d0ded611572dc47e2da422bff91d7930f8",
+    "relaySha256": {
+      "trainer/bridge.py": "134f84ea58c4a7d788c37c57e5eb9922e2c2e1ab4e294ac904d2c5786e739039",
+      "trainer/dungeon_clear_recovery.py": "022a1b5c38d075ddae0078db04efdbe6f8ed853858afb0af9af2c0a5863303ff"
+    },
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "stressPresentsPerPolicy": 2400,
+    "stressResetsPerPolicy": 12,
+    "simulatedLossesPerPolicy": 6,
+    "resourceEntriesVerified": 145746,
+    "aiScriptsChecked": 1347,
+    "aiScriptsEdited": 51,
+    "actionScriptsEdited": 1,
+    "addedIdleBranches": 46,
+    "fixedSpawnMapsChecked": 1484,
+    "profilesChecked": 786,
+    "actionReferencesChecked": 1758,
+    "relatedTestsPassed": 267,
+    "fixtureTestsSkipped": 52,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Room requests blocked by a previous death reproduced on .87. Retry, same-run denial and held requests tested with in-process local and LAN relay peers.",
+      "A busy shared warehouse no longer drops the next notice. Real SQLite exclusive locks exercised in a disposable save schema, including a bounded party lookup retry.",
+      "Disallow recovery on an ambiguous boss UID. No simulated monster deaths or unconditional clears.",
+      "All client archive entries verified. Only 51 selector scripts and the ordinary Nugol emergence route changed. Unmodified King Nugol attack slot 8 confirmed.",
+      "Native x86 tests covered stale and inaccessible party objects, companion masks, mixed groups, scene transitions, offscreen graphics and device reset.",
+      "Rendering build selectors do not emulate Windows 10 drivers. No unattended live level run or Windows 10 host test."
+    ]
+  },
   "displayRecovery20261228": {
     "checkedOn": "2026-12-28",
     "testHost": "Windows 11 build 26300",

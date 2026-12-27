@@ -19,13 +19,27 @@ namespace AradSummonOwnership
         return local;
     }
 
-    static void __fastcall SetOwner(BYTE* monster, void*, BYTE* candidate)
+    static BYTE* SelectOwner(BYTE* monster, BYTE* candidate)
     {
         using AradCompanionDoors::Read;
-        const auto local = Read<BYTE*>(image + 0xe07e14);
-        if (monster && candidate && local && candidate != local && AradCompanionDoors::party.count)
-            candidate = SimulationOwner(candidate, local, Read<BYTE*>(monster + 0x2a84));
-        originalSetOwner(monster, candidate);
+        if (!image || !monster || !candidate || !AradCompanionDoors::party.count) return candidate;
+        __try
+        {
+            const auto local = Read<BYTE*>(image + 0xe07e14);
+            if (!local || candidate == local) return candidate;
+            return SimulationOwner(candidate, local, Read<BYTE*>(monster + 0x2a84));
+        }
+        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ||
+                  GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER
+                                                               : EXCEPTION_CONTINUE_SEARCH)
+        {
+            return candidate;
+        }
+    }
+
+    static void __fastcall SetOwner(BYTE* monster, void*, BYTE* candidate)
+    {
+        originalSetOwner(monster, SelectOwner(monster, candidate));
     }
 
 #ifndef ARAD_OWNER_TEST

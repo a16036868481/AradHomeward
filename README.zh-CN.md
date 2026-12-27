@@ -4,7 +4,9 @@
 
 Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选择器、原生桌面修改器和五种显示语言。启动器、修改器及本项目的本地化改动由 **eirros** 制作。
 
-**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.87)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+**[下载 Windows 版](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.88)** · **[中文图文说明](docs/USAGE.zh-CN.md)** · **[English guide](docs/USAGE.en.md)**
+
+**v2.6.0-preview.88** 修复死亡后重开副本可能无法过门、切角色后仓库等待和存档忙时的断线问题。修正 51 份怪物 AI 脚本和普通戮蛊的出土动作，降低换房时闪退和怪物停滞的风险。保留 preview.87 显示修复。
 
 **v2.6.0-preview.87** 优化 Win10 的游戏画面和聊天栏缩放，修复设备重置冲突和换图时读取失效对象的问题，降低闪退、闪屏和背景变黑的风险。已在 Win11 后台测试，尚未在 Win10 实机长时间刷图。
 
@@ -44,7 +46,7 @@ Windows ACT12 / 60 版本本地游戏整合包，包含只填名称的账号选�
 
 **v2.6.0-preview.70** 减少拾取、接交任务和切换城镇时的等待。在「已收邮件」右下角点「全领并删」，可以跨页领取附件并清理领取成功的邮件。卡坤现从 5 级起发放本职业成长礼盒。[验证记录](VALIDATION.json)
 
-**累计更新** · Windows 10/11 标准版可从 preview.68 至 preview.86 直接覆盖升级，选择 `update-from-preview.68-win-x64.zip`。Windows 7 SP1 64 位兼容测试版可从 preview.69 至 preview.86 升级，选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
+**累计更新** · Windows 10/11 标准版可从 preview.68 至 preview.87 直接覆盖升级，选择 `update-from-preview.68-win-x64.zip`。Windows 7 SP1 64 位兼容测试版可从 preview.69 至 preview.87 升级，选择 `update-from-preview.69-win7-sp1-x64-test.zip`。
 
 退出游戏并等待后台服务关闭，将对应升级包解压到原目录并覆盖同名文件。游戏进度沿用根目录下的 `saves` 文件夹。双击 `AradHomeward.exe` 启动。
 

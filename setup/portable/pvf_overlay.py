@@ -77,7 +77,7 @@ def _changes(pvf, tree, count, edits, repair, grow_profiles=False, grow_resource
                 raise ValueError('Unexpected source for ' + path)
             if len(updated) != size:
                 profile = grow_profiles and path.endswith('.a12legacy.mob')
-                resource = path in grow_resources and path.endswith(('.ani', '.obj', '.act', '.cre', '.ptl', '.aic'))
+                resource = path in grow_resources and path.endswith(('.ani', '.obj', '.act', '.cre', '.ptl', '.aic', '.ai'))
                 if not ((profile or resource)
                         and size < len(updated) <= 65536):
                     raise ValueError('Expected a fixed size edit for ' + path)

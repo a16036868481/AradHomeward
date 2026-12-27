@@ -19,7 +19,7 @@ int main()
     using AradSummonOwnership::SimulationOwner;
     BYTE group[0x20] = {}, members[4][0x2b0] = {}, people[5] = {};
     BYTE* local = people + 1;
-    image = static_cast<BYTE*>(VirtualAlloc(nullptr, 0xdc0000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    image = static_cast<BYTE*>(VirtualAlloc(nullptr, 0xf00000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
     assert(image);
     Store(image + 0xdb161c, group);
     // Deliberately permute peer indices relative to physical slots.
@@ -33,17 +33,46 @@ int main()
     for (unsigned i = 0; i < 4; ++i)
         assert(SimulationOwner(people+i, local, nullptr) == local);
     assert(AradSummonOwnership::localMonsterAssignments == 3);
+    BYTE previous[0x2b0] = {};
+    Store(previous + 8, static_cast<WORD>(10));
+    assert(DoorRoster(party, group, members[1], members[0]));
+    assert(!DoorRoster(party, group, members[1], previous));
+    assert(!DoorRoster(party, group, members[1], members[1]));
+    assert(!DoorRoster(party, group, members[0], members[1]));
+    assert(!SkipCompanion(nullptr));
+    auto bad = party;
+    bad.count = 255;
+    assert(PartyIndex(bad, 20) == -1 && !DoorRoster(bad, group, members[1], members[0]));
+    bad = party;
+    bad.companions = 0xff;
+    assert(!DoorRoster(bad, group, members[1], members[0]));
+    auto stale = static_cast<BYTE*>(VirtualAlloc(nullptr, 0xf00000, MEM_RESERVE, PAGE_NOACCESS));
+    assert(stale);
+    BYTE* savedImage = image;
+    image = stale;
+    assert(!SkipCompanion(members[0]));
+    image = savedImage;
+    AradSummonOwnership::image = stale;
+    assert(AradSummonOwnership::SelectOwner(stale, people) == people);
+    AradSummonOwnership::image = image;
+    Store(image + 0xe07e14, local);
+    assert(AradSummonOwnership::SelectOwner(stale, people) == people);
+    assert(VirtualFree(stale, 0, MEM_RELEASE));
     assert(SimulationOwner(people, local, people+3) == people);
     assert(SimulationOwner(nullptr, local, nullptr) == nullptr);
     assert(SimulationOwner(people+4, local, nullptr) == people+4);
     party.companions = 3; // actor 30 is human
+    assert(!DoorRoster(party, group, members[1], members[2]));
+    assert(DoorRoster(party, group, members[1], members[0]));
     assert(SimulationOwner(people, local, nullptr) == people);
     assert(SimulationOwner(people+2, local, local) == people+2);
     assert(SimulationOwner(people, local, local) == local);
     party.companions = 0x0b;
     Store(group + 0x1c, static_cast<BYTE*>(nullptr));
     assert(SimulationOwner(people, local, nullptr) == people);
+    assert(!DoorRoster(party, group, members[1], members[0]));
     Store(group + 0x1c, members[0]);
+    assert(!DoorRoster(party, group, members[1], members[0]));
     assert(SimulationOwner(people, local, nullptr) == people);
     Store(group + 0x1c, members[3]);
     Store(members[3] + 8, static_cast<WORD>(777));
