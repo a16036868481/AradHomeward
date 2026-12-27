@@ -1,6 +1,175 @@
 {
-  "version": "2.6.0-preview.85",
+  "version": "2.6.0-preview.86",
   "checkedOn": "2026-12-28, Windows 11",
+  "resourceSafety20261228": {
+    "checkedOn": "2026-12-28",
+    "baseVersion": "2.6.0-preview.85",
+    "relatedTestsPassed": 255,
+    "fixtureTestsSkipped": 52,
+    "clientEntriesVerified": 145746,
+    "clientEntriesChanged": 196,
+    "serverArchiveUnchanged": true,
+    "liveGameplayVerified": false,
+    "checks": [
+      "Two independent builds from the same preview.85 data produced identical client PVF and 33 NPK files.",
+      "Scanned 84834 animation entries, 7192 fixed image paths and 629 layer patterns. All checked fixed image paths and frame indices resolve. Checked 1484 layouts and 1217 monster definitions.",
+      "Repaired 32 empty clips, 4 truncated names, 254 animation frame selectors and 19 icon or tile selectors. Corrected links, two object definitions in the index and 14 broken action scripts.",
+      "Checked 4894 action scripts. All 4224 traced from the registered content passed the action checks. 69 legacy scripts with no traced use remain unchanged and fail validation.",
+      "Restored 15 embedded image streams, reused 91 matching resources and drew 177 replacements, covering 283 missing sheets. Rechecked all 32540 matching dynamic layers, including original frame bytes and 27939 extra poses linked within 1488 sheets."
+    ],
+    "fixtureLimitations": "Older preview archives and standalone native or language fixtures were not supplied for the skipped tests. The frame audit ran separately on the updated images. One unused empty interface image remains. No live combat or native Windows 7 test. Fallback art may look different.",
+    "spriteAudit": [
+      {
+        "archives": 852,
+        "sheets": 41304,
+        "frames": 6024690,
+        "unreferencedEmpty": 1
+      },
+      {
+        "checked": 32540,
+        "archives": 31,
+        "added": 27939,
+        "repaired": 1488
+      }
+    ],
+    "clientScriptSha256": "7f51402043f27b15791f6414ea1b7b9e691ee7c22a4ae0b36eaa0fb7dd357300",
+    "serverScriptSha256": "1d79e6dab2afb4af17ecec49c252069cdcb6862d16e1193cf589648e83f78fae",
+    "combatLibrarySha256": "c3e0115fe03b835d497732ad220dbc7ca9def234e3483ce878723ddbec585896",
+    "spriteUpdates": {
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_fighter_effect_strongestlowkick.NPK": [
+        "5ab7aca0939e4cc5be925b85950f2d1efde47afc41633d191204319004153a50",
+        "984ffd623b0cddf4d92da15ea0c1050851d3fc39428d1fbe51c5ab629027fa41"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_effect_darkstrike.NPK": [
+        "4b174af216fbdf1f3013ef690bf5e5c3f5a3568113e3bc17ad2c603df4d6a117",
+        "3efb8a3e5a466ebd828d7699a6458cb71531a842e355924725644530566d4788"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_fighter_equipment_avatar_coat.NPK": [
+        "ab35c6dcbd0a40d19438746af4b98cfda32de87999897e7c03acf0793a4d38ef",
+        "04270df131bd7a62f8da82b322703d3480e5d61379c048644c95e5b2beca0fad"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_fighter_equipment_avatar_pants.NPK": [
+        "f2840f3a6cfacd15a1136f800ad0c78fdc609efbb4c3071ca85df9c8401e2c2a",
+        "cb4735f8033a4229085f8765f913bcebd63509960185eb433f7f411fa7cc91a9"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_fighter_equipment_weapon_catglove.NPK": [
+        "353bf4cfba5f0074dfb709c8b70e5378d9925531545d4aaa9b2446ac88e04b53",
+        "6cde6ada85f4e7ba1944205ef2d89691a3f43bc74e214928ac1e07a36584729a"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_fighter_equipment_weapon_claw.NPK": [
+        "60d3133821f5827b13d54e53319af145950494457564026d58e931b7c92c9ae4",
+        "270bdd849dcb81182f6c5f6e4b588370970856318c235d5cb37d572893a5437c"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_gunner_equipment_weapon_bowgun.NPK": [
+        "9c33a945db18979c3563d4b9d40100b82a6070f481d622cdfcd5e53089464313",
+        "e7368d2223531fb718dce42aab2f2e832855f1e26ec63787d47ca04b9c65f099"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_mage_effect_elementalchain.NPK": [
+        "88475b255189dba8c85e5c9ffe8dd72e7e2a0062aadd9775f4d5077e0c190cc8",
+        "78db0005418d3895adcf3de511a7ba6b3b6572ec2360073b1478d8152dfead7a"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_mage_equipment_avatar_cap.NPK": [
+        "1f34b547fc47b0ddd1557306a9dd16412cbf9cae5cca9ea315bf96833aec2472",
+        "df07bdfb2a5c1e27288a8c0c1ba410f0d4cf9b8e41b9fdc4063aeb92729ec1a8"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_mage_equipment_avatar_neck.NPK": [
+        "901eac50ad2b78ba5c0337a18a3dcff4b07b62be946326f27b35013739b1a2d2",
+        "25836053fbdd23c8b1268497f736f4bd500485467d1ffc1412857f49d2fd65c5"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_equipment_avatar_coat.NPK": [
+        "c107bf7299a985844f22f662d9135a9bddc99a5e5c26725bbf2198c659e13431",
+        "1db59e7f945300f43d25955ab5c7387c736597b2164c0fd57f56a480ee9b9818"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_equipment_avatar_hair.NPK": [
+        "c57a939ccc4294b2191b96b38857f18efe6af57bde793c31b207d8c29bcc580f",
+        "26a9776b5e670eba25fd112b8aea1fb4d2c1293aece57710a237ff507dda31f0"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_equipment_avatar_pants.NPK": [
+        "c110c1dcc50f2fe7f25addb3be0415f70734ab2cd88857968f093cd0afe4e59b",
+        "651ea8c1ced42dbddec925600bf0fede8d310b24f59f7de075bf61f6821c779a"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks2/sprite_character_priest_equipment_avatar_shoes.NPK": [
+        "8ca73df2bd0ffb47dd3b03fc6163034c045893f66168ceb8e789df74362b4cf0",
+        "0f6a7b3eceddda3ceb2a6dfd72e36b12b3fd7f4486d4cd0f8ed8846bf1dc5ade"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_fighter_equipment_avatar_coat.NPK": [
+        "319f5fa389be1459dd6509d99bb0aed04b750b2e378cead0afc884e462861020",
+        "e01698cb96b598472c7facaefbe9848a6212a663f6d3664541ab626335df6870"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_fighter_equipment_avatar_pants.NPK": [
+        "d4cb207eee32fdc8bf88fb2193b03cef8457e325f9510cdb5145677fa4c5f883",
+        "5e3c5d2f905adc52a07200098c3f1b883ec250572d4e8302a7b0d6b13c82da39"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_fighter_equipment_weapon_claw.NPK": [
+        "5327fd9af575195b96c3bbf252d1384b69b5c3a2f26012195b4bc285e91c0fc3",
+        "854b620d0a0c953c41f57ed0411bbf8ccea2b0def53f661a1c6e9316051d976d"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_gunner_equipment_weapon_bowgun.NPK": [
+        "0cd7e3661eca84b181a0e683e66717ff278ab61d300066522c91883aa22b93d1",
+        "84c26513d3863dee6d67e6c6a061eea1cb4a943087cfd2dcde4efe5372f9f3fa"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_mage_equipment_avatar_cap.NPK": [
+        "c4c1666dad46c8e77dfbd2be31a00b1724a1133634cb2115ea7fe6d29176693f",
+        "23eb8272f3463a46d91bbfdbf9ee875796462622332643f2cce71b30a8402d34"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_belt.NPK": [
+        "6d98c6fb27105d650299e82a0bbd96a0277a05f993aa1f828e403172f7f19c67",
+        "8f15a7a3a7350acd34bad13aa12b08ec7acbfa8846653177eabb5a16cf913c1f"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_cap.NPK": [
+        "4e08a8babb5b121fd5e7390584231b51a093aa633311a7bf01e2ed488c5ad985",
+        "19a915d3271cbe4e068ae4ebc4ba3fa3b89a5319246b29dbafdbf7b11cf46810"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_coat.NPK": [
+        "77852cc46cf394f96bdd880ceb36f37e701ad87c1d3f450fb8d1ed905924e7d0",
+        "5a80f37cf847705cca16422743385b763a9d22cb22f8596639f73bf71f4f4702"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_face.NPK": [
+        "890bb9e4e3a216810b9ca62856484aab859c0fa3fca8683c5e1b20734ec790f5",
+        "f58b1bc7eaacfebd9ee1a16034fce444e8c6d722b7821b9ab5da6a33f9e8ec5c"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_hair.NPK": [
+        "c86db399f78256ab4999054a4995a3ace15caa775be3336cbf408f38cdd5a454",
+        "bd5e698d564cea993b985d0570a1b2489a505fa046e9b764fd638ec8c7c0ba56"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_neck.NPK": [
+        "55b660323b9be8b79c4868e472471afa98ded7a32b06489922a274e2a3950911",
+        "b7fc0cab0a0092a0d92e0f28ef7bbf0b8058b1d426759c86df6824a1d7000253"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_pants.NPK": [
+        "e02121d862c2172fcc707602ac67339c23a1ae93bb8743cb694f126335903b47",
+        "1a31331fde3eb1cea48d880e610112ccdcdbfc80cb836f585794a70539ec1cb8"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_shoes.NPK": [
+        "ca5aee6692e650dbbcae2f0f57d03acaa1efeef49a998edb036fb96ad68e52cd",
+        "74c944632f116d7affb8d7c7ed916c8f5d8df96359198474181a053336ca069e"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_avatar_skin.NPK": [
+        "5e7f6709d0c24ee7e42f89ee58a49920c4364e9ee96bac77d71ed486d9de3380",
+        "efb3a216115ceec239e3bff19a8d812d0a02bd6c9f3a8d93062dc7843cac5daf"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_weapon_axe.NPK": [
+        "c2bba10f4f1e24d5be39c933a69e50d82d31218f1060a9b452a0bdef9d82302f",
+        "fd0b891a49231834f44fd56d5ed4670e014c3b1cf7ccb324ee0b915391acb968"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_weapon_cross.NPK": [
+        "cc6e5230c9849e4daeb95c01f188a0c170d16003da0fb6b6b5005c2b4fca2e5d",
+        "33f9623a4deb2fe34ced4c93a3d8a85758348ede9a0c607b6004e0e12f0184ab"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_weapon_rosary.NPK": [
+        "ca516f05d9680cb3ac5c5b52d33e9a415dc212c3f780e3011ec1d6292b3df52b",
+        "a8b196d8ebbf4225aa88914fd1d40c45deedc0363d94fcbe8b40d51cc3f16330"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_weapon_scythe.NPK": [
+        "ef41d235bac8efa81ea8036a02b7cf9c1130dfb1cd57df468de1a81b06a28cca",
+        "ced7908674ab04a39a05ef23de06199a572fb315d38783eae1cda525101eb482"
+      ],
+      "DNF60_ACT12/ACT12/ImagePacks4/sprite_character_priest_equipment_weapon_totem.NPK": [
+        "e9465aab800d83efa51488812823f4628ae4f1ab65835ce94515b7c1463fcc4d",
+        "258d72c3f8a1363dd6b9df543c29bdabfb6c6f06ed741a665d4becd29f97eca6"
+      ]
+    }
+  },
   "shopAndHameln20261228": {
     "checkedOn": "2026-12-28",
     "baseVersion": "2.6.0-preview.84",

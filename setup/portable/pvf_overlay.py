@@ -48,7 +48,7 @@ def directory(pvf):
     return header, tree, count
 
 
-def _changes(pvf, tree, count, edits, repair, grow_profiles=False):
+def _changes(pvf, tree, count, edits, repair, grow_profiles=False, grow_resources=()):
     """Check every padded body with its original file number as CRC seed."""
     missing = set(edits)
     pos = 0
@@ -76,7 +76,9 @@ def _changes(pvf, tree, count, edits, repair, grow_profiles=False):
             if plain[:size] != original:
                 raise ValueError('Unexpected source for ' + path)
             if len(updated) != size:
-                if not (grow_profiles and path.endswith('.a12legacy.mob')
+                profile = grow_profiles and path.endswith('.a12legacy.mob')
+                resource = path in grow_resources and path.endswith(('.ani', '.obj', '.act', '.cre', '.ptl', '.aic'))
+                if not ((profile or resource)
                         and size < len(updated) <= 65536):
                     raise ValueError('Expected a fixed size edit for ' + path)
                 # The caller will append this block and redirect only its directory
@@ -108,18 +110,18 @@ def verify_archive(pvf):
     return count
 
 
-def write_entries(pvf, edits, destination, *, repair_counts=None, grow_profiles=False):
+def write_entries(pvf, edits, destination, *, repair_counts=None, grow_profiles=False, grow_resources=()):
     """Encode client edits (fixed length unless explicitly opted in) and rebuild entry and index checksums.
 
     Refuse stale inputs except for a pinned, count-checked repair. Historical
     server data is independently fingerprinted. Do not repack that archive.
     """
-    if (edits or grow_profiles) and repair_counts is not None:
+    if (edits or grow_profiles or grow_resources) and repair_counts is not None:
         raise ValueError('Separate repairs from gameplay edits')
     header, tree, count = directory(pvf)
     changed, blocks = set(), []
     end = len(pvf.data)
-    for path, pos, key, start, plain in _changes(pvf, tree, count, edits, repair_counts is not None, grow_profiles):
+    for path, pos, key, start, plain in _changes(pvf, tree, count, edits, repair_counts is not None, grow_profiles, grow_resources):
         if path in changed:
             raise ValueError('Duplicate entry ' + path)
         changed.add(path)

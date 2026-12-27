@@ -20,58 +20,7 @@ from test_cartel_rooms import velocity_at_frames
 from test_encounters import (audit, imported_selectors, linked, mapped, mob_index, normalized,
                              section, strings, table, validate_graph)
 import fix_room_assets as fix
-
-
-def sprite_indices(data):
-    """Follow the legacy ANI name table and per-frame image selector.
-    An image-less (0xffff) frame omits the second word. Unknown attributes
-    must fail the audit instead of shifting the rest of the frame stream.
-    """
-    offset = 0
-
-    def take(fmt):
-        nonlocal offset
-        result, = struct.unpack_from('<' + fmt, data, offset)
-        offset += struct.calcsize('<' + fmt)
-        return result
-
-    def attributes():
-        nonlocal offset
-        widths = {0: 1, 1: 1, 3: 2, 7: 8, 8: 4, 9: 4, 10: 1, 12: 4, 13: 2,
-                  17: 0, 18: 15, 24: 2, 25: 0, 26: 4}
-        for _ in range(take('H')):
-            tag = take('H')
-            if tag == 11:
-                effect = take('H')
-                if effect > 5:
-                    raise ValueError(('Unknown effect', effect))
-                if effect == 5:
-                    offset += 3
-            elif tag == 16:
-                size = take('I')
-                offset += size
-            else:
-                offset += widths[tag]
-
-    frames = take('H')
-    names = []
-    for _ in range(take('H')):
-        length = take('I')
-        if not 0 < length < 512:
-            raise ValueError('Invalid ANI image name')
-        names.append(data[offset:offset+length].decode('cp949').lower().replace('\\', '/'))
-        offset += length
-    attributes()
-    for _ in range(frames):
-        boxes = take('H')
-        offset += boxes*26
-        image = take('H')
-        if image != 65535:
-            yield names[image], take('H')
-        offset += 8  # origin
-        attributes()
-    if offset != len(data):
-        raise ValueError('Unconsumed ANI bytes')
+from sprite_audit import sprite_indices
 
 
 def room_refs(pvf, room_ids=None):
