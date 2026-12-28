@@ -286,13 +286,32 @@ namespace AradPixelPresentation
 
     static void ObserveDeviceLoss(void* device, HRESULT result)
     {
-        if (renderer != device || rendererLost || (result != lostDevice && result != needsReset)) return;
+        if (!device || !DeviceUnavailable(result)) return;
+        // Fullscreen and native-size frames can lose the device before the
+        // first scaled frame creates a pane. Track that device as well.
+        if (!renderer) renderer = device;
+        if (renderer != device || rendererLost) return;
         rendererLost = true;
         ++deviceLosses;
         // Keep managed shader resources until Reset or final Release. A lost
         // device can reject state calls, but can still release these surfaces.
         ClearSurfaces();
         AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result));
+    }
+
+    // Called inside PresentationScope before choosing a native or scaled
+    // path. Never probe a failed Reset or let a sibling pane submit on loss.
+    static bool PresentationBlocked(void* device)
+    {
+        if (ResetPending(device)) return true;
+        if (!device || renderer != device || !rendererLost) return false;
+        // A transient loss report can clear before the next frame. Resume
+        // only on D3D_OK. DEVICELOST and DEVICENOTRESET both require the
+        // client's usual recovery path, even when the sidebar is hidden.
+        if (Call<TestCooperativeLevel>(device) != S_OK) return true;
+        rendererLost = false;
+        AradClientExitTrace::Record(AradClientExitTrace::ScaleResumed);
+        return false;
     }
 
     template <typename ResetCall>
@@ -778,7 +797,7 @@ namespace AradPixelPresentation
     {
         if (unavailable) *unavailable = S_OK;
         if (!device || InDeviceTransition()) return false;
-        if (ResetPending(device))
+        if (ResetPending(device) || (renderer == device && rendererLost))
         {
             if (unavailable) *unavailable = lostDevice;
             return false;

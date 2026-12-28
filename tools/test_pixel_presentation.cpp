@@ -294,6 +294,19 @@ static bool VerifyDeviceLossRecovery(void* device, HWND window, SwapChainParamet
     if (game.chain || chat.chain || texture || textureSurface || GetPropW(window, scaleMethodProperty) ||
         edges.shader != shader || PresentScaled(device, window, canvas, client, false))
         return false;
+#ifdef ARAD_OFFSCREEN
+    // Inject only the initial loss. Let the real D3D8 device answer the
+    // cooperative-level probe and rebuild the pane without a Reset.
+    {
+        const PresentationScope frame;
+        if (!frame.entered || !rendererLost || PresentationBlocked(device) || rendererLost ||
+            !PresentScaled(device, window, canvas, client, false) || !game.chain || !textureSurface)
+            return false;
+    }
+    std::puts("Transient loss recovered on a real cooperative-level probe before Reset.");
+    ObserveDeviceLoss(device, lostDevice);
+    if (!rendererLost || game.chain || textureSurface) return false;
+#endif
     if (FAILED(ResetDevice(device, &parameters)) || renderer || rendererLost || edges.directions || edges.shader)
         return false;
     return PresentScaled(device, window, canvas, client, false) &&

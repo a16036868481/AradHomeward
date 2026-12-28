@@ -1,6 +1,29 @@
 {
-  "version": "2.6.0-preview.94",
+  "version": "2.6.0-preview.95",
   "checkedOn": "2026-12-28, Windows 11",
+  "deviceLoss20261228": {
+    "baseVersion": "2.6.0-preview.94",
+    "clientRuntimeSha256": "b5238cac1cdd3e0ae98dd36e7503f0fd2db2f840116b62b55e2846f211e2ad6f",
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 357,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "The preview.94 wrapper reached native Present 480 times during 960 injected lost-device callbacks and resumed in 12 of 24 scenarios. The updated wrapper submitted zero such calls and recovered in 24 of 24 scenarios on each policy. This is a regression test, not an observed crash rate.",
+      "Tested native and scaled loss, game and chat windows, fullscreen, dirty regions, reentry, a separate healthy device, successful and failed reset, final device release and address reuse. A pending failed reset prevents the cooperative-level probe.",
+      "The offscreen x86 D3D8 test injected a loss notification and used the real device to confirm transient recovery and rebuild the scaled pane without Reset. Each policy completed four runs of 2400 presentations and 12 real resets with game and chat pixel readbacks and stable reference counts.",
+      "Verified 1200 callbacks after failed resets and 2000 overlapping reset and release iterations. Retained the earlier frame state restoration, room shutdown and inventory checks.",
+      "Both rendering policies ran on Windows 11. Native Windows 10 and Windows 7, physical device loss and long gameplay sessions remain unverified."
+    ]
+  },
   "frameRestore20261228": {
     "baseVersion": "2.6.0-preview.93",
     "clientRuntimeSha256": "5565e75b19d15692f3850e185a64407e8c4b390bffc34c510c166de68c258f54",

@@ -117,7 +117,7 @@ namespace AradWindowInput
         if (!frame.entered) return S_OK;
         // The native fallback also calls the driver. Block it before
         // choosing a pane or handling fullscreen, hidden and dirty frames.
-        if (AradPixelPresentation::ResetPending(device)) return AradPixelPresentation::lostDevice;
+        if (AradPixelPresentation::PresentationBlocked(device)) return AradPixelPresentation::lostDevice;
         constexpr size_t presentSlot = 15; // IDirect3DDevice8::Present
         constexpr HRESULT invalidCall = static_cast<HRESULT>(0x8876086c);
         if (!device || !*static_cast<DevicePresent**>(device)) return invalidCall;
@@ -126,7 +126,10 @@ namespace AradWindowInput
         const auto report = [device](HRESULT result)
         {
             if (pixelPresentationAvailable) AradPixelPresentation::ObserveDeviceLoss(device, result);
-            return AradClientExitTrace::PresentResult(result);
+            // TestCooperativeLevel distinguishes lost and ready-to-reset.
+            // The game expects Present to report DEVICELOST for both.
+            const auto status = AradClientExitTrace::PresentResult(result);
+            return status == AradPixelPresentation::needsReset ? AradPixelPresentation::lostDevice : status;
         };
         const HWND window = target ? target : gameWindow;
         const LONG nativeWidth = CanvasWidth(window);
@@ -163,7 +166,7 @@ namespace AradWindowInput
                     HRESULT unavailable = S_OK;
                     if (AradPixelPresentation::PresentScaled(device, window, canvas, client, isChat, &unavailable))
                         return S_OK;
-                    if (FAILED(unavailable)) return AradClientExitTrace::PresentResult(unavailable);
+                    if (FAILED(unavailable)) return report(unavailable);
                 }
             }
             const HRESULT result = present(device, &canvas, &client, target, dirty);

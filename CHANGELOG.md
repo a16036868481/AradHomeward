@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.95 · 2026-12-28
+
+The game and chat panes now stop presenting together when the display device becomes unavailable, including native resolution and fullscreen. Scaled drawing resumes after a successful device check or reset. Failed resets still require a successful reset. Both rendering policies passed offscreen tests on Windows 11. Native Windows 10, Windows 7 and extended gameplay remain unverified.
+
+显示设备失效时，游戏和聊天栏会一起暂停绘制，覆盖原始分辨率、缩放和全屏。短暂失效后，确认设备可用即可恢复缩放。若重置失败，则继续等待重置成功。保留 preview.94 的画面和局域网存档修复。
+
+两种渲染配置均通过 Windows 11 离屏测试，尚未在 Windows 10 或 Windows 7 实机上验证，也未进行长时间实玩。
+
 ## v2.6.0-preview.94 · 2026-12-28
 
 - Retry interrupted restoration of the game and chat render targets, texture bindings and viewport. Stop retrying when the device becomes unavailable. Refresh edge shader constants before drawing each enhanced pane.
