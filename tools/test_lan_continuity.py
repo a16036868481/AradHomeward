@@ -99,6 +99,12 @@ class SlowRoomTests(RoomFixture):
     short_heartbeat = True
 
     async def test_slow_write_does_not_lose_heartbeat_or_overlap(self):
+        await self.finish_during_checkpoint(False)
+
+    async def test_close_request_keeps_ticket_during_slow_save(self):
+        await self.finish_during_checkpoint(True)
+
+    async def finish_during_checkpoint(self, exceed_heartbeat):
         guest, host = self.guest, self.host
         self.set_host_gold(550)
         loop = asyncio.get_running_loop()
@@ -114,6 +120,7 @@ class SlowRoomTests(RoomFixture):
 
         with patch.object(guest.home_save, 'apply', slow_write), \
                 patch.object(guest, 'checkpoint', wraps=guest.checkpoint) as calls:
+            closing = None
             watch = asyncio.create_task(guest.wait_for_room_loss())
             try:
                 await asyncio.wait_for(started.wait(), 4)
@@ -122,7 +129,18 @@ class SlowRoomTests(RoomFixture):
                 self.assertEqual(calls.call_count, 1)
                 self.set_host_gold(910)
                 closing = asyncio.create_task(self.room.close())
-                await asyncio.sleep(.15)
+                if exceed_heartbeat:
+                    # Once SAVE_CLOSE reaches the guest, it pauses heartbeats
+                    # while awaiting the in-flight write and final receipt.
+                    async def closing_requested():
+                        while not (host.finishing and calls.call_count == 2):
+                            await asyncio.sleep(.01)
+                    await asyncio.wait_for(closing_requested(), 3)
+                    await asyncio.sleep(1.1)
+                    self.assertIn(guest.ticket, self.room.guests)
+                    self.assertFalse(host.save_received.is_set())
+                else:
+                    await asyncio.sleep(.15)
                 release.set()
                 await asyncio.wait_for(asyncio.gather(watch, closing), 5)
                 self.assertTrue(guest.final_saved)
@@ -134,6 +152,9 @@ class SlowRoomTests(RoomFixture):
                 release.set()
                 watch.cancel()
                 await asyncio.gather(watch, return_exceptions=True)
+                if closing is not None and not closing.done():
+                    closing.cancel()
+                    await asyncio.gather(closing, return_exceptions=True)
 
 
 class RoomCheckpointTests(RoomFixture):

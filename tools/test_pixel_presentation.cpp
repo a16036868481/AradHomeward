@@ -58,6 +58,7 @@ static bool ExpandedMagenta(int x, int y, int width, int height, bool diagonal)
 static bool VerifyPixels(const D3DLOCKED_RECT& pixels, const RECT& canvas, const RECT& client,
     bool enhanced, bool diagonal)
 {
+    if (!pixels.pBits || pixels.Pitch < client.right * 4) return false;
     const int width = canvas.right * (enhanced ? 2 : 1), height = canvas.bottom * (enhanced ? 2 : 1);
     std::vector<BYTE> source(static_cast<size_t>(width) * height);
     for (int y = 0; y < height; ++y)
@@ -102,7 +103,17 @@ static bool VerifySize(IUnknown* device, HWND hwnd, IUnknown* source, const Surf
     constexpr auto noPoint = static_cast<const POINT*>(nullptr);
     const POINT origin = {};
     Output output = {};
-    Surface target, readback;
+    // Use the same binding lifetime as PresentScaled. Binding just the
+    // backbuffer leaves shader and texture references live across Reset.
+    Surface target, readback, previous, depth;
+    D3DVIEWPORT9 viewport = {};
+    DWORD saved = 0;
+    const HRESULT depthResult = Call<GetDepthStencilSurface>(device, &depth.value);
+    if ((FAILED(depthResult) && depthResult != noDepthSurface) ||
+        FAILED(Call<GetRenderTarget>(device, &previous.value)) || !previous.value ||
+        FAILED(Call<GetViewport>(device, &viewport)) ||
+        FAILED(Call<CreateStateBlock>(device, D3DSBT_ALL, &saved)) || !saved)
+        return false;
     const UINT width = client.right;
     const UINT height = client.bottom;
     D3DLOCKED_RECT pixels = {};
@@ -115,7 +126,8 @@ static bool VerifySize(IUnknown* device, HWND hwnd, IUnknown* source, const Surf
     const auto method = prepared ? DrawFrame(calls, device, allowReconstruction ? source : nullptr, target.value,
         canvas, client, desc.format, output, 1)
         : ScaleMethod::None;
-    const bool restored = SUCCEEDED(Call<SetRenderTarget>(device, source, static_cast<IUnknown*>(nullptr)));
+    const HRESULT restore = RestoreClientFrame(calls, device, previous.value, depth.value, saved, viewport);
+    const bool restored = SUCCEEDED(Call<DeleteStateBlock>(device, saved)) && SUCCEEDED(restore);
     const auto expected = enhanced ? ScaleMethod::EdgeReconstruction
         : UsesCoverage(canvas, client) ? ScaleMethod::PixelCoverage : ScaleMethod::Point;
     bool valid = method == expected && restored &&
@@ -138,6 +150,11 @@ static bool FillSource(IUnknown* source, bool diagonal)
 {
     D3DLOCKED_RECT pixels = {};
     if (FAILED(Call<9>(source, &pixels, static_cast<const RECT*>(nullptr), DWORD{0}))) return false;
+    if (!pixels.pBits || pixels.Pitch < 640 * 4)
+    {
+        Call<10>(source);
+        return false;
+    }
     for (int y = 0; y < 480; ++y)
     {
         auto* row = reinterpret_cast<DWORD*>(static_cast<BYTE*>(pixels.pBits) + y * pixels.Pitch);
@@ -391,6 +408,9 @@ static bool VerifySession(IUnknown* device, HWND window, SwapChainParameters& pa
 
 int main()
 {
+#ifdef ARAD_OFFSCREEN
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+#endif
     const auto window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"ACT12 presentation test", WS_POPUP,
         0, 0, 640, 480, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     const auto runtime = LoadLibraryW(L"d3d8.dll");
@@ -429,8 +449,12 @@ int main()
     unsigned rejected = 0;
     for (unsigned cycle = 0; cycle < 8; ++cycle)
     {
-        // Simulate a resource owned by another component that has not
-        // yet closed its extra window or released its temporary target.
+        // Start with both real output chains active. A driver must never
+        // receive a Reset while a separate owner holds a default-pool
+        // resource. Simulate only the failed HRESULT at the driver boundary.
+        if (!PresentScaled(device.value, window, {0,0,640,480}, {0,0,800,600}, false) ||
+            !PresentScaled(device.value, window, {0,0,332,480}, {0,0,415,600}, true) ||
+            !game.chain || !chat.chain || !texture || !textureSurface) return 23;
         Surface busy;
         auto extra = parameters;
         const auto createResult = cycle % 2
@@ -439,7 +463,14 @@ int main()
                 D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &busy.value);
         if (FAILED(createResult) || !busy.value) return 15;
         auto attempt = parameters;
-        const HRESULT refused = ResetDevice(device.value, &attempt);
+        bool clean = false;
+        const HRESULT refused = ResetWith(device.value, &attempt, [&](void* object, SwapChainParameters*) {
+            clean = object == device.value && busy.value && !game.chain && !chat.chain &&
+                !texture && !textureSurface && !game.rowTexture && !chat.rowTexture &&
+                !game.rowSurface && !chat.rowSurface;
+            return lostDevice;
+        });
+        if (!clean || refused != lostDevice) return 24;
         if (FAILED(refused))
         {
             ++rejected;
@@ -463,7 +494,7 @@ int main()
             return 21;
         Release(source.value);
     }
-    std::printf("D3D8 rejected resets %u of 8, game and chat pixels recovered, refs stable at %lu\n", rejected, initial);
+    std::printf("Simulated reset refusals %u of 8, real D3D8 resets, game and chat pixels recovered, refs stable at %lu\n", rejected, initial);
     if (FAILED(Call<GetBackBuffer>(device.value, 0u, D3DBACKBUFFER_TYPE_MONO, &source.value)) ||
         !source.value || !FillSource(source.value, false)) return 22;
 #endif

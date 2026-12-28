@@ -1,6 +1,32 @@
 {
-  "version": "2.6.0-preview.93",
+  "version": "2.6.0-preview.94",
   "checkedOn": "2026-12-28, Windows 11",
+  "frameRestore20261228": {
+    "baseVersion": "2.6.0-preview.93",
+    "clientRuntimeSha256": "5565e75b19d15692f3850e185a64407e8c4b390bffc34c510c166de68c258f54",
+    "relaySha256": {
+      "trainer/lan_room.py": "ce590c92f11c1a5c69aede6186a3e7bdebbd9f621a74aecc26b343f72a2ff621"
+    },
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 357,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Exercised transient Direct3D 8 render target, state and viewport restore failures in both game and sidebar. Before the fix 30 of 54 cases failed per policy. After the fix all 108 cases and 30 persistent failure and loss checks passed. Checked the next frame marker, color, depth, bound texture, viewport, device references and edge-path constants.",
+      "Reproduced a bad pixel on the second enhanced pane after restoring application state. Uploading the five edge shader constants on each edge pass corrected the readback.",
+      "An offscreen stress test intentionally attempted Reset with resources still held. This caused intermittent driver access violations on retry, also reproduced in a standalone D3D8 program without game or wrapper. Releasing the resources before Reset passed 60 standalone cycles. The regression test now simulates only the rejected HRESULT, checks both panes released all temporary surfaces, then performs real resets and reads back the pixels. No exception suppression or timing workaround.",
+      "Both offscreen rendering policies exercised simulated reset failures and real resets, repeated device loss, pane changes, and reference checks. This does not establish the cause of every field report. No physical Windows 10, Windows 7, visible fullscreen or long gameplay test.",
+      "Reproduced premature guest removal during the final save. Verified closing a room during a delayed checkpoint, real LAN sockets with isolated save databases, inventory and database integrity."
+    ]
+  },
   "failedReset20261228": {
     "baseVersion": "2.6.0-preview.92",
     "clientRuntimeSha256": "1a70f672a28365e0485b593f452e13dc7216099f3bde534f8143688c196d078e",

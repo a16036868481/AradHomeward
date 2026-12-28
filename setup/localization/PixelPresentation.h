@@ -42,7 +42,8 @@ namespace AradPixelPresentation
         GetDepthStencilSurface = 33, BeginScene = 34, EndScene = 35, SetViewport = 40, GetViewport = 41,
         SetRenderState = 50, ApplyStateBlock = 54, DeleteStateBlock = 56, CreateStateBlock = 57,
         SetTexture = 61, SetTextureStageState = 63, DrawPrimitiveUP = 72,
-        SetVertexShader = 76, CreatePixelShader = 87, SetPixelShader = 88, GetPixelShader = 89, DeletePixelShader = 90
+        SetVertexShader = 76, CreatePixelShader = 87, SetPixelShader = 88, GetPixelShader = 89, DeletePixelShader = 90,
+        SetPixelShaderConstant = 91
     };
 
     struct SwapChainParameters
@@ -294,7 +295,8 @@ namespace AradPixelPresentation
         AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result));
     }
 
-    static HRESULT WINAPI ResetDevice(void* device, SwapChainParameters* parameters)
+    template <typename ResetCall>
+    static HRESULT ResetWith(void* device, SwapChainParameters* parameters, ResetCall reset)
     {
         const DeviceTransition transition;
         const PresentationScope exclusive;
@@ -307,7 +309,7 @@ namespace AradPixelPresentation
         AradClientExitTrace::Record(AradClientExitTrace::ResetBegin);
         const bool tracked = renderer == device;
         if (tracked) ClearSurfaces();
-        const HRESULT result = Call<Reset>(device, parameters);
+        const HRESULT result = reset(device, parameters);
         if (FAILED(result)) failedResetDevice = device;
         else if (ResetPending(device)) failedResetDevice = nullptr;
         if (tracked)
@@ -317,6 +319,11 @@ namespace AradPixelPresentation
         }
         AradClientExitTrace::Record(AradClientExitTrace::ResetEnd, static_cast<DWORD>(result));
         return result;
+    }
+
+    static HRESULT WINAPI ResetDevice(void* device, SwapChainParameters* parameters)
+    {
+        return ResetWith(device, parameters, Call<Reset, SwapChainParameters*>);
     }
 
     // The client's final release can itself be reached inside Present or
@@ -600,9 +607,19 @@ namespace AradPixelPresentation
             vertex(0, canvas.bottom, 0, client.bottom), vertex(canvas.right, canvas.bottom, client.right, client.bottom)};
         for (DWORD slot = 0; slot < 5; ++slot)
             if (!BindTexture(calls, device, slot, texture, D3DTEXF_POINT)) return false;
+        // Applying the client's state block between the game and chat
+        // passes can leave the GPU using stale c0..c4 even after rebinding
+        // this shader. Upload its five DEF values before each edge pass.
+        static_assert(edgePixelShader[1] == 0x51 && edgePixelShader[25] == 0x51 &&
+            edgePixelShader[26] == 0xa00f0004, "Expected the five leading edge shader constants");
+        DWORD constants[5][4];
+        for (unsigned i = 0; i < 5; ++i)
+            for (unsigned j = 0; j < 4; ++j)
+                constants[i][j] = edgePixelShader[3 + 6 * i + j];
         if (!BindTexture(calls, device, 5, edges.directions, D3DTEXF_POINT, D3DTADDRESS_WRAP) ||
             FAILED(calls.Run<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
             !SetRasterState(calls, device, client.right, client.bottom, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX6}, edges.shader) ||
+            FAILED(calls.Run<SetPixelShaderConstant>(device, DWORD{0}, static_cast<const void*>(constants), DWORD{5})) ||
             FAILED(calls.Run<BeginScene>(device)))
             return false;
         const HRESULT result = calls.Run<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, 2u,
@@ -657,12 +674,50 @@ namespace AradPixelPresentation
         bool restoreFailed = false;
     };
 
+    // Only retry work needed to give the client back its own drawing state.
+    // A memory error still disables the scaler after recovery. Do not allocate
+    // new resources here, and never send another state change after loss.
     template <size_t slot, typename... Args>
-    static HRESULT RestoreState(void* device, Args... args)
+    static HRESULT RestoreState(FrameCalls& calls, void* device, Args... args)
     {
-        const HRESULT result = Call<slot>(device, args...);
-        if (SUCCEEDED(result) || DeviceUnavailable(result) || LowMemory(result)) return result;
-        return Call<slot>(device, args...);
+        HRESULT result = E_FAIL;
+        for (unsigned i = 0; i < 3 && FAILED(result); ++i)
+        {
+            if (DeviceUnavailable(calls.error)) return calls.error;
+            result = calls.Run<slot>(device, args...);
+        }
+        return result;
+    }
+
+    static HRESULT RestoreClientFrame(FrameCalls& calls, void* device, IUnknown* color, IUnknown* depth,
+        DWORD saved, const D3DVIEWPORT9& viewport)
+    {
+        if (DeviceUnavailable(calls.error)) return calls.error;
+        HRESULT targets = calls.Run<SetRenderTarget>(device, color, depth);
+        // Reapplying the game bindings removes references to the temporary
+        // textures. Retry a rejected target after that change, while the
+        // original surfaces, state block and output chain are still alive.
+        HRESULT bindings = E_FAIL;
+        if (!DeviceUnavailable(calls.error)) bindings = calls.Run<ApplyStateBlock>(device, saved);
+        if (DeviceUnavailable(calls.error)) return calls.error;
+        if (FAILED(targets))
+        {
+            targets = calls.Run<SetRenderTarget>(device, color, depth);
+            if (DeviceUnavailable(calls.error)) return calls.error;
+            if (FAILED(targets))
+            {
+                // A driver can reject the pair. D3D8 accepts a color-only
+                // bind followed by a depth-only bind retaining that color.
+                targets = calls.Run<SetRenderTarget>(device, color, static_cast<IUnknown*>(nullptr));
+                if (SUCCEEDED(targets) && depth)
+                    targets = RestoreState<SetRenderTarget>(calls, device, static_cast<IUnknown*>(nullptr), depth);
+            }
+        }
+        if (FAILED(bindings)) bindings = RestoreState<ApplyStateBlock>(calls, device, saved);
+        // SetRenderTarget resets the viewport. It must be restored last.
+        const HRESULT view = RestoreState<SetViewport>(calls, device, &viewport);
+        if (DeviceUnavailable(calls.error)) return calls.error;
+        return FAILED(targets) ? targets : FAILED(bindings) ? bindings : view;
     }
 
     static PresentationResult PresentPixels(void* device, HWND window, const RECT& canvas, const RECT& client,
@@ -695,21 +750,11 @@ namespace AradPixelPresentation
             return {ScaleMethod::None, calls.Failure()};
         const auto method = DrawFrame(calls, device, source.value, target.value, canvas, client, description.format, output, now);
 
-        // Do not use a half-drawn frame. Always retire the state block, but
-        // stop sending state changes when a driver has already reported loss.
-        HRESULT lost = DeviceUnavailable(calls.error) ? calls.error : S_OK;
-        HRESULT restore = S_OK;
-        const auto remember = [&](HRESULT hr)
-        {
-            if (DeviceUnavailable(hr)) lost = hr;
-            if (FAILED(hr) && SUCCEEDED(restore)) restore = hr;
-        };
-        if (SUCCEEDED(lost)) remember(RestoreState<SetRenderTarget>(device, previous.value, depth.value));
-        if (SUCCEEDED(lost)) remember(RestoreState<ApplyStateBlock>(device, saved));
-        if (SUCCEEDED(lost)) remember(RestoreState<SetViewport>(device, &previousViewport));
-        remember(Call<DeleteStateBlock>(device, saved));
-        if (FAILED(lost)) return {ScaleMethod::None, lost, true};
+        const HRESULT restore = RestoreClientFrame(calls, device, previous.value, depth.value, saved, previousViewport);
+        const HRESULT retired = Call<DeleteStateBlock>(device, saved);
+        if (DeviceUnavailable(retired)) return {ScaleMethod::None, retired, true};
         if (FAILED(restore)) return {ScaleMethod::None, restore, true};
+        if (FAILED(retired)) return {ScaleMethod::None, retired, true};
         if (method == ScaleMethod::None || calls.Fatal()) return {ScaleMethod::None, calls.Failure()};
         const HRESULT result = Call<swapChainPresent>(output.chain, noRect, noRect, HWND{}, noDirty);
         return {SUCCEEDED(result) ? method : ScaleMethod::None, result};

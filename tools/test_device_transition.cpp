@@ -61,10 +61,11 @@ static bool VerifyRestoreRetry()
     void* methods[ApplyStateBlock + 1] = {};
     methods[ApplyStateBlock] = reinterpret_cast<void*>(&ApplySavedState);
     void** device = methods;
-    if (RestoreState<ApplyStateBlock>(&device, DWORD{1}) != S_OK || restoreCalls != 2) return false;
+    FrameCalls restore;
+    if (RestoreState<ApplyStateBlock>(restore, &device, DWORD{1}) != S_OK || restoreCalls != 2) return false;
     restoreCalls = 0;
     restoreFailure = deviceLost;
-    return RestoreState<ApplyStateBlock>(&device, DWORD{1}) == deviceLost && restoreCalls == 1;
+    return RestoreState<ApplyStateBlock>(restore, &device, DWORD{1}) == deviceLost && restoreCalls == 1;
 }
 
 int main()
@@ -86,11 +87,25 @@ int main()
     const auto window = CreateWindowExW(WS_EX_NOACTIVATE, L"STATIC", L"ACT12 presentation reentry test",
         WS_POPUP, 0, 0, 800, 600, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!window) return 2;
+#ifndef ARAD_OFFSCREEN
     ShowWindow(window, SW_SHOWNOACTIVATE);
+#else
+    if (IsWindowVisible(window)) return 5;
+#endif
     AradWindowInput::gameWindow = window;
     AradWindowInput::pixelPresentationAvailable = true;
     nestedPresentReturned = false;
+#ifdef ARAD_OFFSCREEN
+    HRESULT scaled = S_OK;
+    {
+        const AradPixelPresentation::PresentationScope frame;
+        if (!frame.entered || AradPixelPresentation::PresentScaled(&device, window, {0,0,640,480}, {0,0,800,600}, false, &scaled))
+            return 6;
+    }
+    AradPixelPresentation::ClearDevice(&device);
+#else
     const auto scaled = AradWindowInput::PresentFullFrame(&device, nullptr, nullptr, nullptr, nullptr);
+#endif
     DestroyWindow(window);
     if (!VerifyRasterFailure())
     {

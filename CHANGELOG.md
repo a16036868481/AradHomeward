@@ -1,5 +1,15 @@
 # Changes
 
+## v2.6.0-preview.94 · 2026-12-28
+
+- Retry interrupted restoration of the game and chat render targets, texture bindings and viewport. Stop retrying when the device becomes unavailable. Refresh edge shader constants before drawing each enhanced pane.
+- Keep the guest's final save transfer available while the host closes a room and a local checkpoint is still being written. The existing close deadline still applies.
+- Tested both rendering policies offscreen on Windows 11. Long gameplay sessions and Windows 10/7 hardware remain unverified. Save formats are unchanged.
+
+- 修复画面缩放后偶发的绘制状态恢复失败，降低闪屏、背景变黑和异常退出风险。修正高清模式下聊天栏边缘颜色异常。
+- 修复房主关房时，来宾仍在写存档导致最后一次保存确认丢失的问题，保留关房超时限制。
+- 两种渲染方式均在 Windows 11 上完成离屏测试，未在 Windows 10 或 Windows 7 实机上验证长时间游戏。存档格式不变。
+
 ## v2.6.0-preview.93 · 2026-12-28
 
 - If Direct3D 8 cannot reset the display, stop submitting both game and chat frames until a reset succeeds. This includes fullscreen, native size and fallback rendering. Defer final device release until an active reset or frame finishes.

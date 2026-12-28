@@ -223,6 +223,7 @@ class RoomGuest:
         self.account_id = None
         self.trainer_lock = asyncio.Lock()
         self.finishing = False
+        self.close_requested = False
         self.scene_writer = self.scene_owner = None
         self.scene = ''
 
@@ -353,6 +354,7 @@ class RoomHost:
             if not guest.control_writer.is_closing():
                 with suppress(OSError, RuntimeError):
                     guest.control_writer.write(SAVE_CLOSE)
+                    guest.close_requested = True
         with suppress(asyncio.TimeoutError):
             await asyncio.wait_for(asyncio.gather(*(guest.save_finished.wait() for guest in portable)), SAVE_TIMEOUT)
 
@@ -450,7 +452,15 @@ class RoomHost:
                                          'tcp': sorted(tcp), 'udp': sorted(udp), 'heartbeat': heartbeat,
                                          'inputScene': guest.scene_writer is not None, 'trainerItems': bool(guest.account_id)})
             if heartbeat:
-                await self.monitor_guest(reader, writer)
+                try:
+                    await self.monitor_guest(reader, writer)
+                except asyncio.TimeoutError:
+                    # SAVE_CLOSE pauses pings while a guest finishes its local
+                    # checkpoint. Keep its ticket valid for the final transfer.
+                    # close() still enforces the shared SAVE_TIMEOUT deadline.
+                    if not (self.closing and guest.close_requested and not writer.is_closing()):
+                        raise
+                    await asyncio.wait_for(guest.save_finished.wait(), SAVE_TIMEOUT)
             else:
                 await reader.read(1)
         finally:
