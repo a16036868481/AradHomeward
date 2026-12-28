@@ -31,6 +31,7 @@ struct Probe
     unsigned ends = 0;
     bool delivered = false;
     bool splitDepth = false;
+    bool setup = false;
 };
 
 template <size_t slot, typename... Args>
@@ -47,6 +48,19 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
     {
         if (p->lost && !p->canResume) return p->error;
         p->lost = false;
+    }
+    if (p->setup && p->failSlot == slot && p->remaining)
+    {
+        --p->remaining;
+        p->lost = true;
+        return p->error;
+    }
+    if constexpr (slot == 53)
+    {
+        if (p->lost) ++p->callsAfterLoss;
+        const auto hr = Call<slot>(p->real, args...);
+        if (SUCCEEDED(hr)) p->token = *std::get<0>(std::tie(args...));
+        return hr;
     }
     if constexpr (slot == CreateStateBlock)
     {
@@ -69,8 +83,10 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
     }
     else if (p->lost) ++p->callsAfterLoss;
     if constexpr (slot == EndScene) ++p->ends;
-    if (p->failSlot == slot && (p->restoring || slot == BeginScene || slot == DrawPrimitiveUP ||
-        slot == EndScene || slot == CopyRects || slot == CreateTexture || slot == CreatePixelShader))
+    // Exercise either the old immediate draw or the cached pane geometry.
+    const bool draw = p->failSlot == DrawPrimitiveUP && slot == 70;
+    if ((p->failSlot == slot || draw) && (draw || (p->restoring || slot == BeginScene || slot == DrawPrimitiveUP ||
+        slot == EndScene || slot == CopyRects || slot == CreateTexture || slot == CreatePixelShader)))
     {
         if (++p->attempts > p->skip && p->remaining)
         {
@@ -107,6 +123,8 @@ static void Configure()
     slots[EndScene] = reinterpret_cast<void*>(&Forward<EndScene>);
     ROUTE(CreateAdditionalSwapChain, SwapChainParameters*, U*);
     ROUTE(GetBackBuffer, UINT, D3DBACKBUFFER_TYPE, U*);
+    ROUTE(23, UINT, D, D, D3DPOOL, U*);
+    ROUTE(70, D3DPRIMITIVETYPE, UINT, UINT);
     ROUTE(CreateTexture, UINT, UINT, UINT, D, D3DFORMAT, D3DPOOL, U*);
     ROUTE(CopyRects, U, const RECT*, UINT, U, const POINT*);
     ROUTE(SetRenderTarget, U, U);
@@ -115,6 +133,9 @@ static void Configure()
     ROUTE(SetViewport, const D3DVIEWPORT9*);
     ROUTE(GetViewport, D3DVIEWPORT9*);
     ROUTE(SetRenderState, D3DRENDERSTATETYPE, D);
+    slots[52] = reinterpret_cast<void*>(&Forward<52>);
+    ROUTE(53, D*);
+    ROUTE(55, D);
     ROUTE(ApplyStateBlock, D);
     ROUTE(DeleteStateBlock, D);
     ROUTE(CreateStateBlock, D3DSTATEBLOCKTYPE, D*);
@@ -123,6 +144,10 @@ static void Configure()
     ROUTE(SetTextureStageState, D, D, D);
     ROUTE(DrawPrimitiveUP, D3DPRIMITIVETYPE, UINT, const void*, UINT);
     ROUTE(SetVertexShader, D);
+    ROUTE(83, UINT, U, UINT);
+    ROUTE(84, UINT, U*, UINT*);
+    ROUTE(85, U, UINT);
+    ROUTE(86, U*, UINT*);
     ROUTE(CreatePixelShader, const DWORD*, D*);
     ROUTE(SetPixelShader, D);
     ROUTE(GetPixelShader, D*);
@@ -200,6 +225,8 @@ static bool SolidTexture(IUnknown* source, unsigned size, DWORD color)
 // Draw immediately, without repairing any device bindings in the test.
 // A successful Present alone does not prove that the right texture reached
 // the new surface. Read one pixel from the intended destination.
+static bool CheckSample(IUnknown*, IUnknown*, D3DFORMAT, DWORD);
+
 static bool RoomPixels(IUnknown* device, IUnknown* target, D3DFORMAT format, DWORD color)
 {
     const Vertex quad[] = {{40,40,0.5f,1,0,0},{160,40,0.5f,1,1,0},
@@ -208,6 +235,11 @@ static bool RoomPixels(IUnknown* device, IUnknown* target, D3DFORMAT format, DWO
     const auto draw = Call<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, 2u,
                                             static_cast<const void*>(quad), UINT{sizeof(Vertex)});
     if (FAILED(Call<EndScene>(device)) || FAILED(draw)) return false;
+    return CheckSample(device, target, format, color);
+}
+
+static bool CheckSample(IUnknown* device, IUnknown* target, D3DFORMAT format, DWORD color)
+{
     Surface pixel;
     const RECT sample{85,105,86,106};
     const POINT origin{};
@@ -217,6 +249,246 @@ static bool RoomPixels(IUnknown* device, IUnknown* target, D3DFORMAT format, DWO
         FAILED(Call<9>(pixel.value, &lock, static_cast<const RECT*>(nullptr), DWORD{D3DLOCK_READONLY}))) return false;
     const bool match = lock.pBits && !((*static_cast<DWORD*>(lock.pBits) ^ color) & 0xffffff);
     return SUCCEEDED(Call<10>(pixel.value)) && match;
+}
+
+// Draw a layered background through a client vertex/index buffer. Changing
+// the stream and its stride, the index offset or a secondary texture between
+// loss and the next Present must not resurrect the previous room.
+static bool WriteBuffer(IUnknown* buffer, const void* data, UINT size)
+{
+    BYTE* dst = nullptr;
+    if (FAILED(Call<11>(buffer, 0u, size, &dst, DWORD{0})) || !dst) return false;
+    std::memcpy(dst, data, size);
+    return SUCCEEDED(Call<12>(buffer));
+}
+
+static bool RunLayers(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned count = 0, staleStreams = 0, staleIndices = 0, staleLayers = 0, badPixels = 0;
+    constexpr DWORD before = 0xff000000, after = 0xff43b77d;
+    constexpr DWORD fvf = D3DFVF_XYZRHW | D3DFVF_TEX1;
+    constexpr UINT stride = sizeof(Vertex);
+    const Vertex mesh[] = {{240,280,0.5f,1,0,0}, {40,40,0.5f,1,0,0},{160,40,0.5f,1,1,0},
+                           {40,180,0.5f,1,0,1},{160,180,0.5f,1,1,1}, {240,280,0.5f,1,1,1}};
+    const WORD indices[] = {0,1,2,3};
+    // All old combinations are safe to draw but leave the sample black.
+    struct OtherVertex { Vertex v; DWORD extra; };
+    OtherVertex shifted[ARRAYSIZE(mesh)]{};
+    for (UINT i = 0; i < ARRAYSIZE(mesh); ++i)
+    {
+        shifted[i].v = mesh[i];
+        shifted[i].v.x += 182;
+    }
+    const WORD blank[] = {0,0,0,0};
+    enum Change { Layer, Vertices, Indices, All };
+    for (auto change : {Layer, Vertices, Indices, All})
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (auto slot : {BeginScene, DrawPrimitiveUP, EndScene, SetRenderTarget, ApplyStateBlock, SetViewport})
+    for (bool smaller : {false, true})
+    {
+        {
+            Surface back, depth, next, surface, old, fresh, vb, ib, oldVB, oldIB, stream, index, layer;
+            FrameCalls calls;
+            IUnknown* none = nullptr;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<GetDepthStencilSurface>(device, &depth.value)) || !depth.value ||
+                !CreateTargetTexture(calls, device, 256u, initial.format, next.value, surface.value) ||
+                FAILED(Call<23>(device, UINT{sizeof(mesh)}, DWORD{0}, fvf, D3DPOOL_MANAGED, &vb.value)) ||
+                FAILED(Call<24>(device, UINT{sizeof(indices)}, DWORD{0}, D3DFMT_INDEX16, D3DPOOL_MANAGED, &ib.value)) ||
+                FAILED(Call<23>(device, UINT{sizeof(shifted)}, DWORD{0}, fvf, D3DPOOL_MANAGED, &oldVB.value)) ||
+                FAILED(Call<24>(device, UINT{sizeof(blank)}, DWORD{0}, D3DFMT_INDEX16, D3DPOOL_MANAGED, &oldIB.value)) ||
+                !oldVB.value || !oldIB.value || !WriteBuffer(oldVB.value, shifted, sizeof(shifted)) ||
+                !WriteBuffer(oldIB.value, blank, sizeof(blank)) ||
+                !vb.value || !ib.value || !WriteBuffer(vb.value, mesh, sizeof(mesh)) ||
+                !WriteBuffer(ib.value, indices, sizeof(indices)) ||
+                FAILED(Call<CreateTexture>(device, 32u, 32u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &old.value)) || !old.value || !SolidTexture(old.value, 32, before) ||
+                FAILED(Call<CreateTexture>(device, 16u, 16u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &fresh.value)) || !fresh.value || !SolidTexture(fresh.value, 16, after) ||
+                FAILED(Call<SetTexture>(device, 0u, old.value)) ||
+                FAILED(Call<SetTexture>(device, 1u, change == Layer || change == All ? old.value : fresh.value)) ||
+                FAILED(Call<83>(device, 0u, change == Vertices || change == All ? oldVB.value : vb.value,
+                    change == Vertices || change == All ? UINT{sizeof(OtherVertex)} : stride)) ||
+                FAILED(Call<85>(device, change == Indices || change == All ? oldIB.value : ib.value,
+                    change == Indices || change == All ? 0u : 1u)) ||
+                FAILED(Call<SetVertexShader>(device, fvf)) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_CULLMODE, DWORD{D3DCULL_NONE})) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_ZENABLE, DWORD{0})) ||
+                FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLOROP, D3DTOP_SELECTARG1)) ||
+                FAILED(Call<SetTextureStageState>(device, 1u, D3DTSS_TEXCOORDINDEX, DWORD{0})) ||
+                FAILED(Call<SetTextureStageState>(device, 1u, D3DTSS_COLORARG1, DWORD{D3DTA_TEXTURE})) ||
+                FAILED(Call<SetTextureStageState>(device, 1u, D3DTSS_COLOROP, D3DTOP_SELECTARG1))) return false;
+            Probe p{slots, device, back.value, slot, error, 1};
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            p.canResume = true;
+            IUnknown* target = smaller ? surface.value : back.value;
+            if (FAILED(Call<SetRenderTarget>(device, target, smaller ? none : depth.value)) ||
+                ((change == Layer || change == All) && FAILED(Call<SetTexture>(device, 1u, fresh.value))) ||
+                ((change == Vertices || change == All) && FAILED(Call<83>(device, 0u, vb.value, stride))) ||
+                ((change == Indices || change == All) && FAILED(Call<85>(device, ib.value, 1u))) ||
+                PresentationBlocked(&p) || interrupted.state || p.retired != 1 || p.callsAfterLoss) return false;
+            UINT gotStride = 0, base = 0;
+            if (FAILED(Call<84>(device, 0u, &stream.value, &gotStride)) ||
+                FAILED(Call<86>(device, &index.value, &base)) ||
+                FAILED(Call<GetTexture>(device, 1u, &layer.value))) return false;
+            const bool vertices = stream.value == vb.value && gotStride == stride;
+            const bool indexed = index.value == ib.value && base == 1;
+            if (!vertices) ++staleStreams;
+            if (!indexed) ++staleIndices;
+            if (layer.value != fresh.value) ++staleLayers;
+            if (FAILED(Call<36>(device, 0u, static_cast<const RECT*>(nullptr), DWORD{D3DCLEAR_TARGET},
+                    before, 1.0f, DWORD{0})) || FAILED(Call<BeginScene>(device))) return false;
+            if (!(vertices || (stream.value == oldVB.value && gotStride == sizeof(OtherVertex))) ||
+                !(indexed || (index.value == oldIB.value && !base))) return false;
+            if (FAILED(Call<71>(device, D3DPT_TRIANGLESTRIP, 0u, 4u, 0u, 2u))) return false;
+            if (FAILED(Call<EndScene>(device))) return false;
+            if (!CheckSample(device, target, initial.format, after)) ++badPixels;
+            if (FAILED(Call<SetRenderTarget>(device, back.value, depth.value)) ||
+                FAILED(Call<83>(device, 0u, none, 0u)) || FAILED(Call<85>(device, none, 0u)) ||
+                FAILED(Call<SetTexture>(device, 0u, none)) || FAILED(Call<SetTexture>(device, 1u, none))) return false;
+            ClearDevice(&p);
+        }
+        auto params = initial;
+        if (FAILED(Call<Reset>(device, &params))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++count;
+    }
+    std::printf("Layers: %u cases, %u stale streams, %u stale indices, %u stale layers, %u wrong pixels\n",
+        count, staleStreams, staleIndices, staleLayers, badPixels);
+    return count == 192 && !staleStreams && !staleIndices && !staleLayers && !badPixels;
+}
+
+// Interrupt a binding read or write, then reuse the buffer, change only
+// its interpretation, detach the layer, or tear the device down.
+static bool RunLayerRetries(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned count = 0, stale = 0;
+    for (bool side : {false, true})
+    for (size_t slot : {60u, 84u, 61u, 83u, 54u, 40u})
+    for (unsigned action = 0; action < 6; ++action)
+    {
+        Probe p{slots, device, nullptr, ApplyStateBlock, lostDevice, 1};
+        {
+            Surface back, layer, vb, ib, alt, buffer, index, current;
+            IUnknown* none = nullptr;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<23>(device, 1024u, DWORD{0}, DWORD{0}, D3DPOOL_MANAGED, &vb.value)) ||
+                FAILED(Call<23>(device, 1024u, DWORD{0}, DWORD{0}, D3DPOOL_MANAGED, &alt.value)) ||
+                FAILED(Call<24>(device, 64u, DWORD{0}, D3DFMT_INDEX16, D3DPOOL_MANAGED, &ib.value)) ||
+                FAILED(Call<CreateTexture>(device, 16u, 16u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &layer.value)) || !layer.value || !vb.value || !ib.value || !alt.value)
+                return false;
+            if (FAILED(Call<83>(device, 0u, vb.value, 24u))) return false;
+            p.mainTarget = back.value;
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != lostDevice ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            AradPixelPresentation::CloseWindow(side);
+            if (FAILED(Call<SetTexture>(device, 1u, layer.value)) ||
+                (slot != 83 && FAILED(Call<83>(device, 0u, vb.value, 24u))) ||
+                FAILED(Call<85>(device, ib.value, 1u))) return false;
+            p.failSlot = slot;
+            p.remaining = 1;
+            p.attempts = 0;
+            p.canResume = true;
+            if (!PresentationBlocked(&p) || p.remaining || p.retired || p.callsAfterLoss) return false;
+            p.canResume = false;
+            if (!PresentationBlocked(&p) || p.retired || p.callsAfterLoss) return false;
+            if (action < 4)
+            {
+                p.canResume = true;
+                const bool clear = action == 3;
+                auto stream = clear ? none : action == 1 ? alt.value : vb.value;
+                auto ibuf = clear ? none : ib.value;
+                auto image = clear ? none : layer.value;
+                const UINT stride = clear ? 0 : action == 2 ? 32 : 24;
+                const UINT offset = clear ? 0 : action == 2 ? 3 : 1;
+                if (action && (FAILED(Call<83>(device, 0u, stream, stride)) ||
+                    FAILED(Call<85>(device, ibuf, offset)) || FAILED(Call<SetTexture>(device, 1u, image)))) return false;
+                UINT actual = 0, base = 0;
+                if (PresentationBlocked(&p) || interrupted.state || pendingRetirement || p.retired != 1 ||
+                    p.token || p.nativeCalls || p.callsAfterLoss || FAILED(Call<84>(device, 0u, &buffer.value, &actual)) ||
+                    FAILED(Call<86>(device, &index.value, &base)) || FAILED(Call<GetTexture>(device, 1u, &current.value)))
+                    return false;
+                if (buffer.value != stream || index.value != ibuf || current.value != image ||
+                    (!clear && (actual != stride || base != offset))) ++stale;
+                if (FAILED(Call<83>(device, 0u, none, 0u)) || FAILED(Call<85>(device, none, 0u)) ||
+                    FAILED(Call<SetTexture>(device, 1u, none)) || !Marker(device, back.value)) return false;
+                ClearDevice(&p);
+            }
+        }
+        if (action == 5)
+        {
+            device->AddRef();
+            ReleaseDevice(reinterpret_cast<IUnknown*>(&p));
+        }
+        auto params = initial;
+        if (FAILED(ResetWith(&p, &params, [&](void*, SwapChainParameters* x)
+        {
+            const auto hr = Call<Reset>(device, x);
+            if (SUCCEEDED(hr)) p.lost = false;
+            return hr;
+        })) || renderer || p.retired != 1 || p.token || interrupted.state || p.callsAfterLoss) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++count;
+    }
+    std::printf("Layer retries: %u cases, %u stale bindings\n", count, stale);
+    return count == 72 && !stale;
+}
+
+// Fail before the first draw, including in the middle of recording the
+// render-state mask. Prove that the driver is out of record mode after
+// either a cooperative retry or a real reset, and every token is retired.
+static bool RunPipelineLoss(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned count = 0;
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (size_t slot : {52u, 53u, 55u, 50u, 63u, 84u, 60u, 23u, 83u, 61u})
+    for (bool reset : {false, true})
+    {
+        Probe p{slots, device, nullptr, slot, error, 1};
+        p.setup = true;
+        const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+        HRESULT status = S_OK;
+        if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+            !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+        AradPixelPresentation::CloseWindow(side);
+        if (!reset)
+        {
+            p.canResume = true;
+            if (slot == 50 || slot == 63 || slot == 53)
+            {
+                p.failSlot = 53;
+                p.remaining = 1;
+                if (!PresentationBlocked(&p) || p.remaining || p.retired || p.callsAfterLoss) return false;
+            }
+            if (PresentationBlocked(&p) || p.token || p.callsAfterLoss || p.nativeCalls || interrupted.state ||
+                pendingRetirement || rendererLost || !PresentScaled(&p, window, canvas, size, side)) return false;
+        }
+        auto params = initial;
+        if (FAILED(ResetWith(&p, &params, [&](void*, SwapChainParameters* x)
+        {
+            const auto hr = Call<Reset>(device, x);
+            if (SUCCEEDED(hr)) p.lost = false;
+            return hr;
+        })) || renderer || p.token || interrupted.state || p.callsAfterLoss) return false;
+        DWORD token = 0;
+        if (FAILED(Call<52>(device)) || FAILED(Call<53>(device, &token)) || !token ||
+            FAILED(Call<DeleteStateBlock>(device, token))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++count;
+    }
+    std::printf("Pipeline loss: %u cases, no open recordings or pending tokens\n", count);
+    return count == 80;
 }
 
 // A device can become cooperative between frames. The game has already
@@ -314,6 +586,9 @@ static bool RunRoomRetries(IUnknown* device, HWND window, const SwapChainParamet
                 !CreateTargetTexture(calls, device, 128u, initial.format, second.value, two.value) ||
                 FAILED(Call<CreateTexture>(device, 16u, 16u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
                     D3DPOOL_MANAGED, &fresh.value)) || !fresh.value) return false;
+            // If a new texture is already bound, recovery must not write to
+            // that slot. Exercise the setter failure on a genuine pending bind.
+            if (slot == SetTexture && FAILED(Call<SetTexture>(device, 0u, fresh.value))) return false;
             p.mainTarget = back.value;
             const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
             HRESULT status = S_OK;
@@ -323,7 +598,8 @@ static bool RunRoomRetries(IUnknown* device, HWND window, const SwapChainParamet
             D3DVIEWPORT9 view{2,3,235,370,0.1f,0.9f}, actual{};
             IUnknown* none = nullptr;
             if (FAILED(Call<SetRenderTarget>(device, one.value, none)) ||
-                FAILED(Call<SetViewport>(device, &view)) || FAILED(Call<SetTexture>(device, 0u, fresh.value))) return false;
+                FAILED(Call<SetViewport>(device, &view)) ||
+                (slot != SetTexture && FAILED(Call<SetTexture>(device, 0u, fresh.value)))) return false;
             p.failSlot = slot;
             p.remaining = 1;
             p.attempts = 0;
@@ -980,6 +1256,9 @@ int main()
     SwapChainParameters initial = {640,480,D3DFMT_X8R8G8B8,1,D3DMULTISAMPLE_NONE,D3DSWAPEFFECT_COPY,
         window,TRUE,TRUE,D3DFMT_D16,1,0,0};
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &initial, &device.value))) return 3;
+    if (!RunLayers(device.value, window, initial)) return 21;
+    if (!RunLayerRetries(device.value, window, initial)) return 22;
+    if (!RunPipelineLoss(device.value, window, initial)) return 23;
     if (!RunNextRoom(device.value, window, initial)) return 18;
     if (!RunRoomRetries(device.value, window, initial)) return 19;
     if (!RunSplitDepth(device.value, window, initial)) return 20;

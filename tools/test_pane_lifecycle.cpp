@@ -135,12 +135,16 @@ int main()
     textureSurface = dummy();
     ++held;
     const auto second = PendingTargets(chat, canvas, size, 0);
-    Check(first == 4ull * (664 * 960 + textureWidth * textureHeight) &&
-        second == 4ull * 664 * 960 && !PendingTargets(game, canvas, size, 0) &&
-        PendingTargets(chat, canvas, resized, 0) > 4ull * 830 * 1200,
+    const auto scratch = 4ull * 1024 * textureHeight + 4ull * (830 + 1200 + 4) * sizeof(Vertex);
+    Check(first == 4ull * (664 * 960 + textureWidth * textureHeight) + 256 &&
+        second == 4ull * 664 * 960 + 256 && !PendingTargets(game, canvas, size, 0) &&
+        PendingTargets(chat, canvas, resized, 0) == 4ull * 830 * 1200 + 256 + scratch,
         "count shared resources once and include fractional scratch targets");
+    game.geometry[0] = dummy();
+    game.geometry[1] = dummy();
+    held += 2;
     ClearDevice(&device);
-    Check(!held, "no outstanding pane references");
+    Check(!held && !game.geometry[0] && !game.geometry[1], "no outstanding pane references");
     DestroyWindow(sidebar);
     DestroyWindow(mainPane);
     return failures ? 1 : 0;

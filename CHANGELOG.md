@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.107 · 2026-12-29
+
+- Keep the game's new geometry, indices and texture layers when scaling resumes after a display interruption. This addresses a cause of missing backgrounds, flicker and incorrect overlays.
+- Reuse scaling buffers, account for them in the memory budget and release them with the game or chat pane.
+- Verified on Windows 11 with offscreen Direct3D 8 rendering and injected failures. Native Windows 10 and long gameplay sessions remain unverified.
+
+修复显示中断恢复时可能丢失新画面图层、导致背景变黑或闪烁的问题。复用缩放缓冲，在窗口关闭和设备重置时释放。保留原有显示设置、玩法与存档。
+
 ## v2.6.0-preview.106 · 2026-12-29
 
 - Keep the next room's background and drawing area when the display drops out during scaling. Restore blending, depth and shader settings for the game and chat window.
