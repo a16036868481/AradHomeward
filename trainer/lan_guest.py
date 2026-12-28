@@ -303,6 +303,10 @@ class GuestConnection:
                         if receipt.get('saved') != digest:
                             raise SaveError('lan_save_invalid')
             if final:
+                # Only a matching receipt proves the host committed this
+                # checkpoint. Older hosts still need the recovery visit.
+                if reply.get('receipt') is True:
+                    await to_thread(self.home_save.finish)
                 self.final_saved = True
         except RoomError as error:
             if str(error) in ('lan_save_conflict', 'lan_save_changed'):

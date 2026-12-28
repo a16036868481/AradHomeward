@@ -120,8 +120,11 @@ class PortableCharacterTests(unittest.TestCase):
         with self.host.connect() as db:
             db.execute('UPDATE characters SET gold=200 WHERE character_id=?', (visitor.character,))
         returning = HomeSave(self.guest, self.source)
-        self.assertEqual(self.arrive(returning).export()['character']['gold'], 200)
-        returning.apply(visitor.export())
+        resumed = self.arrive(returning)
+        self.assertEqual(resumed.export()['character']['gold'], 200)
+        with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
+            visitor.export()
+        returning.apply(resumed.export())
         self.assertEqual(self.arrive(HomeSave(self.guest, self.source)).export()['character']['gold'], 200)
 
     def test_local_edit_prevents_an_old_room_from_overwriting_it(self):

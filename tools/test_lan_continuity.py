@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'trainer'))
 import test_lan_room as network
 import test_lan_save as saves
 import lan_guest
+import lan_save
 import lan_room
 import test_account_vault as storage
 import account_vault as vault
@@ -34,6 +35,27 @@ class SaveOwnershipTests(unittest.TestCase):
         with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
             self.f.home.apply(stale)
         newer.apply(host.export())
+
+    def test_delayed_final_receipt_cannot_retire_new_home_writer(self):
+        newer = HomeSave(self.f.guest, self.f.source)
+        resumed = self.f.arrive(newer)
+        with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
+            self.f.home.finish()
+        newer.apply(resumed.export())
+        newer.verify()
+
+    def test_host_rejects_old_ack_after_reconnect_to_same_visit(self):
+        pending = snapshot_hash(self.remote.export())
+        newer = self.f.arrive(HomeSave(self.f.guest, self.f.source))
+        self.assertEqual(newer.visit, self.remote.visit)
+        with self.f.host.connect() as db:
+            db.execute('UPDATE characters SET gold=515 WHERE character_id=?', (newer.character,))
+        current = snapshot_hash(newer.export())
+        newer.acknowledge(current)
+        with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
+            self.remote.acknowledge(pending)
+        with self.f.host.connect() as db:
+            self.assertEqual(preference(db, newer.key)['received'], current)
 
     def test_reseed_rejects_previous_visit_export(self):
         with self.f.guest.connect() as db:
@@ -213,6 +235,33 @@ class SlowRoomTests(RoomFixture):
 
 
 class RoomCheckpointTests(RoomFixture):
+    async def test_confirmed_exit_does_not_import_older_host_backup(self):
+        # Simulate restoring the host to the last checkpoint before the final reward.
+        self.set_host_gold(513)
+        self.assertIsNone(await self.guest.checkpoint())
+        with self.f.host.connect() as db:
+            earlier = preference(db, self.host.portable.key)
+        self.set_host_gold(811)
+        self.assertIsNone(await self.guest.checkpoint(final=True))
+        self.set_host_gold(513)
+        with self.f.host.connect() as db:
+            lan_save.save_preference(db, self.host.portable.key, earlier)
+        returning = HomeSave(self.f.guest, self.f.source)
+        recovered = self.f.arrive(returning)
+        returning.apply(recovered.export())
+        with self.f.guest.connect() as db:
+            self.assertEqual(snapshot(db, self.f.source)['character']['gold'], 811)
+        self.assertNotEqual(recovered.visit, self.host.portable.visit)
+
+    async def test_unconfirmed_final_preserves_recovery_visit(self):
+        self.set_host_gold(717)
+        with patch.object(self.host.portable, 'acknowledge', side_effect=sqlite3.OperationalError('busy')):
+            self.assertEqual(await self.guest.checkpoint(final=True), 'lan_save_pending')
+        self.set_host_gold(819)
+        recovered = self.f.arrive(HomeSave(self.f.guest, self.f.source))
+        self.assertEqual(recovered.visit, self.host.portable.visit)
+        self.assertEqual(recovered.export()['character']['gold'], 819)
+
     async def test_unchanged_final_cannot_ack_local_edit(self):
         self.assertIsNone(await self.guest.checkpoint())
         with self.f.guest.connect() as db:
@@ -320,6 +369,7 @@ class RoomCheckpointTests(RoomFixture):
             self.assertIsNone(await self.guest.checkpoint(final=True))
         await asyncio.wait_for(self.host.save_received.wait(), 2)
         self.assertTrue(self.guest.final_saved)
+        self.f.home.verify()
 
 
 class SharedStorageTests(unittest.TestCase):
@@ -374,6 +424,29 @@ class SharedStorageTests(unittest.TestCase):
         record['pet'] = {}
         with self.v.store.connect() as db, self.assertRaises(vault.VaultError):
             vault.restore_vault(db, 1, self.state)
+
+    def test_pet_progress_cannot_silently_reset_on_shared_withdrawal(self):
+        with self.v.store.connect() as db:
+            db.execute('ALTER TABLE character_creatures ADD experience INTEGER NOT NULL DEFAULT 0')
+            db.execute("ALTER TABLE character_creatures ADD name TEXT NOT NULL DEFAULT ''")
+            db.execute('ALTER TABLE character_creatures ADD no_charge INTEGER NOT NULL DEFAULT 0')
+            uid = db.execute("INSERT INTO character_creatures(character_id,item_key,level,stomach,"
+                             "experience,name,no_charge) VALUES(1,1003,21,46.5,893,'Pip',1)").lastrowid
+        self.v.store_item(1, 7, 9, 1003, pet=uid)
+        self.v.move(1, 1, 7, 9, 1003, 1, 2, 1)
+        with self.v.store.connect() as db:
+            current = vault.portable_vault(db, 1)
+            for field in ('experience', 'name', 'no_charge'):
+                incomplete = vault.portable_vault(db, 1)
+                del incomplete['slots'][1][1]['pet'][field]
+                with self.subTest(field=field), self.assertRaises(vault.VaultError):
+                    vault.restore_vault(db, 1, incomplete)
+            self.assertEqual(vault.portable_vault(db, 1), current)
+            vault.restore_vault(db, 1, current)
+        self.v.move(1, 2, 2, 1, 1003, 1, 7, 10)
+        with self.v.store.connect() as db:
+            self.assertEqual(tuple(db.execute('SELECT experience,name,no_charge FROM character_creatures '
+                                              'WHERE character_id=2').fetchone()), (893, 'Pip', 1))
 
     def test_wrong_section_and_cross_section_placement_rejected(self):
         record = self.state['slots'][0][1]

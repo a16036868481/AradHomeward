@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.102 · 2026-12-29
+
+- Start a fresh visit after the host confirms a normal exit. Restoring an older host backup can no longer replay that completed visit over the guest's local save. Keep interrupted visits recoverable.
+- Reject delayed save confirmations from a previous connection. Preserve the existing warehouse if a room snapshot omits pet experience, name or charging status.
+- Tested with isolated databases and loopback TLS on Windows 11. The game client and server executables are unchanged. Update both the host and guests.
+
+修复来宾正常保存退出后，房主恢复旧备份可能导致来宾进度回退的问题。掉线后仍可重连找回未同步进度。旧连接不能再覆盖新连接的保存确认。联机传来的宠物信息不完整时保留原账号仓库。请房主和来宾一起更新。
+
 ## v2.6.0-preview.101 · 2026-12-29
 
 - If the display device drops out while releasing a saved frame, retire the original handle when the device recovers. Avoid replaying old bindings over a new frame or submitting the game and chat prematurely.

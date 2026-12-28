@@ -432,6 +432,11 @@ def portable_fields(db, table, excluded):
         required.update(row[1] for row in columns if row[3] and row[1] in
                         ('durability', 'enhance_type', 'enhance_value', 'sealed', 'item_attr', 'enchant_card',
                          'quality_seed', 'avatar_sockets'))
+    elif table == 'character_creatures':
+        # Withdrawing to another character allocates a fresh creature row.
+        # Missing progress would silently become SQLite defaults there.
+        required.update(row[1] for row in columns if row[3] and row[1] in
+                        ('experience', 'name', 'no_charge'))
     return {row[1]: row[2] for row in columns}, required, dict.fromkeys(excluded)
 
 

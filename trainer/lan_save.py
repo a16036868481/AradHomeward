@@ -370,6 +370,14 @@ class HomeSave:
             db.execute('BEGIN IMMEDIATE')
             self.checked_save(db)
 
+    def finish(self):
+        # A confirmed exit ends recovery. Reusing its visit on the next
+        # join could replay an older copy from a restored room backup.
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self.checked_save(db)
+            db.execute('DELETE FROM dnf60_local_preferences WHERE key=?', (self.key,))
+
     def apply(self, state):
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -386,6 +394,7 @@ class HostedSave:
         if not isinstance(visit, str) or not SAVE_TOKEN.fullmatch(visit):
             raise SaveError('lan_save_invalid')
         self.visit = visit
+        self.writer = uuid.uuid4().hex
         with store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             account = db.execute('''SELECT a.account_id FROM accounts a JOIN dnf60_lan_guests g USING(account_id)
@@ -401,6 +410,9 @@ class HostedSave:
                                  (self.account, prior.get('character'))).fetchone()
             self.character = current[0] if current else None
             if current and prior.get('visit') == visit:
+                # Resume the same progress, but retire in-flight exports and
+                # acknowledgements from the disconnected socket.
+                save_preference(db, self.key, dict(prior, writer=self.writer))
                 return
             if current:
                 old = snapshot_hash(snapshot(db, self.character))
@@ -419,11 +431,13 @@ class HostedSave:
                 new = {'account_id': self.account, 'name': name, 'slot_index': slot}
             self.character = restore(db, self.character, transfer['snapshot'], new_character=new)
             received = snapshot_hash(snapshot(db, self.character))
-            save_preference(db, self.key, {'character': self.character, 'visit': visit, 'received': received})
+            save_preference(db, self.key, {'character': self.character, 'visit': visit,
+                                           'writer': self.writer, 'received': received})
 
     def checked_visit(self, db):
         record = preference(db, self.key)
-        if record.get('visit') != self.visit or record.get('character') != self.character:
+        if (record.get('visit') != self.visit or record.get('character') != self.character
+                or record.get('writer') != self.writer):
             raise SaveError('lan_save_conflict')
         return record
 

@@ -1,6 +1,33 @@
 {
-  "version": "2.6.0-preview.101",
+  "version": "2.6.0-preview.102",
   "checkedOn": "2026-12-29, Windows 11",
+  "roomRejoin20261229": {
+    "baseVersion": "2.6.0-preview.101",
+    "clientRuntimeSha256": "16ab7989d1405825cbc6260d1d356efa9dabfaddfcefaa62f80ea6159540a88d",
+    "relaySha256": {
+      "trainer/lan_save.py": "2e6935ad122a72cd74d6276675ce32b5874b953dcfcad16b79197fa0aea83403",
+      "trainer/lan_guest.py": "fe7212dc3a051727308d6e1a9a3dfbcad289c319fee8e1d5b4560e537877689e",
+      "trainer/account_vault.py": "404eb13a8cb965dcde8658176c994cb2640a20ab3b99b7f849a84ae8a3be324c"
+    },
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 375,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Loopback TCP/TLS with isolated copies of the shipping SQLite schema and simulated local authentication. After a confirmed exit and host backup restore, rejoining preserved 751333 gold instead of reverting to 751011. Interrupted sessions still recovered 751345 gold.",
+      "An older host connection cannot export or acknowledge the resumed visit. A delayed final receipt cannot retire the newer home writer.",
+      "Rejected incomplete shared companion records before replacing storage. A second character retained 992 experience, the pet name and feed state. Checked foreign keys and SQLite integrity.",
+      "32 second delayed checkpoint, 165 warehouse moves, 12000 queued notifications and native offscreen display regressions. Client presentation DLL unchanged. No live Windows 10 or Windows 7 hardware run."
+    ]
+  },
   "displayCleanup20261229": {
     "baseVersion": "2.6.0-preview.100",
     "clientRuntimeSha256": "16ab7989d1405825cbc6260d1d356efa9dabfaddfcefaa62f80ea6159540a88d",
