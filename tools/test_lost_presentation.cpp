@@ -91,6 +91,46 @@ void BeforeResume(bool hasDepth, unsigned action)
     Check(!interrupted.state && !interrupted.color && !interrupted.depth);
 }
 
+void CheckInterleavedDevices()
+{
+    Device first, second;
+    first.native = lostDevice;
+    second.native = needsReset;
+    Check(Native(first) == lostDevice && Native(second) == lostDevice);
+    first.native = second.native = S_OK;
+    first.cooperative = lostDevice;
+    second.cooperative = needsReset;
+    for (unsigned i = 0; i < 24; ++i)
+    {
+        Check(Native(first) == lostDevice);
+        Check(Native(second) == lostDevice);
+    }
+    const unsigned unexpected = first.presents + second.presents - 2;
+    std::printf("Two lost devices: unexpected submissions=%u\n", unexpected);
+    Check(unexpected == 0);
+    second.cooperative = S_OK;
+    Check(Native(second) == S_OK && Native(first) == lostDevice);
+    Check(ResetDevice(&second, nullptr) == S_OK && Native(first) == lostDevice);
+    first.cooperative = S_OK;
+    Check(Native(first) == S_OK);
+    Close(first);
+    Close(second);
+
+    Device primary, secondary;
+    primary.native = lostDevice;
+    Check(Native(primary) == lostDevice);
+    primary.native = S_OK;
+    primary.cooperative = lostDevice;
+    HRESULT status = S_OK;
+    Check(!PresentScaled(&secondary, nullptr, canvas, size, false, &status) && status == S_OK);
+    Check(!secondary.reads && !secondary.probes && renderer == &primary);
+    Check(Native(primary) == lostDevice && primary.presents == 1);
+    primary.cooperative = S_OK;
+    Check(Native(primary) == S_OK);
+    Close(primary);
+    Close(secondary);
+}
+
 void CheckLoss(unsigned source, HRESULT loss, bool reset)
 {
     Device d, other;
@@ -172,6 +212,7 @@ int main()
     for (bool depth : {false,true})
         for (unsigned action = 0; action < 3; ++action)
             BeforeResume(depth, action);
+    CheckInterleavedDevices();
     Device reused;
     reused.native = lostDevice;
     Check(Native(reused) == lostDevice);

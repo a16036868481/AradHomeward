@@ -1,5 +1,12 @@
 # Changes
 
+## v2.6.0-preview.100 · 2026-12-29
+
+- Skip an invalid room update or draw when the old scene has already disappeared. Valid frames keep their original dispatch.
+- Remember failed resets and temporary display loss for each device until it recovers. Defer simultaneous releases until rendering finishes.
+- Tested with synthetic invalid receivers, overlapping display failures and offscreen D3D8 rendering on Windows 11. Windows 10 hardware and live dungeon play remain unverified.
+- No server, gameplay or save format changes.
+
 ## v2.6.0-preview.99 · 2026-12-29
 
 Retry warehouse reads during brief database contention and combine deferred account inventory refreshes. If a tab switch remains unconfirmed for 1.5 seconds, select Retry or switch back. Transfers and sorting stay disabled until a confirmed inventory arrives. Includes the preview.98 display fixes.

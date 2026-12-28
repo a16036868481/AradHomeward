@@ -43,13 +43,70 @@ namespace AradSceneSafety
     static bool tickReady, drawReady;
     static volatile LONG skippedTicks, skippedDraws;
 
+    // A room can disappear after the client extracts its receiver. The old
+    // low-address check alone accepted decommitted objects, stale vtables
+    // and non-code method slots. Inspect only the two words used at this
+    // call site. Never dispatch a probe call or cache an object across frames.
+    static bool Accessible(ULONG_PTR address, bool code)
+    {
+        if (address < 0x10000) return false;
+        MEMORY_BASIC_INFORMATION page;
+        if (VirtualQuery(reinterpret_cast<const void*>(address), &page, sizeof(page)) != sizeof(page) ||
+            page.State != MEM_COMMIT || (page.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return false;
+        const DWORD access = page.Protect & 0xff;
+        if (code)
+            return access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
+                   access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
+        const ULONG_PTR offset = address - reinterpret_cast<ULONG_PTR>(page.BaseAddress);
+        return access && access != PAGE_EXECUTE && page.RegionSize >= sizeof(ULONG_PTR) &&
+               offset <= page.RegionSize - sizeof(ULONG_PTR);
+    }
+
+    static bool ReadableDispatch(ULONG_PTR object, ULONG_PTR slot)
+    {
+        if (!Accessible(object, false)) return false;
+        // The page may still be unmapped between a query and a load.
+        // Handle only failed reads, never exceptions in a real game method.
+        __try
+        {
+            const auto table = *reinterpret_cast<const volatile ULONG_PTR*>(object);
+            if (table < 0x10000 || table > static_cast<ULONG_PTR>(-1) - slot ||
+                !Accessible(table + slot, false)) return false;
+            return Accessible(*reinterpret_cast<const volatile ULONG_PTR*>(table + slot), true);
+        }
+        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ||
+                  GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER
+                                                               : EXCEPTION_CONTINUE_SEARCH)
+        {
+            return false;
+        }
+    }
+
+    __declspec(noinline) static bool __cdecl CanDispatch(ULONG_PTR object, ULONG_PTR slot)
+    {
+        const DWORD error = GetLastError();
+        const bool valid = ReadableDispatch(object, slot);
+        SetLastError(error);
+        return valid;
+    }
+
     __declspec(naked) static void TickReceiver()
     {
         __asm
         {
             pushfd
-            cmp ecx, 10000h
-            jb absent
+            push eax
+            push edx
+            push ecx
+            push 34h
+            push ecx
+            call CanDispatch
+            add esp, 8
+            test al, al
+            pop ecx
+            pop edx
+            pop eax
+            jz absent
             popfd
             jmp dword ptr [tickCall]
         absent:
@@ -65,8 +122,18 @@ namespace AradSceneSafety
         __asm
         {
             pushfd
-            cmp ecx, 10000h
-            jb absent
+            push eax
+            push edx
+            push ecx
+            push 08h
+            push ecx
+            call CanDispatch
+            add esp, 8
+            test al, al
+            pop ecx
+            pop edx
+            pop eax
+            jz absent
             popfd
             jmp dword ptr [drawCall]
         absent:

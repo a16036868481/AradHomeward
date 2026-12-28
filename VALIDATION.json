@@ -1,6 +1,29 @@
 {
-  "version": "2.6.0-preview.99",
+  "version": "2.6.0-preview.100",
   "checkedOn": "2026-12-29, Windows 11",
+  "transitionSafety20261229": {
+    "baseVersion": "2.6.0-preview.99",
+    "clientRuntimeSha256": "fc1955f75693d78241b0e85c132580c28476eabdfffafc517f333a3d1ec38d99",
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 370,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Room tick and draw regression on both policies. The previous checks accepted 28 invalid dispatches per build. The new checks rejected all 38 invalid combinations and skipped no valid calls.",
+      "Simulated overlapping failed resets and transient device loss. Unsafe submissions fell from 60 and 24 respectively to zero per build. Independent recovery and all 33 queued releases passed.",
+      "Offscreen D3D8 game and chat readback after loss and reset. Tests exercise the 19045 and 26300 branches on Windows 11.",
+      "2,000 overlapping reset, release and address reuse cycles passed.",
+      "Fault injection covers specific transitions and cannot establish the cause of every reported exit or black background."
+    ]
+  },
   "vaultContention20261229": {
     "baseVersion": "2.6.0-preview.98",
     "clientRuntimeSha256": "d10895c1a3b156dfe381bf356d4e53661fbd6715af3c6b7403286dc723e30c78",

@@ -181,14 +181,44 @@ namespace AradPixelPresentation
     static Output game, chat;
     static EdgeResources edges;
     static bool rendererLost, restoreFailed, nativeOnly;
-    // Both panes share one D3D8 device. A failed Reset forbids even the
-    // native Present call until a successful Reset. Track it independently
-    // of scaling resources (native size, fullscreen and first frame).
-    // All access is serialized by PresentationScope.
-    static void* failedResetDevice;
+    // A replacement device can report loss or fail Reset before the old
+    // one is released. A failure belongs to that device, not to a pane or
+    // the most recent Reset. Never call TestCooperativeLevel after a failed
+    // Reset. Transient loss on a second device can be probed independently.
+    // Serialized by PresentationScope. Keep the error path allocation-free,
+    // even when Reset itself reports OUTOFMEMORY. Do not evict a live entry.
+    struct DeviceHold { void* device; bool needsSuccessfulReset; };
+    static DeviceHold holds[32];
+    static unsigned holdCount;
+
+    static DeviceHold* FindHold(void* device)
+    {
+        for (unsigned i = 0; i < holdCount; ++i)
+            if (holds[i].device == device) return &holds[i];
+        return nullptr;
+    }
+
     static bool ResetPending(void* device)
     {
-        return device && device == failedResetDevice;
+        const auto hold = FindHold(device);
+        return hold && hold->needsSuccessfulReset;
+    }
+
+    static bool NoFreeHold() { return holdCount == ARRAYSIZE(holds); }
+
+    static void HoldDevice(void* device, bool reset)
+    {
+        if (auto hold = FindHold(device)) hold->needsSuccessfulReset |= reset;
+        else if (device && !NoFreeHold()) holds[holdCount++] = {device, reset};
+    }
+
+    static void ForgetHold(void* device)
+    {
+        if (auto hold = FindHold(device))
+        {
+            *hold = holds[--holdCount];
+            holds[holdCount] = {};
+        }
     }
     static ULONGLONG checkMemoryAt;
     static std::atomic<DWORD> nativeFallbacks{0}, deviceLosses{0}, deferredResets{0};
@@ -284,7 +314,7 @@ namespace AradPixelPresentation
 
     static bool OtherDeviceDuringRecovery(void* device)
     {
-        return interrupted.state && renderer != device;
+        return (interrupted.state || rendererLost) && renderer != device;
     }
 
     static bool ResumeInterruptedFrame(void* device);
@@ -320,7 +350,17 @@ namespace AradPixelPresentation
         // Fullscreen and native-size frames can lose the device before the
         // first scaled frame creates a pane. Track that device as well.
         if (!renderer) renderer = device;
-        if (renderer != device || rendererLost) return;
+        if (renderer != device)
+        {
+            if (!FindHold(device))
+            {
+                HoldDevice(device, false);
+                ++deviceLosses;
+                AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result));
+            }
+            return;
+        }
+        if (rendererLost) return;
         rendererLost = true;
         ++deviceLosses;
         // Preserve an in-flight target until we switch back to the
@@ -333,7 +373,13 @@ namespace AradPixelPresentation
     // path. Never probe a failed Reset or let a sibling pane submit on loss.
     static bool PresentationBlocked(void* device)
     {
-        if (ResetPending(device)) return true;
+        if (const auto hold = FindHold(device))
+        {
+            if (hold->needsSuccessfulReset || Call<TestCooperativeLevel>(device) != S_OK) return true;
+            ForgetHold(device);
+            AradClientExitTrace::Record(AradClientExitTrace::ScaleResumed);
+        }
+        else if (NoFreeHold()) return true; // reserve capacity before calling an unknown device
         if (!device || renderer != device || (!rendererLost && !interrupted.state)) return false;
         // A transient loss report can clear before the next frame. Resume
         // only on D3D_OK. DEVICELOST and DEVICENOTRESET both require the
@@ -356,7 +402,7 @@ namespace AradPixelPresentation
     {
         const DeviceTransition transition;
         const PresentationScope exclusive;
-        if (!exclusive.entered)
+        if (!exclusive.entered || (NoFreeHold() && !FindHold(device)))
         {
             ++deferredResets;
             AradClientExitTrace::Record(AradClientExitTrace::ResetDeferred);
@@ -370,8 +416,8 @@ namespace AradPixelPresentation
             ClearSurfaces();
         }
         const HRESULT result = reset(device, parameters);
-        if (FAILED(result)) failedResetDevice = device;
-        else if (ResetPending(device)) failedResetDevice = nullptr;
+        if (FAILED(result)) HoldDevice(device, true);
+        else ForgetHold(device);
         if (tracked)
         {
             rendererLost = FAILED(result);
@@ -389,13 +435,18 @@ namespace AradPixelPresentation
     // The client's final release can itself be reached inside Present or
     // Reset. Transfer that last reference to the frame instead of deleting
     // the swap chain out from under it. Never wait inside a window callback.
-    static std::atomic<IUnknown*> deferredRelease{nullptr};
+    // Several windows can close in one callback. One slot left the second
+    // device inside the driver and its failed-reset address in the hold list.
+    // Reserve room for every tracked device and the active renderer. The
+    // flag keeps the usual no-release Present path to one atomic load.
+    static std::atomic<IUnknown*> retiring[ARRAYSIZE(holds) + 1]{};
+    static std::atomic<bool> deferredRelease{false};
 
     static ULONG FinishRelease(IUnknown* device)
     {
         const DeviceTransition transition;
         ClearDevice(device);
-        if (ResetPending(device)) failedResetDevice = nullptr;
+        ForgetHold(device);
         const ULONG result = device->Release();
         AradClientExitTrace::Record(AradClientExitTrace::ReleaseEnd, result);
         return result;
@@ -405,7 +456,11 @@ namespace AradPixelPresentation
     {
         while (deferredRelease.load() && !presenting.test_and_set())
         {
-            if (auto* device = deferredRelease.exchange(nullptr)) FinishRelease(device);
+            // Clear the signal first. A producer racing this scan will set
+            // it again and either this loop or the producer will drain it.
+            deferredRelease.store(false);
+            for (auto& slot : retiring)
+                if (auto* device = slot.exchange(nullptr)) FinishRelease(device);
             presenting.clear();
         }
     }
@@ -426,11 +481,16 @@ namespace AradPixelPresentation
 
         // Transfer the client's final reference as-is. Calling AddRef or
         // Release here would reenter the driver from a Reset callback.
-        IUnknown* empty = nullptr;
-        if (!deferredRelease.compare_exchange_strong(empty, device))
-            return device->Release();
-        DrainDeferredRelease(); // The outer frame may have already ended.
-        return 0;
+        for (auto& slot : retiring)
+        {
+            IUnknown* empty = nullptr;
+            if (!slot.compare_exchange_strong(empty, device)) continue;
+            deferredRelease.store(true);
+            DrainDeferredRelease(); // The outer frame may have already ended.
+            return 0;
+        }
+        // All slots occupied. Preserve the caller's reference count contract.
+        return device->Release();
     }
 
     static bool CreateTargetTexture(FrameCalls& calls, void* device, UINT width, D3DFORMAT format,
@@ -867,7 +927,7 @@ namespace AradPixelPresentation
     {
         if (unavailable) *unavailable = S_OK;
         if (!device || InDeviceTransition()) return false;
-        if (ResetPending(device) || (renderer == device && (rendererLost || interrupted.state)))
+        if (FindHold(device) || NoFreeHold() || (renderer == device && (rendererLost || interrupted.state)))
         {
             if (unavailable) *unavailable = lostDevice;
             return false;

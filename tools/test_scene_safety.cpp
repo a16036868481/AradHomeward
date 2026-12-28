@@ -6,6 +6,7 @@
 #include <memory>
 
 static int branch;
+static unsigned unsafeReceivers, missedReceivers;
 __declspec(naked) static void NormalResume()
 {
     __asm { mov branch, 1 }
@@ -76,25 +77,36 @@ __declspec(naked) static void AbsentTick()
 
 static void CheckReceiver(void (*guard)(), DWORD receiver, int expected)
 {
-    DWORD spBefore, spAfter, actualReceiver, saved, beforeFlags, afterFlags;
+    DWORD spBefore, spAfter, actualReceiver, saved, beforeFlags, afterFlags, savedA, savedD;
     branch = 0;
+    SetLastError(ERROR_CANCELLED);
     __asm
     {
         mov spBefore, esp
         mov edi, 12345678h
         mov ecx, receiver
+        mov eax, 5678abcdh
+        mov edx, 10203040h
         cmp ecx, ecx
         pushfd
         pop beforeFlags
         call guard
         pushfd
         pop afterFlags
+        mov savedA, eax
+        mov savedD, edx
         mov actualReceiver, ecx
         mov saved, edi
         mov spAfter, esp
     }
+    assert(GetLastError() == ERROR_CANCELLED);
     assert(spBefore == spAfter && actualReceiver == receiver && saved == 0x12345678);
-    assert(beforeFlags == afterFlags && branch == expected);
+    assert(beforeFlags == afterFlags && savedA == 0x5678abcd && savedD == 0x10203040);
+    if (branch != expected)
+    {
+        if (expected == 2) ++unsafeReceivers;
+        else ++missedReceivers;
+    }
 }
 
 int main()
@@ -103,15 +115,60 @@ int main()
     tickCall = drawCall = &NormalResume;
     afterTick = &AbsentTick;
     afterDraw = &MissingResume;
+    // Use real, test-owned objects. The success branch only records the
+    // decision, so an invalid target is never executed even on a regression.
+    auto page = static_cast<BYTE*>(VirtualAlloc(nullptr, 8192, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    assert(page);
+    DWORD former;
+    assert(VirtualProtect(page + 4096, 4096, PAGE_NOACCESS, &former));
+    DWORD table[14]{};
+    DWORD receiver = reinterpret_cast<DWORD>(table);
+    const DWORD object = reinterpret_cast<DWORD>(&receiver);
+    const DWORD badPage = reinterpret_cast<DWORD>(page + 4096);
+    const DWORD valid = reinterpret_cast<DWORD>(&NormalResume);
     for (auto guard : { &TickReceiver, &DrawReceiver })
     {
-        for (auto value : { 0, 0x1206, 0x32bf, 0x3698, 0xffff })
+        const unsigned index = guard == &TickReceiver ? 13 : 2;
+        table[2] = table[13] = valid;
+        CheckReceiver(guard, object, 1);
+        for (auto value : {0ul, 0x1206ul, 0x32bful, 0x3698ul, 0xfffful, badPage, badPage - 2ul, 0xfffffffful})
             CheckReceiver(guard, value, 2);
-        CheckReceiver(guard, 0x10000, 1);
-        CheckReceiver(guard, 0x80000000u, 1);
+        for (auto value : {0ul, 0x1206ul, badPage, badPage - 4ul * index, 0xfffffffful})
+        {
+            receiver = value;
+            CheckReceiver(guard, object, 2);
+        }
+        receiver = reinterpret_cast<DWORD>(table);
+        for (auto target : {0ul, 0x3698ul, badPage, reinterpret_cast<DWORD>(page), 0xfffffffful})
+        {
+            table[index] = target;
+            CheckReceiver(guard, object, 2);
+        }
+        table[index] = valid;
+        CheckReceiver(guard, object, 1);
     }
-    assert(skippedTicks == 5 && skippedDraws == 5);
-    std::puts("Room transition guards: observed low receivers, bounds, stack, EDI and flags passed");
+    assert(VirtualProtect(page + 4096, 4096, PAGE_READWRITE | PAGE_GUARD, &former));
+    for (auto guard : { &TickReceiver, &DrawReceiver })
+        CheckReceiver(guard, badPage, 2);
+    MEMORY_BASIC_INFORMATION protection;
+    assert(VirtualQuery(page + 4096, &protection, sizeof(protection)) == sizeof(protection));
+    assert(protection.Protect & PAGE_GUARD);
+    assert(VirtualFree(page, 0, MEM_RELEASE));
+    LARGE_INTEGER start, end, frequency;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&start);
+    for (int i = 0; i < 10000; ++i)
+    {
+        CheckReceiver(&TickReceiver, object, 1);
+        CheckReceiver(&DrawReceiver, object, 1);
+    }
+    QueryPerformanceCounter(&end);
+    std::printf("10000 tick-draw pairs: %.3f us per pair, page guard and last error preserved\n",
+        100.0 * (end.QuadPart - start.QuadPart) / frequency.QuadPart);
+    std::printf("Room receivers: invalid accepted=%u valid skipped=%u tick skips=%ld draw skips=%ld\n",
+        unsafeReceivers, missedReceivers, skippedTicks, skippedDraws);
+    if (unsafeReceivers || missedReceivers || skippedTicks != 19 || skippedDraws != 19) return 1;
+    std::puts("Room transition guards: receiver, method, object lifetime, stack, registers and flags passed");
     AradSceneSafety::resumeContextCopy = reinterpret_cast<DWORD>(&NormalResume);
     AradSceneSafety::skipContextCopy = reinterpret_cast<DWORD>(&MissingResume);
     BYTE parent[0x3c] = {};
