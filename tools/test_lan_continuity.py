@@ -15,7 +15,7 @@ import lan_guest
 import lan_room
 import test_account_vault as storage
 import account_vault as vault
-from lan_save import HomeSave, SaveError, preference, snapshot_hash
+from lan_save import HomeSave, SaveError, preference, restore, snapshot, snapshot_hash
 
 
 class SaveOwnershipTests(unittest.TestCase):
@@ -43,6 +43,61 @@ class SaveOwnershipTests(unittest.TestCase):
         with self.assertRaisesRegex(SaveError, 'lan_save_conflict'):
             self.remote.export()
         self.assertEqual(fresh.export()['character']['gold'], 427)
+
+    def test_incomplete_pet_or_inventory_preserves_the_entire_save(self):
+        for missing in ('item_count', 'creature_uid', 'avatar_sockets', 'feed', 'level', 'gold'):
+            with self.subTest(field=missing):
+                state = self.remote.export()
+                state['character']['gold'] = 3
+                pet = next(iter(state['pets'].values()))
+                if missing == 'gold':
+                    del state['character'][missing]
+                elif missing == 'level':
+                    del pet['pet'][missing]
+                elif missing == 'feed':
+                    del pet[missing]
+                else:
+                    del state['tables']['character_items'][0][missing]
+                    if missing == 'creature_uid':
+                        state['pets'].clear()
+                with self.assertRaisesRegex(SaveError, 'lan_save_invalid'):
+                    self.f.home.apply(state)
+                self.f.home.verify()
+
+    def test_absent_progress_sections_cannot_mix_two_snapshots(self):
+        for missing in ('character_skills', 'character_completed_quests'):
+            with self.subTest(table=missing):
+                state = self.remote.export()
+                del state['tables'][missing]
+                state['character']['gold'] = 4
+                with self.assertRaisesRegex(SaveError, 'lan_save_invalid'):
+                    self.f.home.apply(state)
+                self.f.home.verify()
+
+    def test_incomplete_visit_cannot_replace_host_character(self):
+        state = self.remote.export()
+        del state['tables']['character_skills'][0]['skill_level']
+        state['character']['gold'] = 5
+        before = self.remote.export()
+        visit = '1' * 32 if self.remote.visit != '1' * 32 else '2' * 32
+        with self.assertRaisesRegex(SaveError, 'lan_save_invalid'):
+            saves.HostedSave(self.f.host, self.f.login, self.f.player, self.f.home.name,
+                             {'snapshot': state, 'visit': visit})
+        self.assertEqual(self.remote.export(), before)
+
+    def test_explicit_empty_sections_and_absent_effect_are_valid(self):
+        state = self.remote.export()
+        state['tables']['character_skills'] = []
+        next(iter(state['pets'].values()))['feed'] = None
+        self.f.home.apply(state)
+        self.f.home.verify()
+        with self.f.guest.connect() as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM character_skills WHERE character_id=?',
+                                         (self.f.source,)).fetchone())
+            self.assertIsNone(db.execute('SELECT 1 FROM creature_feed_effects WHERE creature_uid=?',
+                                         (self.f.pet,)).fetchone())
+            self.assertEqual(db.execute('SELECT creature_uid FROM character_items WHERE character_id=?',
+                                        (self.f.source,)).fetchone()[0], self.f.pet)
 
     def test_missing_inventory_cannot_orphan_pets(self):
         state = self.remote.export()
@@ -166,6 +221,23 @@ class RoomCheckpointTests(RoomFixture):
         self.assertFalse(self.guest.final_saved)
         self.assertFalse(self.host.save_received.is_set())
 
+    async def test_incomplete_readback_gets_no_receipt_then_complete_retry_succeeds(self):
+        self.set_host_gold(927)
+        state = self.host.portable.export()
+        del state['tables']['character_items'][0]['item_count']
+        with patch.object(self.host.portable, 'export', return_value=state):
+            self.assertEqual(await self.guest.checkpoint(final=True), 'lan_save_invalid')
+        self.f.home.verify()
+        self.assertEqual(self.guest.synced_hash, '')
+        self.assertFalse(self.guest.final_saved)
+        self.assertFalse(self.host.save_received.is_set())
+        self.assertIsNone(await self.guest.checkpoint(final=True))
+        await asyncio.wait_for(self.host.save_received.wait(), 2)
+        self.assertTrue(self.guest.final_saved)
+        with self.f.guest.connect() as db:
+            self.assertEqual(db.execute('SELECT gold FROM characters WHERE character_id=?',
+                                        (self.f.source,)).fetchone()[0], 927)
+
     async def test_no_success_before_commit_and_can_retry(self):
         self.set_host_gold(782)
         with patch.object(self.host.portable, 'acknowledge', side_effect=sqlite3.OperationalError('busy')):
@@ -259,6 +331,30 @@ class SharedStorageTests(unittest.TestCase):
         self.v.move(1, 1, 0, 9, 1000, 1, 2, 0)
         with self.v.store.connect() as db:
             self.state = vault.portable_vault(db, 1)
+
+    def test_missing_warehouse_cannot_keep_both_item_and_withdrawn_copy(self):
+        with self.v.store.connect() as db:
+            self.v.move(1, 1, 2, 0, 1000, 1, 0, 9)
+            state = snapshot(db, 1)
+            self.v.move(1, 1, 0, 9, 1000, 1, 2, 0)
+            del state['accountVault']
+            with self.assertRaisesRegex(SaveError, 'lan_save_invalid'):
+                restore(db, 1, state)
+            self.assertEqual(vault.portable_vault(db, 1), self.state)
+
+    def test_gear_must_keep_enhancement_and_explicit_fields(self):
+        self.v.store_item(1, 0, 10, 1000)
+        with self.v.store.connect() as db:
+            db.execute('UPDATE character_items SET enhance_value=20 WHERE character_id=1 AND slot_index=10')
+        for missing in ('enhance_value', 'expires_at', 'sealed'):
+            with self.subTest(field=missing):
+                with self.assertRaisesRegex(SaveError, 'lan_save_invalid'), self.v.store.connect() as db:
+                    state = snapshot(db, 1)
+                    del state['tables']['character_items'][0][missing]
+                    restore(db, 1, state)
+                with self.v.store.connect() as db:
+                    self.assertEqual(db.execute('SELECT enhance_value FROM character_items '
+                                                'WHERE character_id=1 AND slot_index=10').fetchone()[0], 20)
 
     def test_incomplete_or_null_item_cannot_replace_shared_storage(self):
         for field in ('expires_at', 'item_key', 'item_count'):

@@ -177,6 +177,15 @@ def record_values(row, columns, reserved):
     return {**{key: column_value(value, columns[key]) for key, value in row.items()}, **reserved}
 
 
+def snapshot_values(row, columns, reserved):
+    # A room snapshot contains complete rows, unlike partial warehouse records.
+    # A missing column would let INSERT supply a default (e.g. +0 or one item)
+    # or let UPDATE retain a value from a different visit.
+    if not isinstance(row, dict) or row.keys() != columns.keys() - reserved.keys():
+        raise SaveError('lan_save_invalid')
+    return record_values(row, columns, reserved)
+
+
 def insert_row(db, table, values):
     return db.execute(f'INSERT INTO {quote(table)} ({",".join(map(quote, values))}) '
                       f'VALUES ({",".join("?" for _ in values)})', tuple(values.values())).lastrowid
@@ -221,9 +230,10 @@ def restore_pets(db, character, pets, old_ids):
     ''', (character,))}
     restored = {}
     for key, data in pets.items():
-        if not SAVE_TOKEN.fullmatch(key) or not isinstance(data, dict):
+        if (not SAVE_TOKEN.fullmatch(key) or not isinstance(data, dict)
+                or data.keys() != {'pet', 'feed'}):
             raise SaveError('lan_save_invalid')
-        values = record_values(data['pet'], definitions, {'character_id': character, 'creature_uid': None})
+        values = snapshot_values(data['pet'], definitions, {'character_id': character, 'creature_uid': None})
         values.pop('creature_uid')
         uid = current.get(key)
         if uid is None:
@@ -233,8 +243,8 @@ def restore_pets(db, character, pets, old_ids):
             update_row(db, 'character_creatures', values, 'creature_uid', uid)
         restored[key] = uid
         db.execute('DELETE FROM creature_feed_effects WHERE creature_uid=?', (uid,))
-        if data.get('feed') is not None:
-            insert_row(db, 'creature_feed_effects', record_values(data['feed'], effects, {'creature_uid': uid}))
+        if data['feed'] is not None:
+            insert_row(db, 'creature_feed_effects', snapshot_values(data['feed'], effects, {'creature_uid': uid}))
     for uid in old_ids - set(restored.values()):
         # Mailed or listed pets belong to this world's native transactions.
         db.execute('''DELETE FROM character_creatures WHERE creature_uid=? AND character_id=?
@@ -268,7 +278,11 @@ def restore(db, character, payload, *, new_character=None):
     if references != pets.keys():
         raise SaveError('lan_save_invalid')
     definitions = {row[1]: row[2] for row in schema(db, 'characters')}
-    values = record_values(role, definitions, dict.fromkeys(ROLE_FIELDS))
+    # The warehouse and inventory move together. A withdrawal must not be
+    # applied while retaining the former copy in the shared account stash.
+    if 'cargo_capacity' in definitions and 'accountVault' not in payload:
+        raise SaveError('lan_save_invalid')
+    values = snapshot_values(role, definitions, dict.fromkeys(ROLE_FIELDS))
     values = {key: value for key, value in values.items() if key not in ROLE_FIELDS}
     if (values.get('job') not in range(7) or values.get('grow_type') not in range(5)
             or values.get('level') not in range(1, 256)):
@@ -282,21 +296,21 @@ def restore(db, character, payload, *, new_character=None):
             'SELECT creature_uid FROM character_items WHERE character_id=? AND creature_uid>0', (character,))}
         ids = restore_pets(db, character, pets, old_ids)
         for table in ROLE_TABLES:
-            if table not in tables:
-                continue
-            rows = tables[table]
             columns = {row[1]: row[2] for row in schema(db, table)}
-            if not isinstance(rows, list) or (rows and not columns):
-                raise SaveError('lan_save_invalid')
-            if not columns:
+            # An explicit [] clears progress. Omitting a supported table
+            # would silently mix two visits when the host reuses a character.
+            rows = tables.get(table)
+            if not columns and (table not in tables or rows == []):
                 continue
+            if not columns or not isinstance(rows, list):
+                raise SaveError('lan_save_invalid')
             db.execute(f'DELETE FROM {quote(table)} WHERE character_id=?', (character,))
             for row in rows:
                 if not isinstance(row, dict):
                     raise SaveError('lan_save_invalid')
                 if table == 'character_items' and row.get('creature_uid'):
                     row = dict(row, creature_uid=ids[row['creature_uid']])
-                insert_row(db, table, record_values(row, columns, {'character_id': character}))
+                insert_row(db, table, snapshot_values(row, columns, {'character_id': character}))
             if table == 'character_item_locks':
                 # Restores suspend the native rules. Finish requests confirmed on the other computer.
                 db.execute('DELETE FROM character_item_locks WHERE character_id=? AND unlock_at>0', (character,))

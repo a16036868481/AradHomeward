@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.97 · 2026-12-28
+
+Protect both ends of a LAN room transfer from incomplete character snapshots. Reject missing columns, pet records, progress tables and shared storage before confirming a save. Keep intentional empty sections and allow the complete snapshot to be sent again. Both peers should use this update.
+
+修复联机存档缺少字段时，装备强化、材料数量或宠物状态可能被重置的问题。房主接收角色和来宾保存进度时都会检查完整性，避免把背包与旧仓库、旧任务或技能数据混在一起。正常清空仍可保存。请房主与来宾一起更新。保留 preview.96 的显示修复，存档格式不变。
+
 ## v2.6.0-preview.96 · 2026-12-28
 
 If display recovery interrupts a scaling pass, the next game frame can be painted into the wrong surface. Preserve the original render target, depth, texture bindings and viewport until the device is ready. Release them before a reset or shutdown. Both rendering policies passed offscreen tests on Windows 11. Native Windows 10, Windows 7 and extended gameplay remain unverified.

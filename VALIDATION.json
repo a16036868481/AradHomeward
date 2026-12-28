@@ -1,6 +1,27 @@
 {
-  "version": "2.6.0-preview.96",
+  "version": "2.6.0-preview.97",
   "checkedOn": "2026-12-28, Windows 11",
+  "roomSnapshot20261228": {
+    "baseVersion": "2.6.0-preview.96",
+    "clientRuntimeSha256": "18eceb0bed2ea7a22cee61320cb382250c57929f899d7fc314353435b950cde2",
+    "relaySha256": {
+      "trainer/lan_save.py": "b0dc456800c604f96cd61f95b8fe0f38e4a981e9ea5465173af5ede89414b54c"
+    },
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "relatedTestsPassed": 364,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Used isolated copies of the packaged SQLite schema. Incomplete snapshots with a matching digest on preview.96 could reset +20 gear to +0, change a stack of 4999 to 1, or remove the companion or its feed effect. Missing shared storage, skills and completed quests could mix data from different visits.",
+      "Seven incomplete snapshots were rejected. Verified original gear, stack size, companion, effect and gold, then accepted a complete retransmission. Tested explicit empty skill lists and an explicitly cleared feed effect separately.",
+      "Verified guest rejection without a final receipt and successful retry over a loopback TLS connection. Tested rejection of incomplete reseeding on the host. Storage, quest, slow-save and reconnect tests use isolated accounts and simulated local authentication.",
+      "No changes to client rendering, server binaries or wire format. Native Windows 10, Windows 7 and live gameplay were not tested."
+    ]
+  },
   "interruptedFrame20261228": {
     "baseVersion": "2.6.0-preview.95",
     "clientRuntimeSha256": "18eceb0bed2ea7a22cee61320cb382250c57929f899d7fc314353435b950cde2",
