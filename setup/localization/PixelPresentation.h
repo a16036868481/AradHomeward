@@ -260,8 +260,8 @@ namespace AradPixelPresentation
         edges = {};
     }
 
-    // A frame can lose the device after binding the scaler's render
-    // target. Keep the client's *original* state until we can rebind it,
+    // A lost device or repeated binding failure can leave the scaler's
+    // target active. Keep the client's original state until we can rebind it,
     // or retire it before the client resets or releases its device.
     // Owned by renderer, serialized by PresentationScope, at most one.
     struct InterruptedFrame
@@ -334,7 +334,7 @@ namespace AradPixelPresentation
     static bool PresentationBlocked(void* device)
     {
         if (ResetPending(device)) return true;
-        if (!device || renderer != device || !rendererLost) return false;
+        if (!device || renderer != device || (!rendererLost && !interrupted.state)) return false;
         // A transient loss report can clear before the next frame. Resume
         // only on D3D_OK. DEVICELOST and DEVICENOTRESET both require the
         // client's usual recovery path, even when the sidebar is hidden.
@@ -343,6 +343,8 @@ namespace AradPixelPresentation
         {
             if (!ResumeInterruptedFrame(device)) return true;
             ClearSurfaces();
+            if (nativeOnly) ClearEdges(device);
+            restoreFailed = false;
         }
         rendererLost = false;
         AradClientExitTrace::Record(AradClientExitTrace::ScaleResumed);
@@ -822,8 +824,11 @@ namespace AradPixelPresentation
         const auto method = DrawFrame(calls, device, source.value, target.value, canvas, client, description.format, output, now);
 
         const HRESULT restore = RestoreClientFrame(calls, device, previous.value, depth.value, saved, previousViewport);
-        if (DeviceUnavailable(restore))
+        if (FAILED(restore))
         {
+            // A cooperative driver can still reject all the target, state
+            // or viewport retries. Discarding the saved state in that case
+            // strands the game on the scaler's temporary render target.
             // Transfer the references returned by GetRenderTarget and
             // GetDepthStencilSurface. Do not capture a new state block on
             // top of the partially applied one. A healthy device can be
@@ -835,7 +840,6 @@ namespace AradPixelPresentation
         }
         const HRESULT retired = Call<DeleteStateBlock>(device, saved);
         if (DeviceUnavailable(retired)) return {ScaleMethod::None, retired, true};
-        if (FAILED(restore)) return {ScaleMethod::None, restore, true};
         if (FAILED(retired)) return {ScaleMethod::None, retired, true};
         if (method == ScaleMethod::None || calls.Fatal()) return {ScaleMethod::None, calls.Failure()};
         const HRESULT result = Call<swapChainPresent>(output.chain, noRect, noRect, HWND{}, noDirty);
@@ -851,6 +855,9 @@ namespace AradPixelPresentation
         ++nativeFallbacks;
         AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback,
             static_cast<DWORD>(reason), isChat, failedRestore);
+        // Do not release a swap chain while the device is still drawing
+        // into it. PresentationBlocked retires it after restoring the game.
+        if (interrupted.state) return;
         ClearSurfaces();
         ClearEdges(device);
     }
@@ -860,7 +867,7 @@ namespace AradPixelPresentation
     {
         if (unavailable) *unavailable = S_OK;
         if (!device || InDeviceTransition()) return false;
-        if (ResetPending(device) || (renderer == device && rendererLost))
+        if (ResetPending(device) || (renderer == device && (rendererLost || interrupted.state)))
         {
             if (unavailable) *unavailable = lostDevice;
             return false;
@@ -915,6 +922,8 @@ namespace AradPixelPresentation
         if (result.restoreFailed || LowMemory(result.error))
         {
             UseNative(device, result.error, isChat, result.restoreFailed);
+            // Suppress native fallback too until the original state is bound.
+            if (interrupted.state && unavailable) *unavailable = lostDevice;
             return false;
         }
         ReleaseTargets(output);

@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.98 · 2026-12-29
+
+Restore the game render target, depth, state and viewport after repeated driver rejections. Hold both game and chat output until the original bindings are restored, then use native presentation until the client resets the device. Includes preview.97 LAN save protection.
+
+修复窗口缩放时驱动连续拒绝恢复画面，导致游戏继续绘制到临时缓冲区、背景变黑或闪烁的一种情况。恢复期间主画面和聊天栏同步等待，恢复后用原生方式显示，直到游戏重置显示设备。保留 preview.97 联机存档保护，存档格式不变。
+
 ## v2.6.0-preview.97 · 2026-12-28
 
 Protect both ends of a LAN room transfer from incomplete character snapshots. Reject missing columns, pet records, progress tables and shared storage before confirming a save. Keep intentional empty sections and allow the complete snapshot to be sent again. Both peers should use this update.

@@ -1,6 +1,28 @@
 {
-  "version": "2.6.0-preview.97",
-  "checkedOn": "2026-12-28, Windows 11",
+  "version": "2.6.0-preview.98",
+  "checkedOn": "2026-12-29, Windows 11",
+  "rejectedRestore20261229": {
+    "baseVersion": "2.6.0-preview.97",
+    "clientRuntimeSha256": "96de836e20d49b1797abc096845eb532a413d0da989c5f4276e36379955886b0",
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 364,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "On preview.97, three consecutive simulated failures when restoring the render target left the wrong color and depth surfaces bound. A marker drawn on the next frame did not reach the game back buffer.",
+      "Injected exhausted retries on a hidden native D3D8 device. Per build policy, verified 48 immediate and delayed recoveries across game and chat for target, state block and viewport failures. Read the next frame marker and verified bindings, one state retirement and stable device references. Also tested eight resets and releases with an outstanding snapshot.",
+      "Repeated loss recovery without reset for 448 interruptions per policy and tested 960 callback cases per policy. The native tests use controlled fault injection and do not exercise player input or a full game session.",
+      "Windows 10 build 19045 is a compatibility path tested on Windows 11. Windows 10 and Windows 7 hardware were not tested."
+    ]
+  },
   "roomSnapshot20261228": {
     "baseVersion": "2.6.0-preview.96",
     "clientRuntimeSha256": "18eceb0bed2ea7a22cee61320cb382250c57929f899d7fc314353435b950cde2",

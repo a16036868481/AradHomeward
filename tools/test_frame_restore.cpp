@@ -23,6 +23,7 @@ struct Probe
     unsigned callsAfterLoss = 0;
     bool canResume = false;
     unsigned retired = 0;
+    unsigned nativeCalls = 0;
 };
 
 template <size_t slot, typename... Args>
@@ -50,11 +51,24 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
     return Call<slot>(p->real, args...);
 }
 
+static HRESULT WINAPI NativeCall(Probe* p, const RECT*, const RECT*, HWND, const RGNDATA*)
+{
+    ++p->nativeCalls;
+    return S_OK;
+}
+
+static ULONG WINAPI ReleaseProbe(Probe* p)
+{
+    return p->real->Release();
+}
+
 static void Configure()
 {
     using U = IUnknown*;
     using D = DWORD;
 #define ROUTE(slot, ...) slots[slot] = reinterpret_cast<void*>(&Forward<slot, __VA_ARGS__>)
+    slots[2] = reinterpret_cast<void*>(&ReleaseProbe);
+    slots[AradPixelPresentation::Present] = reinterpret_cast<void*>(&NativeCall);
     slots[TestCooperativeLevel] = reinterpret_cast<void*>(&Forward<TestCooperativeLevel>);
     slots[BeginScene] = reinterpret_cast<void*>(&Forward<BeginScene>);
     slots[EndScene] = reinterpret_cast<void*>(&Forward<EndScene>);
@@ -96,7 +110,7 @@ static bool Marker(IUnknown* device, IUnknown* back)
 }
 
 static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, unsigned count, bool sidebar,
-    bool immediate = false, Probe* continuous = nullptr)
+    bool immediate = false, Probe* continuous = nullptr, bool rejected = false)
 {
     Surface original, previousDepth, texture0;
     float appConstants[20], after[20]{};
@@ -138,6 +152,32 @@ static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, 
         if (PresentationBlocked(&probe) || rendererLost || probe.retired != 1 || probe.callsAfterLoss)
             sequenceOK = false;
     }
+    if (rejected)
+    {
+        // A cooperative driver can reject every retry in the same frame.
+        // Keep the first snapshot, and do not submit either pane until the
+        // actual client state is restored. No reset between these attempts.
+        sequenceOK = !presented && nativeOnly;
+        if (!immediate)
+        {
+            sequenceOK = sequenceOK && unavailable == lostDevice && interrupted.state && !probe.retired;
+            const auto token = interrupted.state;
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                HRESULT other = S_OK;
+                if (PresentScaled(&probe, window, canvas, size, !sidebar, &other) || other != lostDevice ||
+                    AradWindowInput::PresentFullFrame(&probe, nullptr, nullptr, window, nullptr) != lostDevice ||
+                    interrupted.state != token || probe.retired || probe.nativeCalls)
+                    sequenceOK = false;
+            }
+            probe.remaining = 0;
+            if (AradWindowInput::PresentFullFrame(&probe, nullptr, nullptr, window, nullptr) != S_OK ||
+                probe.nativeCalls != 1) sequenceOK = false;
+        }
+        else if (unavailable != S_OK) sequenceOK = false;
+        if (interrupted.state || rendererLost || probe.retired != 1 || game.chain || chat.chain ||
+            textureSurface || texture || edges.shader || edges.directions) sequenceOK = false;
+    }
     // Query the original device, bypassing the test failure.
     Surface current, currentDepth, currentTexture;
     D3DVIEWPORT9 actual = {};
@@ -150,7 +190,9 @@ static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, 
     const bool constantsOK = FixedFunction() || (SUCCEEDED(Call<92>(device, DWORD{0},
         static_cast<void*>(after), DWORD{5})) && !std::memcmp(after, appConstants, sizeof(after)));
     bool ok = constantsOK && probe.attempts >= count + 1 && targetOK && depthOK && textureOK && viewportOK && markerOK;
-    if (DeviceUnavailable(error))
+    if (rejected)
+        ok = sequenceOK && targetOK && depthOK && textureOK && viewportOK && markerOK && constantsOK;
+    else if (DeviceUnavailable(error))
         ok = sequenceOK && !probe.remaining && targetOK && depthOK && textureOK && viewportOK && markerOK && constantsOK;
     else if (count && LowMemory(error))
         ok = ok && !presented && nativeOnly && !restoreFailed && !game.chain && !chat.chain;
@@ -219,6 +261,65 @@ static bool RunInterruptions(IUnknown* device, HWND window, const SwapChainParam
     return refs == 1 && frames == 448 && !IsWindowVisible(window);
 }
 
+static bool RunRejections(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0;
+    for (bool immediate : {true, false})
+    for (bool side : {false, true})
+    for (auto slot : {SetRenderTarget, ApplyStateBlock, SetViewport})
+    for (auto hr : {E_FAIL, E_OUTOFMEMORY, noVideoMemory, static_cast<HRESULT>(0x8876086c)})
+    {
+        // Reject the initial operation and all in-frame retries.
+        const unsigned count = immediate ? (slot == ApplyStateBlock ? 4u : 3u) : 100u;
+        if (!Exercise(device, window, slot, hr, count, side, immediate, nullptr, true)) return false;
+        auto reset = initial;
+        if (FAILED(Call<Reset>(device, &reset))) return false;
+        device->AddRef();
+        const ULONG refs = device->Release();
+        if (refs != 1 || IsWindowVisible(window))
+        {
+            std::printf("Rejection %u still holds %lu device refs\n", cases + 1, refs);
+            return false;
+        }
+        ++cases;
+    }
+    std::printf("%u exhausted retries, original pixels and bindings restored, refs stable at 1\n", cases);
+    return cases == 48;
+}
+
+// A mode switch or shutdown can replace the next Present altogether.
+static bool PendingTransition(IUnknown* device, HWND window, const SwapChainParameters& initial,
+    bool reset, bool side, bool cooperative)
+{
+    Probe p{};
+    {
+        Surface color;
+        if (FAILED(Call<GetRenderTarget>(device, &color.value))) return false;
+        p = Probe{slots,device,color.value,SetRenderTarget,E_FAIL,100};
+        HRESULT unavailable = S_OK;
+        if (PresentScaled(&p, window, {0,0,side ? 332 : 640,480}, {0,0,side ? 415 : 800,600},
+                side, &unavailable) || unavailable != lostDevice || !interrupted.state || p.retired) return false;
+    }
+    if (cooperative) p.remaining = 0;
+    auto params = initial;
+    HRESULT hr;
+    if (reset)
+        hr = ResetWith(&p, &params, [device](void*, SwapChainParameters* x){ return Call<Reset>(device, x); });
+    else
+    {
+        device->AddRef(); // retain one reference to inspect the device after the client releases its own
+        ReleaseDevice(reinterpret_cast<IUnknown*>(&p));
+        hr = Call<Reset>(device, &params);
+    }
+    device->AddRef();
+    const auto refs = device->Release();
+    std::printf("Pending %s side=%d cooperative=%d result=%08lx refs=%lu retired=%u\n",
+        reset ? "reset" : "release", side, cooperative, hr, refs, p.retired);
+    return SUCCEEDED(hr) && refs == 1 && p.retired == 1 && !renderer && !interrupted.state &&
+        !game.chain && !chat.chain && !textureSurface && !texture && !edges.directions &&
+        !edges.shader && !IsWindowVisible(window);
+}
+
 // Keep a real device healthy and simulate an unavailable device at a specific
 // point during restore. No real calls past the synthetic loss are permitted.
 static bool Interrupted(IUnknown* device, size_t slot, HRESULT error)
@@ -255,6 +356,11 @@ int main()
     SwapChainParameters initial = {640,480,D3DFMT_X8R8G8B8,1,D3DMULTISAMPLE_NONE,D3DSWAPEFFECT_COPY,
         window,TRUE,TRUE,D3DFMT_D16,1,0,0};
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &initial, &device.value))) return 3;
+    for (bool cooperative : {true, false})
+        for (bool side : {false, true})
+            for (bool reset : {true, false})
+                if (!PendingTransition(device.value, window, initial, reset, side, cooperative)) return 9;
+    if (!RunRejections(device.value, window, initial)) return 8;
     unsigned failures=0, cases=0;
     for (bool side : {false,true})
         for (auto slot : {SetRenderTarget,ApplyStateBlock,SetViewport})
