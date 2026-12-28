@@ -1,6 +1,31 @@
 {
-  "version": "2.6.0-preview.98",
+  "version": "2.6.0-preview.99",
   "checkedOn": "2026-12-29, Windows 11",
+  "vaultContention20261229": {
+    "baseVersion": "2.6.0-preview.98",
+    "clientRuntimeSha256": "d10895c1a3b156dfe381bf356d4e53661fbd6715af3c6b7403286dc723e30c78",
+    "relaySha256": {
+      "trainer/bridge.py": "03b44b4113e576a89e8d5e8cfcee85cd9f5841d086bba49887585f013e08c1d6"
+    },
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 370,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Reproduced a missing account warehouse reply under an exclusive SQLite lock on preview.98. Retested on a temporary database with a level 60 test character and a +20 item. Checked the request serial, load notice, transfer, sort, unlock and database integrity.",
+      "Exercised delayed, mismatched and retried tab selections and timer wrap in the native view state. Tested rollback before retry, cancellation on scene, character or channel changes and protection against stale queued inventory.",
+      "Four bursts across three sessions delivered 12000 account warehouse notices. Each active session received one inventory after the database unlocked. Departing and closed sessions received no stale inventory. Confirmed explicit retry after sustained contention.",
+      "Repeated offscreen game and chat recovery under simulated device loss and driver failures on Windows 11. Build 19045 is a simulated Windows 10 policy. No native Windows 10 or Windows 7 host or interactive gameplay was tested."
+    ]
+  },
   "rejectedRestore20261229": {
     "baseVersion": "2.6.0-preview.97",
     "clientRuntimeSha256": "96de836e20d49b1797abc096845eb532a413d0da989c5f4276e36379955886b0",

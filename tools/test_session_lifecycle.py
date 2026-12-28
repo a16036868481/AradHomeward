@@ -220,13 +220,21 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         ready = bridge.notification(30, bytes(4))
         with patch.object(bridge, 'connect_db', side_effect=sqlite3.OperationalError('database is locked')) as db:
             await self.relay_frames(s, 'server', personal, delta, locks, unlock, ready)
-            self.assertEqual(db.call_count, 4)
-            self.assertLessEqual(db.call_args.kwargs['timeout'], .25)
+            db.assert_called_once_with(timeout=0)
+            self.assertIsNotNone(s.vault_refresh_task)
+            self.assertEqual(s.vault_releases, {(0, 0)})
         self.assertTrue(s.shared_vault)
         self.assertEqual(s.writer.frames, [unlock, ready])
-        with patch.object(bridge, 'connect_db'), patch.object(s, 'vault_inventory', return_value=b'shared'):
-            await self.relay_frames(s, 'server', personal)
-        self.assertEqual(s.writer.frames[-1], b'shared')
+        def snapshot(db, *, releases):
+            self.assertEqual(releases, {(0, 0)})
+            return b'shared'
+
+        with patch.object(bridge, 'connect_db'), patch.object(s, 'vault_inventory', side_effect=snapshot) as read:
+            await asyncio.wait_for(s.vault_refresh_task, 2)
+            read.assert_called_once()
+        self.assertEqual(s.writer.frames, [unlock, ready, b'shared'])
+        self.assertIsNone(s.vault_refresh_task)
+        self.assertFalse(s.vault_releases)
 
     async def test_invalid_warehouse_entry_does_not_drop_channel(self):
         s = bridge.Session(None, None, Writer(), 7010)

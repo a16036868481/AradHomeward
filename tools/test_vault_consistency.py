@@ -3,11 +3,12 @@ import asyncio
 import copy
 import json
 from pathlib import Path
+import sqlite3
 import struct
 import sys
 import threading
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'trainer'))
 import account_vault as vault
@@ -175,6 +176,142 @@ class PendingMoveTests(unittest.IsolatedAsyncioTestCase):
                     await task
                 db.assert_not_called()
                 self.assertEqual(s.send_to_client.await_count, int(change in ('view', 'dungeon')))
+
+
+class BusyWarehouseTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.s = bridge.Session(None, None, None, 7010)
+        self.s.character_id = self.s.account_id = 1
+        self.s.send_to_client = AsyncMock()
+        self.addCleanup(self.s.close_commands)
+        self.switch = bridge.VAULT_MARKER + struct.pack('<IB', 77, 1)
+
+    async def test_busy_selection_publishes_only_confirmed_view(self):
+        s = self.s
+        def read(db, *, view):
+            self.assertEqual(view, (True, 77))
+            self.assertEqual((s.shared_vault, s.vault_serial), (False, 0))
+            return b'shared'
+        busy = sqlite3.OperationalError('database is locked')
+        with patch.object(bridge, 'connect_db', side_effect=[busy, MagicMock()]) as db, \
+                patch.object(s, 'vault_inventory', side_effect=read):
+            await s.select_vault(self.switch)
+        self.assertEqual(db.call_count, 2)
+        self.assertTrue(all(c.kwargs == {'timeout': 0} for c in db.call_args_list))
+        self.assertEqual((s.shared_vault, s.vault_serial), (True, 77))
+        s.send_to_client.assert_awaited_once_with(b'shared', warehouse=s.vault_context())
+
+    async def test_failed_selection_keeps_original_view_and_allows_retry(self):
+        s = self.s
+        for message, attempts in [('no such table: items', 1), ('database is locked', 8)]:
+            with self.subTest(message=message), self.assertLogs(bridge.LOG, 'WARNING'), \
+                    patch.object(bridge, 'connect_db', side_effect=sqlite3.OperationalError(message)) as db:
+                await asyncio.wait_for(s.select_vault(self.switch), 5)
+                self.assertEqual(db.call_count, attempts)
+                s.send_to_client.assert_not_awaited()
+                self.assertEqual((s.shared_vault, s.vault_serial), (False, 0))
+        with patch.object(bridge, 'connect_db'), patch.object(s, 'vault_inventory', return_value=b'new'):
+            await s.select_vault(bridge.VAULT_MARKER + struct.pack('<IB', 78, 1))
+        self.assertEqual((s.shared_vault, s.vault_serial), (True, 78))
+        s.send_to_client.assert_awaited_once_with(b'new', warehouse=s.vault_context())
+
+    async def test_busy_write_rolls_back_before_retry(self):
+        f = storage.VaultTests()
+        self.addCleanup(f.doCleanups)
+        f.setUp()
+        f.store_item(1, 0, 9, 1000)
+        f.move(1, 1, 0, 9, 1000, 1, 2, 4)
+        s = self.s
+        s.shared_vault = True
+        original = vault.compact
+        before = []
+
+        def compact(db, account, character):
+            before.append(list(vault.account_rows(db, account)))
+            original(db, account, character)
+            self.assertEqual(list(vault.account_rows(db, account)), [0])
+            if len(before) == 1:
+                raise sqlite3.OperationalError('database is locked')
+
+        with patch.object(bridge, 'DB', f.store.database), patch.object(vault, 'compact', side_effect=compact), \
+                patch.object(s, 'vault_inventory', return_value=b'new'):
+            await s.handle_vault_command(bridge.SORT_ITEM, b'\2', False)
+        self.assertEqual(before, [[4], [4]])
+        with f.store.connect() as db:
+            self.assertEqual(list(vault.account_rows(db, 1)), [0])
+        s.send_to_client.assert_awaited_once_with(bridge.reply(bridge.SORT_ITEM, b'\1\2') + b'new',
+                                                  warehouse=s.vault_context())
+
+    async def test_stale_writes_cannot_resume_after_context_changes(self):
+        for kind in ('move', 'sort', 'unlock'):
+            for change in ('scene', 'serial', 'role', 'close'):
+                s = bridge.Session(None, None, None, 7010)
+                s.account_id = s.character_id = 1
+                s.shared_vault = True
+                s.send_to_client = AsyncMock()
+                started = asyncio.Event()
+
+                def busy(*, timeout):
+                    started.set()
+                    raise sqlite3.OperationalError('database table is locked')
+
+                with self.subTest(kind=kind, change=change), patch.object(bridge, 'connect_db', side_effect=busy) as db, \
+                        patch.object(vault, 'definition', return_value=None):
+                    if kind == 'move':
+                        body = struct.pack('<BHIIBHI', 0, 73, 3188, 1, 2, 0, 0)
+                        action = s.handle_vault_command(bridge.MOVE_ITEMSPACE, body, False)
+                    elif kind == 'sort':
+                        action = s.handle_vault_command(bridge.SORT_ITEM, b'\2', False)
+                    else:
+                        action = s.shared_lock_reply(bridge.REQUEST_ITEM_UNLOCK, b'\2' + bytes(15), s.vault_context())
+                    task = asyncio.create_task(action)
+                    await asyncio.wait_for(started.wait(), 3)
+                    if change == 'scene':
+                        s.observe_scene(28, b'\1' + bytes(5))
+                        s.in_dungeon = False
+                    elif change == 'role':
+                        s.reset_mail()
+                        s.shared_vault = True
+                    elif change == 'serial':
+                        s.vault_serial += 1
+                    else:
+                        s.close_commands()
+                    await task
+                    db.assert_called_once_with(timeout=0)
+                    if change in ('role', 'close'):
+                        s.send_to_client.assert_not_awaited()
+                    s.close_commands()
+
+    async def test_pending_refresh_cancelled_on_departure(self):
+        s = self.s
+        for change in (s.reset_mail, lambda: s.observe_scene(28, b'\1' + bytes(5)), s.close_commands):
+            s.shared_vault = True
+            with patch.object(bridge, 'connect_db', side_effect=sqlite3.OperationalError('database is locked')) as db:
+                self.assertEqual(s.refresh_shared_vault(locks=True, released=(2, 9)), b'')
+                task = s.vault_refresh_task
+                self.assertIsNotNone(task)
+                change()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                db.assert_called_once_with(timeout=0)
+            self.assertFalse(s.vault_releases)
+            self.assertIsNone(s.vault_refresh_task)
+            s.send_to_client.assert_not_awaited()
+
+    async def test_queued_snapshot_rechecks_view_after_writer_unblocks(self):
+        s = bridge.Session(None, None, MagicMock(), 7010)
+        s.writer.drain = AsyncMock()
+        s.character_id = s.account_id = 1
+        s.shared_vault = True
+        async with s.client_write_lock:
+            queued = asyncio.create_task(s.send_to_client(b'old', warehouse=s.vault_context()))
+            await asyncio.sleep(0)
+            self.assertFalse(queued.done())
+            s.vault_serial += 1
+        await queued
+        s.writer.write.assert_not_called()
+        await s.send_to_client(b'new', warehouse=s.vault_context())
+        s.writer.write.assert_called_once_with(b'new')
 
 
 if __name__ == '__main__':

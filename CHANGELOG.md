@@ -1,5 +1,11 @@
 # Changes
 
+## v2.6.0-preview.99 · 2026-12-29
+
+Retry warehouse reads during brief database contention and combine deferred account inventory refreshes. If a tab switch remains unconfirmed for 1.5 seconds, select Retry or switch back. Transfers and sorting stay disabled until a confirmed inventory arrives. Includes the preview.98 display fixes.
+
+修复数据库忙时切换账号仓库可能一直没有响应的问题。短暂占用会自动重试，连续刷新会合并。等待 1.5 秒后可点原标签上的“重试”，也可切回另一仓库。收到对应列表后才能移动或整理物品。保留 preview.98 的画面恢复修复，存档格式不变。
+
 ## v2.6.0-preview.98 · 2026-12-29
 
 Restore the game render target, depth, state and viewport after repeated driver rejections. Hold both game and chat output until the original bindings are restored, then use native presentation until the client resets the device. Includes preview.97 LAN save protection.

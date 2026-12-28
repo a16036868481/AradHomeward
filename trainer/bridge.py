@@ -208,14 +208,18 @@ def party_db():
     return connect_db(timeout=0.20)
 
 
+def database_busy(error):
+    code = getattr(error, 'sqlite_errorcode', 0) or 0
+    return (code & 255 in (5, 6) or str(error) in ('database is locked', 'database table is locked'))
+
+
 def resolved_party_roles(body, actor, account):
     # One short retry off the reader thread when a simultaneous save held
     # SQLite. Never reuse an old party mask, even when the actors look alike.
     try:
         return companion_door_roles(body, actor, account, party_db)
     except sqlite3.OperationalError as error:
-        code = getattr(error, 'sqlite_errorcode', 0) or 0
-        if code & 255 not in (5, 6) and str(error) not in ('database is locked', 'database table is locked'):
+        if not database_busy(error):
             raise
         time.sleep(0.025)
         return companion_door_roles(body, actor, account, party_db)
@@ -297,6 +301,9 @@ class Session:
         self.pet_refresh = b''
         self.shared_vault = False
         self.vault_serial = 0
+        self.vault_epoch = 0
+        self.vault_refresh_task = None
+        self.vault_releases = set()
         self.native_item_commands = []
         self.item_commands_done = asyncio.Event()
         self.item_commands_done.set()
@@ -454,8 +461,10 @@ class Session:
         reader = self.server_reader
         return reader is not None and (reader.at_eof() or reader.exception() is not None)
 
-    async def send_to_client(self, packet, *, role=None):
+    async def send_to_client(self, packet, *, role=None, warehouse=None):
         async with self.client_write_lock:
+            if warehouse is not None and (self.closed or warehouse != self.vault_context()):
+                return
             if role is not None and (self.closed or role is not self.item_commands_done):
                 raise ConnectionError('角色已切换或游戏连接已断开')
             self.writer.write(packet)
@@ -537,6 +546,7 @@ class Session:
         return True
 
     def reset_mail(self):
+        self.cancel_vault_refresh()
         # A lost inventory response in the old character must not block the
         # next character's warehouse and mailbox. Wake old waiters to abort.
         for opcode in tuple(self.pending_mail):
@@ -683,7 +693,9 @@ class Session:
             if frame_type == 1 and self.shared_vault and id in ITEM_LOCK_ACTIONS:
                 body = aes(encrypted) if len(encrypted) == 16 else b''
                 if not body or body[0] == vault.CARGO:
-                    await self.send_to_client(self.shared_lock_reply(id, body))
+                    context = self.vault_context()
+                    packet = await self.shared_lock_reply(id, body, context)
+                    await self.send_to_client(packet, warehouse=context)
                     continue
             async with self.lock:
                 # A helper may have held the socket while the server reported
@@ -729,8 +741,9 @@ class Session:
             self.item_commands_done.clear()
         self.server_writer.write(packet); await self.server_writer.drain()
 
-    def vault_notice(self, body, records=None):
-        marker = VAULT_MARKER + struct.pack('<IB', self.vault_serial, int(self.shared_vault))
+    def vault_notice(self, body, records=None, *, view=None):
+        shared, serial = view if view is not None else (self.shared_vault, self.vault_serial)
+        marker = VAULT_MARKER + struct.pack('<IB', serial, int(shared))
         special_items = bytearray(15)
         for slot, record in (records or {}).items():
             space, begin, _, _ = record['placement']
@@ -738,11 +751,12 @@ class Session:
                 special_items[slot // 8] |= 1 << (slot % 8)
         return notification(ITEM_LIST, body + marker + special_items)
 
-    def vault_inventory(self, db, bag=None, pets=False):
+    def vault_inventory(self, db, bag=None, pets=False, *, view=None, releases=()):
         character, account = self.character_id, self.account_id
+        shared = view[0] if view is not None else self.shared_vault
         personal = vault.owner_capacity(db, account, character)
-        records = vault.account_rows(db, account) if self.shared_vault else {}
-        if self.shared_vault:
+        records = vault.account_rows(db, account) if shared else {}
+        if shared:
             rows = [dict(record['item'], slot_index=slot) for slot, record in records.items()]
             cargo_capacity = vault.capacity(db, account)
         else:
@@ -763,19 +777,24 @@ class Session:
                                       (character,)).fetchone()
                 inventory = [dict(slot_index=i, item_key=i, item_count=value) for i, value in enumerate(currency)] + inventory
             packets += notification(ITEM_LIST, inventory_body(bag, inventory))
-        packets += self.vault_notice(inventory_body(vault.CARGO, rows, cargo_capacity), records)
-        return packets + self.vault_locks(db, records)
+        packets += self.vault_notice(inventory_body(vault.CARGO, rows, cargo_capacity), records, view=view)
+        return packets + self.vault_locks(db, records, shared=shared, releases=releases)
 
-    def vault_locks(self, db, records=None, released=None):
+    def vault_locks(self, db, records=None, released=None, *, shared=None, releases=()):
+        if shared is None:
+            shared = self.shared_vault
         locks = [(space, slot, expires) for space, slot, expires in db.execute(
             'SELECT item_space,slot_index,unlock_at FROM character_item_locks WHERE character_id=? AND item_space>=0',
-            (self.character_id,)) if not self.shared_vault or space != vault.CARGO]
-        if self.shared_vault:
+            (self.character_id,)) if not shared or space != vault.CARGO]
+        if shared:
             records = vault.account_rows(db, self.account_id) if records is None else records
             locks += [(vault.CARGO, slot, record['lock']) for slot, record in records.items()
                       if record['lock'] is not None]
-        if released is not None and not any((space, slot) == released for space, slot, _ in locks):
-            locks.append((*released, RELEASED_AT))
+        if released is not None:
+            releases = (released,)
+        if releases:
+            held = {(space, slot) for space, slot, _ in locks}
+            locks.extend((*pair, RELEASED_AT) for pair in sorted(releases) if pair not in held)
         body = bytearray(struct.pack('<H', len(locks)))
         now = int(time.time())
         for space, slot, expires in locks:
@@ -787,29 +806,92 @@ class Session:
                 body += struct.pack('<I', min(expires - now, 0xffffffff))
         return notification(ITEM_LOCK_LIST, bytes(body))
 
-    def refresh_shared_vault(self, *, locks=False, released=None):
-        # Only a read-back. Do not send a personal stash into the shared view
-        # or abort the game connection when the save is temporarily busy.
+    def vault_context(self):
+        # A return to the same character or room must invalidate pending work too.
+        return (self.item_commands_done, self.account_id, self.character_id,
+                self.shared_vault, self.vault_serial, self.in_dungeon, self.vault_epoch)
+
+    async def vault_transaction(self, context, operation, *, read=False):
+        # SQLite's busy handler sleeps on the caller. Never let it stop the
+        # channel loop. Retry only contention and only after the connection
+        # rolled back and closed. No suspension inside a write transaction.
+        delays = (0, .025, .05, .10, .15)
+        if read:
+            delays += (.20, .30, .35)
+        for attempt, delay in enumerate(delays):
+            if delay:
+                await asyncio.sleep(delay)
+            if self.closed or self.vault_context() != context:
+                raise vault.VaultError('warehouse selection changed')
+            try:
+                with connect_db(timeout=0) as db:
+                    if read:
+                        db.execute('BEGIN')
+                    return operation(db)
+            except sqlite3.OperationalError as error:
+                if not database_busy(error) or attempt == len(delays) - 1:
+                    raise
+
+    def cancel_vault_refresh(self):
+        if self.vault_refresh_task is not None:
+            self.vault_refresh_task.cancel()
+            self.vault_refresh_task = None
+        self.vault_releases.clear()
+
+    async def retry_vault_refresh(self, context):
         try:
-            with connect_db(timeout=0.15) as db:
+            # Coalesce the inventory and lock notices of one busy interval.
+            # Never cache a personal list to display in the account tab.
+            await asyncio.sleep(.05)
+            packet = await self.vault_transaction(
+                context, lambda db: self.vault_inventory(db, releases=self.vault_releases), read=True)
+            # A notice received while drain is suspended belongs to the
+            # next snapshot, not the one we have already serialized.
+            self.vault_refresh_task = None
+            self.vault_releases.clear()
+            await self.send_to_client(packet, warehouse=context)
+        except (sqlite3.Error, ValueError, OSError, KeyError, IndexError, TypeError,
+                OverflowError, StopIteration, struct.error):
+            LOG.warning('delayed warehouse refresh unavailable character=%s', context[2])
+        finally:
+            if self.vault_refresh_task is asyncio.current_task():
+                self.vault_refresh_task = None
+                self.vault_releases.clear()
+
+    def refresh_shared_vault(self, *, locks=False, released=None):
+        if self.vault_refresh_task is not None:
+            if released is not None:
+                self.vault_releases.add(released)
+            return b''
+        try:
+            with connect_db(timeout=0) as db:
+                db.execute('BEGIN')
                 if locks:
                     return self.vault_locks(db, released=released)
                 return self.vault_inventory(db)
-        except (sqlite3.Error, ValueError, KeyError, IndexError, TypeError,
-                OverflowError, StopIteration, struct.error):
-            LOG.warning('shared warehouse refresh skipped character=%s', self.character_id)
+        except (sqlite3.Error, ValueError, OSError, KeyError, IndexError, TypeError,
+                OverflowError, StopIteration, struct.error) as error:
+            if isinstance(error, sqlite3.OperationalError) and database_busy(error):
+                if released is not None:
+                    self.vault_releases.add(released)
+                if self.vault_refresh_task is None:
+                    self.vault_refresh_task = asyncio.create_task(self.retry_vault_refresh(self.vault_context()))
+            else:
+                LOG.warning('shared warehouse refresh skipped character=%s', self.character_id)
             return b''
 
-    def shared_lock_reply(self, opcode, body):
+    async def shared_lock_reply(self, opcode, body, context):
         denied = reply(opcode, b'\0\x13' + (bytes(4) if opcode == REQUEST_ITEM_UNLOCK else b''))
         if (opcode != REQUEST_ITEM_UNLOCK or len(body) != 16 or body[0] != vault.CARGO or any(body[3:]) or
                 not self.shared_vault or self.in_dungeon or not self.account_id or not self.character_id):
             return denied
         slot, = struct.unpack_from('<H', body, 1)
+        def unlock(db):
+            vault.unlock(db, self.account_id, self.character_id, slot)
+            return self.vault_locks(db, released=(vault.CARGO, slot))
+
         try:
-            with connect_db(timeout=0.20) as db:
-                vault.unlock(db, self.account_id, self.character_id, slot)
-                notice = self.vault_locks(db, released=(vault.CARGO, slot))
+            notice = await self.vault_transaction(context, unlock)
         except vault.VaultError:
             return denied
         except (sqlite3.Error, ValueError, KeyError, IndexError, TypeError, struct.error, OverflowError):
@@ -823,24 +905,25 @@ class Session:
         serial, shared = struct.unpack_from('<IB', body, len(VAULT_MARKER))
         if not self.character_id or not self.account_id:
             return
+        context = self.vault_context()
         try:
-            pending = self.item_commands_done
-            await asyncio.wait_for(pending.wait(), REPLY_TIMEOUT_SECONDS)
+            await asyncio.wait_for(self.item_commands_done.wait(), .5)
         except asyncio.TimeoutError:
+            # Do not switch storage under an unacknowledged manual transfer.
+            # Acknowledge the actual view instead of holding up the game.
             shared = self.shared_vault
-        if self.closed or pending is not self.item_commands_done:
-            return
-        previous = self.shared_vault, self.vault_serial
-        self.shared_vault, self.vault_serial = bool(shared) and not self.in_dungeon, serial
+        view = bool(shared) and not self.in_dungeon, serial
         try:
-            with connect_db(timeout=0.20) as db:
-                packet = self.vault_inventory(db)
+            packet = await self.vault_transaction(context, lambda db: self.vault_inventory(db, view=view), read=True)
+        except vault.VaultError:
+            return
         except (sqlite3.Error, ValueError, OSError, KeyError, struct.error, IndexError,
                 TypeError, StopIteration, OverflowError):
-            self.shared_vault, self.vault_serial = previous
-            LOG.exception('cannot load account warehouse')
+            LOG.warning('cannot load account warehouse character=%s', self.character_id)
             return
-        await self.send_to_client(packet)
+        self.cancel_vault_refresh()
+        self.shared_vault, self.vault_serial = view
+        await self.send_to_client(packet, warehouse=self.vault_context())
 
     async def handle_vault_command(self, opcode, body, blocked, *, all_items=False):
         if opcode == MOVE_ITEMSPACE:
@@ -853,38 +936,34 @@ class Session:
         if blocked or not self.shared_vault or self.in_dungeon or not self.account_id or not self.character_id:
             await self.send_to_client(reply(opcode, denied))
             return
+        context = self.vault_context()
+
+        def apply(db):
+            if opcode == SORT_ITEM:
+                vault.compact(db, self.account_id, self.character_id)
+                return b'\1\2', self.vault_inventory(db)
+            space, slot, moved = vault.move(db, self.account_id, self.character_id, source, source_slot,
+                                            item, None if all_items else amount, target, target_slot, target_key)
+            bag = space if source == vault.CARGO else source
+            result = struct.pack('<BBHIBH', 1, source, source_slot, moved, space, slot)
+            return result, self.vault_inventory(db, bag if bag in vault.BAGS else None, bag == 7)
+
         try:
             if opcode == MOVE_ITEMSPACE:
-                # Cold archive lookup must not hold a SQLite write transaction
-                # or stall the game socket and the other room participants.
-                role = self.item_commands_done
-                owner = self.account_id, self.character_id
-                serial = self.vault_serial
+                # Loading the catalog must not hold a transaction or the event loop.
                 await to_thread(vault.definition, item)
-                if self.closed or role is not self.item_commands_done or owner != (self.account_id, self.character_id):
-                    return
-                if self.in_dungeon or not self.shared_vault or serial != self.vault_serial:
-                    await self.send_to_client(reply(opcode, denied))
-                    return
-            with connect_db(timeout=0.20) as db:
-                if opcode == SORT_ITEM:
-                    vault.compact(db, self.account_id, self.character_id)
-                    result, refresh = b'\1\2', self.vault_inventory(db)
-                else:
-                    space, slot, amount = vault.move(db, self.account_id, self.character_id, source, source_slot,
-                                                     item, None if all_items else amount, target, target_slot, target_key)
-                    bag = space if source == vault.CARGO else source
-                    result = struct.pack('<BBHIBH', 1, source, source_slot, amount, space, slot)
-                    refresh = self.vault_inventory(db, bag if bag in vault.BAGS else None, bag == 7)
+            result, refresh = await self.vault_transaction(context, apply)
         except vault.VaultError as error:
+            if self.closed or context[:3] != self.vault_context()[:3]:
+                return
             LOG.warning('account warehouse operation rejected character=%s reason=%s', self.character_id, error)
-            await self.send_to_client(reply(opcode, denied))
+            await self.send_to_client(reply(opcode, denied), warehouse=self.vault_context())
         except (sqlite3.Error, ValueError, OSError, KeyError, IndexError, TypeError,
                 StopIteration, struct.error, OverflowError):
             LOG.exception('account warehouse operation failed')
-            await self.send_to_client(reply(opcode, denied))
+            await self.send_to_client(reply(opcode, denied), warehouse=context)
         else:
-            await self.send_to_client(reply(opcode, result) + refresh)
+            await self.send_to_client(reply(opcode, result) + refresh, warehouse=context)
 
     def saved_character(self, index):
         with connect_db() as db:
@@ -1139,6 +1218,8 @@ class Session:
         if not self.character_id:
             return
         if opcode in DUNGEON_LOAD_NOTICES:
+            self.vault_epoch += 1
+            self.cancel_vault_refresh()
             # DUNGEON_INFO starts a new run, including a retry without a town
             # visit. Room entries and load acknowledgements cannot revive us.
             if opcode == 28 and len(body) >= 6 and 0 < struct.unpack_from('<H', body)[0] < 65535:

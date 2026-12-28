@@ -1,5 +1,6 @@
 // Copyright (c) 2026 eirros. All rights reserved.
 #pragma once
+#include "VaultSelection.h"
 
 namespace AradMailbox { static void Observe(const BYTE* packet); }
 
@@ -41,10 +42,11 @@ namespace AradAccountVault
     static void* warehouse;
     static void* personalButton;
     static void* accountButton;
-    static bool supported, shared, waiting, displayedShared, opened;
+    static bool supported, shared, displayedShared, displayedRetry, opened;
+    static ViewRequest view;
+    static constexpr const wchar_t* retryLabels[] = {L"重试", L"重試", L"Retry", L"再試行", L"재시도"};
     static int previousHeight;
     static DWORD specialKeys[maxSlots];
-    static DWORD sequence, requested;
 
     static void* Connection()
     {
@@ -107,10 +109,9 @@ namespace AradAccountVault
         if (mode)
         {
             supported = true;
-            if (!waiting || serial == requested)
+            if (view.Acknowledge(serial))
             {
                 shared = account;
-                waiting = false;
                 memcpy(specialKeys, keys, sizeof(keys));
             }
         }
@@ -170,7 +171,7 @@ namespace AradAccountVault
 
     static void OnWarehouseClick(int x, int y)
     {
-        if (!opened || !shared || waiting || !warehouse || !Field<BYTE>(Frame(warehouse), 0x10)) return;
+        if (!opened || !shared || view.waiting || !warehouse || !Field<BYTE>(Frame(warehouse), 0x10)) return;
         auto manager = Field<void*>(warehouse, 0x10);
         if (!manager) return;
         const int mode = Field<int>(manager, 0x1c78);
@@ -204,7 +205,7 @@ namespace AradAccountVault
 
     static int __fastcall SendInventory(void* client, void*, const BYTE* data, int size)
     {
-        if ((shared || waiting) && client == Connection() && size >= 13 && size <= 61 && data[0] == 1 &&
+        if ((shared || view.waiting) && client == Connection() && size >= 13 && size <= 61 && data[0] == 1 &&
             Read<DWORD>(data + 3) == static_cast<DWORD>(size))
         {
             const WORD opcode = Read<WORD>(data + 1);
@@ -212,8 +213,8 @@ namespace AradAccountVault
             {
                 BYTE marked[61];
                 memcpy(marked, data, size);
-                const WORD destination = opcode == moveCommand ? (waiting ? waitingMove : accountMove)
-                     : (waiting ? waitingSort : accountSort);
+                const WORD destination = opcode == moveCommand ? (view.waiting ? waitingMove : accountMove)
+                     : (view.waiting ? waitingSort : accountSort);
                 Write(marked + 1, destination);
                 return sendOriginal(client, marked, size);
             }
@@ -230,10 +231,9 @@ namespace AradAccountVault
         Write(request + 1, viewCommand);
         Write(request + 3, length);
         memcpy(request + 13, capability, sizeof(capability));
-        requested = ++sequence;
+        const DWORD requested = view.Begin(account, GetTickCount());
         Write(request + 13 + sizeof(capability), requested);
         request[length - 1] = account ? 1 : 0;
-        waiting = true;
         sendOriginal(client, request, sizeof(request));
     }
 
@@ -257,8 +257,12 @@ namespace AradAccountVault
     static void UpdateTabs(void* window)
     {
         displayedShared = shared;
-        if (personalButton) Caption(personalButton, text->personal, !shared ? selectedInk : normalInk);
-        if (accountButton) Caption(accountButton, text->account, shared ? selectedInk : normalInk);
+        displayedRetry = view.Retryable(GetTickCount());
+        const auto retry = retryLabels[text - captions];
+        if (personalButton) Caption(personalButton, displayedRetry && !view.account ? retry : text->personal,
+            !shared ? selectedInk : normalInk);
+        if (accountButton) Caption(accountButton, displayedRetry && view.account ? retry : text->account,
+            shared ? selectedInk : normalInk);
         // The second button in the native Sort/Upgrade pair upgrades personal storage.
         auto warehouseButtons = Field<BYTE*>(window, 0xdc);
         if (warehouseButtons) Visible(warehouseButtons + 0xd4, !shared);
@@ -276,6 +280,7 @@ namespace AradAccountVault
             personalButton = AddButton(window, text->personal);
             accountButton = AddButton(window, text->account);
         }
+        if (view.waiting) RequestMode(false);
         LayoutVault(window);
         UpdateTabs(window);
         return true;
@@ -286,9 +291,10 @@ namespace AradAccountVault
         if (warehouse == window && personalButton && accountButton)
         {
             LayoutVault(window);
-            if (displayedShared != shared) UpdateTabs(window);
-            if (!waiting && !shared && Clicked(accountButton)) RequestMode(true);
-            else if (!waiting && shared && Clicked(personalButton)) RequestMode(false);
+            const DWORD now = GetTickCount();
+            if (displayedShared != shared || displayedRetry != view.Retryable(now)) UpdateTabs(window);
+            if (view.CanChoose(true, shared, now) && Clicked(accountButton)) RequestMode(true);
+            else if (view.CanChoose(false, shared, now) && Clicked(personalButton)) RequestMode(false);
         }
         updateOriginal(window);
     }
@@ -298,7 +304,7 @@ namespace AradAccountVault
         if (warehouse == window)
         {
             opened = false;
-            if (shared || waiting) RequestMode(false);
+            if (shared || view.waiting) RequestMode(false);
         }
         closeOriginal(window);
     }
