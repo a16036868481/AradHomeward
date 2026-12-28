@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.104 · 2026-12-29
+
+- Recover when drawing the scaled game or chat window is interrupted before the driver closes the scene. This could prevent the next game frame from starting.
+- Wait for a cooperative device before completing an interrupted draw. Leave scenes opened by the game alone and discard pending work on reset.
+- Verified with real offscreen D3D8 rendering and simulated failures on Windows 11. Windows 10 hardware and extended gameplay remain unverified. Server, saves and gameplay are unchanged.
+
+修复游戏或聊天窗口缩放绘制中断后，下一帧可能无法开始的问题。设备恢复后只收尾缩放组件自己开始的绘制。切换分辨率重置设备时清除旧状态。保留原有显示设置、存档和玩法。
+
 ## v2.6.0-preview.103 · 2026-12-29
 
 - When importing a save, stop if a writer committed progress during the safety backup. Keep other writers out during the final restore.

@@ -106,6 +106,7 @@ namespace AradPixelPresentation
     struct FrameCalls
     {
         HRESULT error = S_OK;
+        bool pendingEnd = false;
         bool Fatal() const { return DeviceUnavailable(error) || LowMemory(error); }
         template <size_t slot, typename... Args>
         HRESULT Run(void* object, Args... args)
@@ -300,6 +301,7 @@ namespace AradPixelPresentation
         IUnknown* depth;
         DWORD state;
         D3DVIEWPORT9 viewport;
+        bool pendingEnd;
     };
     static InterruptedFrame interrupted = {};
 
@@ -682,6 +684,18 @@ namespace AradPixelPresentation
             SUCCEEDED(calls.Run<SetTextureStageState>(device, slot, mipFilter, D3DTEXF_NONE));
     }
 
+    static bool DrawStrip(FrameCalls& calls, void* device, const void* vertices, UINT count, UINT stride)
+    {
+        if (FAILED(calls.Run<BeginScene>(device))) return false;
+        calls.pendingEnd = true;
+        const auto draw = calls.Run<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, count - 2, vertices, stride);
+        // A device loss can interrupt either half of the pair. Only a
+        // successful BeginScene by this scaler gives us a scene to close.
+        if (DeviceUnavailable(draw) || FAILED(calls.Run<EndScene>(device))) return false;
+        calls.pendingEnd = false;
+        return SUCCEEDED(draw);
+    }
+
     static bool DrawPass(FrameCalls& calls, void* device, IUnknown* target, LONG width, LONG height, IUnknown* source,
         const Vertex* vertices, UINT count, D3DTEXTUREFILTERTYPE filter)
     {
@@ -689,12 +703,9 @@ namespace AradPixelPresentation
         // that target before the vertical pass samples the same texture.
         if (FAILED(calls.Run<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
             !BindTexture(calls, device, 0, source, filter) ||
-            !SetRasterState(calls, device, width, height, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX1}, 0) ||
-            FAILED(calls.Run<BeginScene>(device)))
+            !SetRasterState(calls, device, width, height, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX1}, 0))
             return false;
-        const HRESULT result = calls.Run<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, count - 2,
-            static_cast<const void*>(vertices), UINT{sizeof(Vertex)});
-        return SUCCEEDED(calls.Run<EndScene>(device)) && SUCCEEDED(result);
+        return DrawStrip(calls, device, vertices, count, sizeof(Vertex));
     }
 
     static bool PrepareEdges(FrameCalls& calls, void* device)
@@ -781,12 +792,9 @@ namespace AradPixelPresentation
         if (!BindTexture(calls, device, 5, edges.directions, D3DTEXF_POINT, D3DTADDRESS_WRAP) ||
             FAILED(calls.Run<SetRenderTarget>(device, target, static_cast<IUnknown*>(nullptr))) ||
             !SetRasterState(calls, device, client.right, client.bottom, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX6}, edges.shader) ||
-            FAILED(calls.Run<SetPixelShaderConstant>(device, DWORD{0}, static_cast<const void*>(constants), DWORD{5})) ||
-            FAILED(calls.Run<BeginScene>(device)))
+            FAILED(calls.Run<SetPixelShaderConstant>(device, DWORD{0}, static_cast<const void*>(constants), DWORD{5})))
             return false;
-        const HRESULT result = calls.Run<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, 2u,
-            static_cast<const void*>(quad), UINT{sizeof(EdgeVertex)});
-        return SUCCEEDED(calls.Run<EndScene>(device)) && SUCCEEDED(result);
+        return DrawStrip(calls, device, quad, ARRAYSIZE(quad), sizeof(EdgeVertex));
     }
 
     static ScaleMethod DrawFrame(FrameCalls& calls, void* device, IUnknown* backBuffer, IUnknown* target, const RECT& canvas, const RECT& client,
@@ -798,7 +806,7 @@ namespace AradPixelPresentation
         {
             if (PrepareEdges(calls, device) && CopyFrame(calls, device, backBuffer, canvas, true) && DrawEdges(calls, device, target, canvas, client))
                 return ScaleMethod::EdgeReconstruction;
-            if (calls.Fatal()) return ScaleMethod::None;
+            if (calls.Fatal() || calls.pendingEnd) return ScaleMethod::None;
             // A driver that rejected an edge pass should not be probed on
             // a five-second cycle. Re-evaluate capabilities on device reset.
             const bool failedDraw = edges.directions != nullptr;
@@ -855,6 +863,17 @@ namespace AradPixelPresentation
         DWORD saved, const D3DVIEWPORT9& viewport)
     {
         if (DeviceUnavailable(calls.error)) return calls.error;
+        if (calls.pendingEnd)
+        {
+            // A rejected EndScene can leave the driver's scene open. A
+            // later BeginScene then fails, even with a restored target.
+            // A driver that already closed it returns INVALIDCALL on this
+            // retry. Never submit a second draw or close a client scene.
+            constexpr auto noActiveScene = static_cast<HRESULT>(0x8876086c);
+            const auto result = calls.Run<EndScene>(device);
+            if (FAILED(result) && result != noActiveScene) return result;
+            calls.pendingEnd = false;
+        }
         HRESULT targets = calls.Run<SetRenderTarget>(device, color, depth);
         // Reapplying the game bindings removes references to the temporary
         // textures. Retry a rejected target after that change, while the
@@ -887,8 +906,10 @@ namespace AradPixelPresentation
         if (pendingRetirement) return RetireBlock(device, pendingRetirement);
         if (!interrupted.state) return S_OK;
         FrameCalls recovery;
+        recovery.pendingEnd = interrupted.pendingEnd;
         const auto result = RestoreClientFrame(recovery, device, interrupted.color, interrupted.depth,
             interrupted.state, interrupted.viewport);
+        interrupted.pendingEnd = recovery.pendingEnd;
         if (FAILED(result)) return result;
         // The back buffer may still be on the PresentPixels stack. Only
         // retire the swap chain after those references have unwound.
@@ -937,7 +958,7 @@ namespace AradPixelPresentation
             // GetDepthStencilSurface. Do not capture a new state block on
             // top of the partially applied one. A healthy device can be
             // rebound now, before the game begins its next frame.
-            interrupted = {previous.value, depth.value, saved, previousViewport};
+            interrupted = {previous.value, depth.value, saved, previousViewport, calls.pendingEnd};
             previous.value = depth.value = nullptr;
             if (Call<TestCooperativeLevel>(device) == S_OK)
             {

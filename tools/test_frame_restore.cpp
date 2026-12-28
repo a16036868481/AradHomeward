@@ -27,6 +27,9 @@ struct Probe
     unsigned rejectDeletes = 0;
     HRESULT deleteError = S_OK;
     DWORD token = 0;
+    unsigned skip = 0;
+    unsigned ends = 0;
+    bool delivered = false;
 };
 
 template <size_t slot, typename... Args>
@@ -59,11 +62,13 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
         return hr;
     }
     else if (p->lost) ++p->callsAfterLoss;
-    if ((p->restoring || slot == BeginScene) && p->failSlot == slot)
+    if constexpr (slot == EndScene) ++p->ends;
+    if ((p->restoring || slot == BeginScene || slot == DrawPrimitiveUP || slot == EndScene) && p->failSlot == slot)
     {
-        ++p->attempts;
-        if (p->remaining)
+        if (++p->attempts > p->skip && p->remaining)
         {
+            if constexpr (slot == EndScene)
+                if (p->delivered && FAILED(Call<EndScene>(p->real))) return E_UNEXPECTED;
             --p->remaining;
             p->lost = DeviceUnavailable(p->error);
             return p->error;
@@ -128,6 +133,98 @@ static bool Marker(IUnknown* device, IUnknown* back)
     bool correct = lock.pBits && lock.Pitch >= 640 * 4 &&
         ((*reinterpret_cast<DWORD*>(static_cast<BYTE*>(lock.pBits) + 120 * lock.Pitch + 125 * 4) ^ color) & 0xffffff) == 0;
     return SUCCEEDED(Call<10>(back)) && correct;
+}
+
+// Reject work before the driver receives it or report an error after the
+// driver has already closed the scene. Exercise both passes of the Win10 path.
+static bool RunScenePairs(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0;
+    for (bool side : {false, true})
+    for (unsigned pass = 0; pass < (FixedFunction() ? 2u : 1u); ++pass)
+    for (auto error : {lostDevice, needsReset, E_FAIL, E_OUTOFMEMORY, noVideoMemory})
+    for (auto slot : {DrawPrimitiveUP, EndScene})
+    for (bool delivered : {false, true})
+    {
+        if (delivered && slot != EndScene) continue;
+        Probe p{slots, device, nullptr, slot, error, 1};
+        p.skip = pass;
+        p.delivered = delivered;
+        HRESULT unavailable = S_OK;
+        const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+        if (PresentScaled(&p, window, canvas, size, side, &unavailable) || p.remaining) return false;
+        if (DeviceUnavailable(error))
+        {
+            if (unavailable != error || !PresentationBlocked(&p) || p.retired) return false;
+            p.canResume = true;
+        }
+        if (PresentationBlocked(&p) || p.retired != 1 || p.callsAfterLoss || p.nativeCalls ||
+            interrupted.state || rendererLost || p.ends != pass + (slot == EndScene ? 2u : 1u)) return false;
+        // Clear alone can succeed inside a stale scene. Also check that
+        // the game can actually begin and finish the next frame.
+        if (FAILED(Call<BeginScene>(device)) || FAILED(Call<EndScene>(device))) return false;
+        {
+            Surface back;
+            if (FAILED(Call<GetBackBuffer>(device, 0u, D3DBACKBUFFER_TYPE_MONO, &back.value)) ||
+                !Marker(device, back.value)) return false;
+        }
+        ClearDevice(&p);
+        auto params = initial;
+        if (FAILED(Call<Reset>(device, &params))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++cases;
+    }
+    std::printf("Scene pairs: %u draw and end errors, next game frame and pixels OK\n", cases);
+    return cases == (FixedFunction() ? 60u : 30u);
+}
+
+static bool RunPendingScenes(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    const RECT canvas{0,0,640,480}, size{0,0,800,600};
+    for (auto error : {lostDevice, E_FAIL})
+    for (bool reset : {false, true})
+    {
+        Probe p{slots, device, nullptr, EndScene, error, 100};
+        HRESULT unavailable = S_OK;
+        if (PresentScaled(&p, window, canvas, size, false, &unavailable) ||
+            unavailable != lostDevice || !interrupted.state || p.retired) return false;
+        const auto saved = interrupted.state;
+        for (unsigned i = 0; i < 3; ++i)
+            if (AradWindowInput::PresentFullFrame(&p, nullptr, nullptr, window, nullptr) != lostDevice ||
+                interrupted.state != saved || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+        auto params = initial;
+        if (reset)
+        {
+            if (FAILED(ResetWith(&p, &params, [&](void*, SwapChainParameters* x)
+            {
+                const auto hr = Call<Reset>(device, x);
+                if (SUCCEEDED(hr)) p.lost = false;
+                return hr;
+            }))) return false;
+        }
+        else
+        {
+            p.remaining = 0;
+            p.canResume = true;
+        }
+        const auto before = p.ends;
+        if (PresentationBlocked(&p) || p.ends != before + (reset ? 0u : 1u) ||
+            interrupted.state || p.retired != 1 || rendererLost || p.callsAfterLoss ||
+            FAILED(Call<BeginScene>(device)) || FAILED(Call<EndScene>(device))) return false;
+        ClearDevice(&p);
+        if (FAILED(Call<Reset>(device, &params))) return false;
+    }
+    // A failed BeginScene must never be paired with a scaler EndScene.
+    Probe client{slots, device, nullptr, BeginScene, E_FAIL, 1};
+    if (FAILED(Call<BeginScene>(device)) || PresentScaled(&client, window, canvas, size, false) ||
+        client.ends || FAILED(Call<EndScene>(device))) return false;
+    ClearDevice(&client);
+    auto params = initial;
+    if (FAILED(Call<Reset>(device, &params))) return false;
+    device->AddRef();
+    std::puts("Scene ownership: prolonged interruptions, reset and client scene preserved");
+    return device->Release() == 1 && !IsWindowVisible(window);
 }
 
 static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, unsigned count, bool sidebar,
@@ -476,6 +573,8 @@ int main()
     SwapChainParameters initial = {640,480,D3DFMT_X8R8G8B8,1,D3DMULTISAMPLE_NONE,D3DSWAPEFFECT_COPY,
         window,TRUE,TRUE,D3DFMT_D16,1,0,0};
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &initial, &device.value))) return 3;
+    if (!RunScenePairs(device.value, window, initial)) return 13;
+    if (!RunPendingScenes(device.value, window, initial)) return 14;
     if (!RunRetirement(device.value, window, initial)) return 10;
     if (!RunRetirementExit(device.value, window, initial)) return 12;
     for (bool cooperative : {true, false})

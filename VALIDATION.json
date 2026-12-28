@@ -1,6 +1,27 @@
 {
-  "version": "2.6.0-preview.103",
+  "version": "2.6.0-preview.104",
   "checkedOn": "2026-12-29, Windows 11",
+  "scenePair20261229": {
+    "baseVersion": "2.6.0-preview.103",
+    "clientRuntimeSha256": "1c01e57f85a0b3cd09416ca6b26865bc1ab84eaa025149bd7fc42995172d8173",
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 384,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Replayed draw and scene completion failures using a forwarding device over the real x86 D3D8 runtime. Before the change, the next game BeginScene returned 0x8876086C in 20 of 40 cases. Also observed 8 calls after simulated device loss. Both counts were zero in the fixed build.",
+      "Checked 60 fixed-function and 30 shader cases across game and chat surfaces, including failures reported after a successful scene closure. Verified the next BeginScene, EndScene and back-buffer pixels. Checked repeated failures, client-owned scenes and successful resets.",
+      "Verified offscreen rendering, reset and release overlap, frame restoration and client state recovery on Windows 11. Device errors were simulated. No Windows 10 or Windows 7 hardware test and no interactive gameplay."
+    ]
+  },
   "saveTransfer20261229": {
     "baseVersion": "2.6.0-preview.102",
     "clientRuntimeSha256": "16ab7989d1405825cbc6260d1d356efa9dabfaddfcefaa62f80ea6159540a88d",
