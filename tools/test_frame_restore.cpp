@@ -30,13 +30,19 @@ struct Probe
     unsigned skip = 0;
     unsigned ends = 0;
     bool delivered = false;
+    bool splitDepth = false;
 };
 
 template <size_t slot, typename... Args>
 static HRESULT WINAPI Forward(Probe* p, Args... args)
 {
     if constexpr (slot == SetRenderTarget)
-        if (std::get<0>(std::tie(args...)) == p->mainTarget) p->restoring = true;
+    {
+        const auto [color, depth] = std::tie(args...);
+        if (color == p->mainTarget) p->restoring = true;
+        if (p->splitDepth && p->restoring && color)
+            return depth ? E_FAIL : Call<slot>(p->real, args...);
+    }
     if constexpr (slot == TestCooperativeLevel)
     {
         if (p->lost && !p->canResume) return p->error;
@@ -135,6 +141,247 @@ static bool Marker(IUnknown* device, IUnknown* back)
     bool correct = lock.pBits && lock.Pitch >= 640 * 4 &&
         ((*reinterpret_cast<DWORD*>(static_cast<BYTE*>(lock.pBits) + 120 * lock.Pitch + 125 * 4) ^ color) & 0xffffff) == 0;
     return SUCCEEDED(Call<10>(back)) && correct;
+}
+
+// A driver may reject the paired bind, accept the color-only bind,
+// then lose the device before accepting the depth buffer. This is our
+// partial change, not a request to discard the game's depth buffer.
+static bool RunSplitDepth(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned count = 0, errors = 0;
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    {
+        {
+            Surface color, saved, current;
+            D3DVIEWPORT9 view{5,8,556,429,0.2f,0.98f}, actual{};
+            if (FAILED(Call<GetRenderTarget>(device, &color.value)) || !color.value ||
+                FAILED(Call<GetDepthStencilSurface>(device, &saved.value)) || !saved.value ||
+                FAILED(Call<SetViewport>(device, &view))) return false;
+            Probe p{slots, device, color.value, SetRenderTarget, error, 1};
+            p.splitDepth = true;
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.callsAfterLoss) return false;
+            p.canResume = true;
+            p.splitDepth = false;
+            if (PresentationBlocked(&p) || interrupted.state || p.retired != 1 || p.callsAfterLoss) return false;
+            if (FAILED(Call<GetDepthStencilSurface>(device, &current.value)) || current.value != saved.value ||
+                FAILED(Call<GetViewport>(device, &actual)) || std::memcmp(&actual, &view, sizeof(view))) ++errors;
+            ClearDevice(&p);
+        }
+        auto params = initial;
+        if (FAILED(Call<Reset>(device, &params))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++count;
+    }
+    std::printf("Split depth: %u cases, %u lost depth buffers or views\n", count, errors);
+    return count == 4 && !errors;
+}
+
+static bool SolidTexture(IUnknown* source, unsigned size, DWORD color)
+{
+    Surface level;
+    D3DLOCKED_RECT lock{};
+    if (FAILED(Call<15>(source, 0u, &level.value)) || !level.value ||
+        FAILED(Call<9>(level.value, &lock, static_cast<const RECT*>(nullptr), DWORD{0}))) return false;
+    const bool valid = lock.pBits && lock.Pitch >= static_cast<int>(size * 4);
+    if (valid)
+        for (unsigned y = 0; y < size; ++y)
+        {
+            auto* row = reinterpret_cast<DWORD*>(static_cast<BYTE*>(lock.pBits) + y * lock.Pitch);
+            for (unsigned x = 0; x < size; ++x) row[x] = color;
+        }
+    return SUCCEEDED(Call<10>(level.value)) && valid;
+}
+
+// Draw immediately, without repairing any device bindings in the test.
+// A successful Present alone does not prove that the right texture reached
+// the new surface. Read one pixel from the intended destination.
+static bool RoomPixels(IUnknown* device, IUnknown* target, D3DFORMAT format, DWORD color)
+{
+    const Vertex quad[] = {{40,40,0.5f,1,0,0},{160,40,0.5f,1,1,0},
+                           {40,180,0.5f,1,0,1},{160,180,0.5f,1,1,1}};
+    if (FAILED(Call<BeginScene>(device))) return false;
+    const auto draw = Call<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, 2u,
+                                            static_cast<const void*>(quad), UINT{sizeof(Vertex)});
+    if (FAILED(Call<EndScene>(device)) || FAILED(draw)) return false;
+    Surface pixel;
+    const RECT sample{85,105,86,106};
+    const POINT origin{};
+    D3DLOCKED_RECT lock{};
+    if (FAILED(Call<27>(device, 1u, 1u, format, &pixel.value)) || !pixel.value ||
+        FAILED(Call<CopyRects>(device, target, &sample, 1u, pixel.value, &origin)) ||
+        FAILED(Call<9>(pixel.value, &lock, static_cast<const RECT*>(nullptr), DWORD{D3DLOCK_READONLY}))) return false;
+    const bool match = lock.pBits && !((*static_cast<DWORD*>(lock.pBits) ^ color) & 0xffffff);
+    return SUCCEEDED(Call<10>(pixel.value)) && match;
+}
+
+// A device can become cooperative between frames. The game has already
+// chosen the next texture, target, depth buffer and viewport by the time
+// Present is called. Check both the game back buffer and a smaller target.
+static bool RunNextRoom(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0, staleTargets = 0, staleTextures = 0, staleViews = 0, dirtyStates = 0, badPixels = 0;
+    constexpr DWORD before = 0xff94341c, after = 0xff287acf;
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (auto slot : {BeginScene, DrawPrimitiveUP, EndScene, SetRenderTarget, ApplyStateBlock, SetViewport})
+    for (bool smaller : {false, true})
+    for (bool changed : {false, true})
+    {
+        {
+            Surface back, depth, next, surface, current, currentDepth, old, fresh, bound;
+            FrameCalls calls;
+            D3DVIEWPORT9 original{4,7,601,451,0.1f,0.8f};
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<GetDepthStencilSurface>(device, &depth.value)) || !depth.value ||
+                !CreateTargetTexture(calls, device, 256u, initial.format, next.value, surface.value) ||
+                FAILED(Call<CreateTexture>(device, 32u, 32u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &old.value)) || !old.value ||
+                !SolidTexture(old.value, 32, before) ||
+                FAILED(Call<SetTexture>(device, 0u, old.value)) ||
+                FAILED(Call<SetVertexShader>(device, DWORD{D3DFVF_XYZRHW | D3DFVF_TEX1})) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_CULLMODE, DWORD{D3DCULL_NONE})) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_ZENABLE, DWORD{0})) ||
+                FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLOROP, D3DTOP_SELECTARG1)) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_ALPHABLENDENABLE, DWORD{1})) ||
+                FAILED(Call<SetViewport>(device, &original))) return false;
+            Probe p{slots, device, back.value, slot, error, 1};
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            p.canResume = true;
+            IUnknown* target = smaller ? surface.value : back.value;
+            IUnknown* stencil = smaller ? nullptr : depth.value;
+            D3DVIEWPORT9 view{3,6,245,300,0.1f,0.92f}, actual{};
+            if (FAILED(Call<SetRenderTarget>(device, target, stencil)) ||
+                FAILED(Call<SetViewport>(device, &view))) return false;
+            if (changed && (FAILED(Call<CreateTexture>(device, 16u, 16u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &fresh.value)) || !fresh.value ||
+                !SolidTexture(fresh.value, 16, after) ||
+                FAILED(Call<SetTexture>(device, 0u, fresh.value)))) return false;
+            if (PresentationBlocked(&p) || interrupted.state || pendingRetirement ||
+                p.retired != 1 || p.nativeCalls || p.callsAfterLoss) return false;
+            DWORD blend = 0, shader = 0;
+            const auto depthResult = Call<GetDepthStencilSurface>(device, &currentDepth.value);
+            if ((FAILED(depthResult) && depthResult != noDepthSurface) ||
+                FAILED(Call<GetRenderTarget>(device, &current.value)) || FAILED(Call<GetViewport>(device, &actual)) ||
+                FAILED(Call<60>(device, 0u, &bound.value)) ||
+                FAILED(Call<51>(device, D3DRS_ALPHABLENDENABLE, &blend)) ||
+                FAILED(Call<GetPixelShader>(device, &shader))) return false;
+            if (current.value != target || currentDepth.value != stencil) ++staleTargets;
+            if (bound.value != (changed ? fresh.value : old.value)) ++staleTextures;
+            if (std::memcmp(&actual, &view, sizeof(actual))) ++staleViews;
+            if (!blend || shader) ++dirtyStates;
+            if (!RoomPixels(device, target, initial.format, changed ? after : before)) ++badPixels;
+            if (FAILED(Call<BeginScene>(device)) || FAILED(Call<EndScene>(device)) ||
+                FAILED(Call<SetRenderTarget>(device, back.value, depth.value)) || !Marker(device, back.value) ||
+                FAILED(Call<SetTexture>(device, 0u, static_cast<IUnknown*>(nullptr)))) return false;
+            ClearDevice(&p);
+        }
+        auto params = initial;
+        if (FAILED(Call<Reset>(device, &params))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++cases;
+    }
+    std::printf("Next room: %u cases, %u stale targets, %u stale textures, %u stale views, %u dirty states, %u wrong pixels\n",
+        cases, staleTargets, staleTextures, staleViews, dirtyStates, badPixels);
+    return cases == 96 && !staleTargets && !staleTextures && !staleViews && !dirtyStates && !badPixels;
+}
+
+// Interrupt the transfer itself. Close the pane before resuming, then
+// either finish, select a third destination, reset or release the device.
+static bool RunRoomRetries(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0, wrongTargets = 0, wrongTextures = 0, wrongViews = 0;
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (size_t slot : {size_t(60), size_t(ApplyStateBlock), size_t(SetRenderTarget), size_t(SetViewport), size_t(SetTexture)})
+    for (unsigned action = 0; action < 6; ++action)
+    {
+        Probe p{slots, device, nullptr, ApplyStateBlock, error, 1};
+        {
+            Surface back, depth, first, one, second, two, fresh, replacement, bound, current;
+            FrameCalls calls;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<GetDepthStencilSurface>(device, &depth.value)) ||
+                !CreateTargetTexture(calls, device, 256u, initial.format, first.value, one.value) ||
+                !CreateTargetTexture(calls, device, 128u, initial.format, second.value, two.value) ||
+                FAILED(Call<CreateTexture>(device, 16u, 16u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &fresh.value)) || !fresh.value) return false;
+            p.mainTarget = back.value;
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            AradPixelPresentation::CloseWindow(side);
+            D3DVIEWPORT9 view{2,3,235,370,0.1f,0.9f}, actual{};
+            IUnknown* none = nullptr;
+            if (FAILED(Call<SetRenderTarget>(device, one.value, none)) ||
+                FAILED(Call<SetViewport>(device, &view)) || FAILED(Call<SetTexture>(device, 0u, fresh.value))) return false;
+            p.failSlot = slot;
+            p.remaining = 1;
+            p.attempts = 0;
+            p.skip = slot == SetRenderTarget || slot == SetViewport ? 1 : 0;
+            p.canResume = true;
+            if (!PresentationBlocked(&p) || p.remaining || p.retired || p.callsAfterLoss) return false;
+            p.canResume = false;
+            if (!PresentationBlocked(&p) || p.retired || p.callsAfterLoss) return false;
+            if (action < 2 || action >= 4)
+            {
+                p.canResume = true;
+                IUnknown* target = one.value;
+                IUnknown* selected = fresh.value;
+                if (action == 5)
+                {
+                    if (FAILED(Call<CreateTexture>(device, 32u, 32u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                            D3DPOOL_MANAGED, &replacement.value)) || !replacement.value ||
+                        FAILED(Call<SetTexture>(device, 0u, replacement.value))) return false;
+                    selected = replacement.value;
+                }
+                else if (action)
+                {
+                    target = action == 4 ? one.value : two.value;
+                    selected = none;
+                    view = {2,3,120,260,0,1};
+                    if (FAILED(Call<SetRenderTarget>(device, target, none)) ||
+                        FAILED(Call<SetViewport>(device, &view)) || FAILED(Call<SetTexture>(device, 0u, none))) return false;
+                }
+                if (PresentationBlocked(&p) || interrupted.state || pendingRetirement || p.retired != 1 ||
+                    p.token || p.nativeCalls || p.callsAfterLoss || FAILED(Call<60>(device, 0u, &bound.value)) ||
+                    FAILED(Call<GetRenderTarget>(device, &current.value)) || FAILED(Call<GetViewport>(device, &actual))) return false;
+                if (current.value != target) ++wrongTargets;
+                if (bound.value != selected) ++wrongTextures;
+                if (std::memcmp(&actual, &view, sizeof(view))) ++wrongViews;
+                if (FAILED(Call<SetRenderTarget>(device, back.value, depth.value)) || !Marker(device, back.value) ||
+                    FAILED(Call<SetTexture>(device, 0u, none))) return false;
+                ClearDevice(&p);
+            }
+        }
+        if (action == 3)
+        {
+            device->AddRef();
+            ReleaseDevice(reinterpret_cast<IUnknown*>(&p));
+        }
+        auto params = initial;
+        if (FAILED(ResetWith(&p, &params, [&](void*, SwapChainParameters* x)
+        {
+            const auto hr = Call<Reset>(device, x);
+            if (SUCCEEDED(hr)) p.lost = false;
+            return hr;
+        })) || renderer || p.retired != 1 || p.token || interrupted.state || p.callsAfterLoss) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++cases;
+    }
+    std::printf("Room retries: %u cases, %u stale targets, %u stale textures, %u stale views\n",
+        cases, wrongTargets, wrongTextures, wrongViews);
+    return cases == 120 && !wrongTargets && !wrongTextures && !wrongViews;
 }
 
 // A newly bound (smaller) game target has its own viewport. A retry of
@@ -733,6 +980,9 @@ int main()
     SwapChainParameters initial = {640,480,D3DFMT_X8R8G8B8,1,D3DMULTISAMPLE_NONE,D3DSWAPEFFECT_COPY,
         window,TRUE,TRUE,D3DFMT_D16,1,0,0};
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &initial, &device.value))) return 3;
+    if (!RunNextRoom(device.value, window, initial)) return 18;
+    if (!RunRoomRetries(device.value, window, initial)) return 19;
+    if (!RunSplitDepth(device.value, window, initial)) return 20;
     if (!RunFreshBindings(device.value, window, initial)) return 15;
     if (!RunTargetChanges(device.value, window, initial)) return 16;
     if (!RunHandoffs(device.value, window, initial)) return 17;

@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.106 · 2026-12-29
+
+- Keep the next room's background and drawing area when the display drops out during scaling. Restore blending, depth and shader settings for the game and chat window.
+- Handle another interruption while changing surfaces. A closing pane can now release its buffers in order, and a later frame can change textures even on the same surface.
+- Verified with real offscreen Direct3D 8 rendering and simulated failures on Windows 11. Native Windows 10 and extended gameplay remain unverified.
+
+修复换图时显示中断可能导致背景错乱、黑屏或遮挡异常的问题。恢复期间再次切换画面或关闭聊天窗口时，保留新画面并按顺序释放资源。保留原有画面设置、玩法与存档。
+
 ## v2.6.0-preview.105 · 2026-12-29
 
 - Prevent stale backgrounds or a stalled frame when the display device recovers after the game has already selected new textures or a smaller drawing surface.

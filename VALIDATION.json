@@ -1,6 +1,28 @@
 {
-  "version": "2.6.0-preview.105",
+  "version": "2.6.0-preview.106",
   "checkedOn": "2026-12-29, Windows 11",
+  "roomDisplay20261229": {
+    "baseVersion": "2.6.0-preview.105",
+    "clientRuntimeSha256": "e926daa5c5d59fdc08b25ae8bcb8f75b18c359fe5527ca2a2a1379775be8949f",
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 384,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Replayed 192 next-frame cases on the previous and current runtime sources using x86 offscreen Direct3D 8. Each test drew a textured quad after loss and read the intended destination. Wrong readbacks fell from 80 to 0. The game and chat paths both kept the new textures, depth buffers, blend state, shaders and viewports.",
+      "240 interrupted handoffs covering repeated destination and texture changes, window teardown, reset and release. Stable device reference counts. Eight interrupted split depth binds restored the original depth and viewport.",
+      "504 image comparisons on both rendering paths. Prior display recovery, scene ownership, reset overlap, vault and LAN regressions retained.",
+      "Injected driver failures on Windows 11 with the Windows 10 fixed-function and Windows 11 shader paths. No native Windows 10 or Windows 7 session or extended interactive gameplay."
+    ]
+  },
   "frameBindings20261229": {
     "baseVersion": "2.6.0-preview.104",
     "clientRuntimeSha256": "b5d1e6acf66eeb6dcea67e8c60377423da7f4865dfb93383a88e198be5b228ad",

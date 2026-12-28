@@ -105,7 +105,7 @@ namespace AradPixelPresentation
     // established for its next frame. The viewport is always restored last.
     struct RestoreProgress
     {
-        bool targets, bindings;
+        bool targets, bindings, partialDepth;
     };
 
     // Preserve the driver's original status through the boolean helper
@@ -115,6 +115,7 @@ namespace AradPixelPresentation
         HRESULT error = S_OK;
         bool pendingEnd = false;
         RestoreProgress restored = {};
+        unsigned textureSlots = 0;
         bool Fatal() const { return DeviceUnavailable(error) || LowMemory(error); }
         template <size_t slot, typename... Args>
         HRESULT Run(void* object, Args... args)
@@ -319,6 +320,13 @@ namespace AradPixelPresentation
         bool pendingEnd;
         RestoreProgress restored;
         Destination next;
+        // Retained only on interruption. Closing a pane can release its
+        // chain and scratch surfaces before the next cooperative Present.
+        IUnknown *chain, *output, *row, *rowInput;
+        IUnknown* selected[6];
+        IUnknown* baseline[6];
+        unsigned textureSlots, selectedMask, baselineMask;
+        bool recovered, handedOff;
     };
     static InterruptedFrame interrupted = {};
 
@@ -343,6 +351,12 @@ namespace AradPixelPresentation
         Release(interrupted.color);
         Release(interrupted.next.depth);
         Release(interrupted.next.color);
+        Release(interrupted.output);
+        Release(interrupted.chain);
+        Release(interrupted.row);
+        Release(interrupted.rowInput);
+        for (auto& selected : interrupted.selected) Release(selected);
+        for (auto& previous : interrupted.baseline) Release(previous);
         interrupted = {};
     }
 
@@ -694,9 +708,10 @@ namespace AradPixelPresentation
     {
         // In D3D8 sampler states still belong to the texture stage.
         constexpr DWORD addressU = 13, addressV = 14, magFilter = 16, minFilter = 17, mipFilter = 18;
-        return SUCCEEDED(calls.Run<SetRenderState>(device, static_cast<D3DRENDERSTATETYPE>(D3DRS_WRAP0 + slot), DWORD{0})) &&
-            SUCCEEDED(calls.Run<SetTexture>(device, slot, source)) &&
-            SUCCEEDED(calls.Run<SetTextureStageState>(device, slot, D3DTSS_TEXCOORDINDEX, slot)) &&
+        if (FAILED(calls.Run<SetRenderState>(device, static_cast<D3DRENDERSTATETYPE>(D3DRS_WRAP0 + slot), DWORD{0})) ||
+            FAILED(calls.Run<SetTexture>(device, slot, source))) return false;
+        calls.textureSlots |= 1u << slot;
+        return SUCCEEDED(calls.Run<SetTextureStageState>(device, slot, D3DTSS_TEXCOORDINDEX, slot)) &&
             SUCCEEDED(calls.Run<SetTextureStageState>(device, slot, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE)) &&
             SUCCEEDED(calls.Run<SetTextureStageState>(device, slot, addressU, address)) &&
             SUCCEEDED(calls.Run<SetTextureStageState>(device, slot, addressV, address)) &&
@@ -943,6 +958,7 @@ namespace AradPixelPresentation
         auto& done = calls.restored;
         HRESULT targets = done.targets ? S_OK : calls.Run<SetRenderTarget>(device, color, depth);
         done.targets = SUCCEEDED(targets);
+        if (done.targets) done.partialDepth = false;
         // Reapplying the game bindings removes references to the temporary
         // textures. Retry a rejected target after that change, while the
         // original surfaces, state block and output chain are still alive.
@@ -960,7 +976,10 @@ namespace AradPixelPresentation
                 // bind followed by a depth-only bind retaining that color.
                 targets = calls.Run<SetRenderTarget>(device, color, static_cast<IUnknown*>(nullptr));
                 if (SUCCEEDED(targets) && depth)
+                {
                     targets = RestoreState<SetRenderTarget>(calls, device, static_cast<IUnknown*>(nullptr), depth);
+                    done.partialDepth = FAILED(targets);
+                }
             }
             done.targets = SUCCEEDED(targets);
         }
@@ -975,38 +994,85 @@ namespace AradPixelPresentation
         return FAILED(targets) ? targets : FAILED(bindings) ? bindings : view;
     }
 
-    // The client can start its next frame on a smaller surface before
-    // Present is called again. D3DSBT_ALL carries the old viewport, so it
-    // cannot be applied directly to that smaller surface.
+    // While we wait for a cooperative device the game can already select
+    // its next background. Keep those selections (including an explicit
+    // unbind), but restore the game's blend state, shader and other settings
+    // before returning the new textures. Inspect only slots we wrote.
+    static HRESULT RememberTextures(void* device)
+    {
+        auto& frame = interrupted;
+        if (frame.restored.bindings) return S_OK;
+        for (DWORD i = 0; i < ARRAYSIZE(frame.selected); ++i)
+        {
+            if (!(frame.textureSlots & (1u << i))) continue;
+            Surface bound;
+            const HRESULT hr = Call<GetTexture>(device, i, &bound.value);
+            if (FAILED(hr)) return hr;
+            if (bound.value && (bound.value == texture || bound.value == frame.rowInput ||
+                                bound.value == edges.directions)) continue;
+            Release(frame.selected[i]);
+            frame.selected[i] = bound.value;
+            frame.selectedMask |= 1u << i;
+            bound.value = nullptr;
+        }
+        return S_OK;
+    }
+
+    // SetRenderTarget alone leaves a full-surface viewport. Distinguish
+    // that intermediate state from a view explicitly set by a new scene.
+    static HRESULT DefaultView(IUnknown* surface, const D3DVIEWPORT9& view)
+    {
+        if (view.X || view.Y || view.MinZ != 0 || view.MaxZ != 1) return S_FALSE;
+        SurfaceDescription desc{};
+        const HRESULT hr = Call<8>(surface, &desc);
+        if (FAILED(hr)) return hr;
+        return view.Width == desc.width && view.Height == desc.height ? S_OK : S_FALSE;
+    }
+
+    // Decide who owns the *current* surface, even if we did not make
+    // it as far as restoring the original target before the interruption.
     static HRESULT CheckDestination(void* device)
     {
-        if (!interrupted.restored.targets || interrupted.next.color) return S_OK;
+        auto& frame = interrupted;
         Surface active;
         HRESULT hr = Call<GetRenderTarget>(device, &active.value);
         if (FAILED(hr) || !active.value) return FAILED(hr) ? hr : E_FAIL;
-        if (active.value == interrupted.color) return S_OK;
-        // Only the old viewport was pending, or the game has already taken
-        // over both the target and the texture. Leave the new frame alone.
-        if (interrupted.restored.bindings) return S_FALSE;
-        Surface bound;
-        hr = Call<GetTexture>(device, 0u, &bound.value);
-        if (FAILED(hr)) return hr;
-        if (!bound.value || (bound.value != texture && bound.value != game.rowTexture &&
-                             bound.value != chat.rowTexture)) return S_FALSE;
+        if (active.value == frame.output || active.value == frame.row) return S_OK;
 
-        // The scaler is still bound. Restore its saved state on the original
-        // surface, then hand back the new target with its own depth and view.
-        // Keep both references if a second loss interrupts the handoff.
         Surface depth;
         D3DVIEWPORT9 view{};
         hr = Call<GetDepthStencilSurface>(device, &depth.value);
         if (FAILED(hr) && hr != noDepthSurface) return hr;
         hr = Call<GetViewport>(device, &view);
         if (FAILED(hr)) return hr;
-        hr = Call<SetRenderTarget>(device, interrupted.color, interrupted.depth);
-        if (FAILED(hr)) return hr;
-        interrupted.next = {active.value, depth.value, view};
+        // A successful color-only fallback also resets the viewport.
+        // Complete the outstanding depth bind before accepting this pair.
+        if (frame.restored.partialDepth && active.value == frame.color && !depth.value) return S_OK;
+        if (active.value == frame.color && depth.value == frame.depth)
+        {
+            if (frame.restored.targets && !frame.restored.bindings)
+            {
+                hr = DefaultView(active.value, view);
+                if (hr != S_FALSE) return hr;
+            }
+            frame.viewport = view;
+            return S_OK;
+        }
+        // D3DSBT_ALL contains the previous viewport, which may be too
+        // large for the new target. Apply it on the original, then switch
+        // to the new target. A later interruption must retain both.
+        if (!frame.restored.bindings)
+        {
+            hr = Call<SetRenderTarget>(device, frame.color, frame.depth);
+            if (FAILED(hr)) return hr;
+            frame.restored.targets = true;
+        }
+        Release(frame.next.color);
+        Release(frame.next.depth);
+        frame.next = {active.value, depth.value, view};
         active.value = depth.value = nullptr;
+        frame.handedOff = frame.restored.bindings;
+        if (frame.handedOff) frame.recovered = true;
         return S_OK;
     }
 
@@ -1022,25 +1088,100 @@ namespace AradPixelPresentation
         return hr;
     }
 
+    // Once the old state block has been applied, only the handoff can
+    // still be pending. A new destination chosen during another loss owns
+    // its viewport and textures, even when a texture was explicitly cleared.
+    static HRESULT FinishHandoff(void* device, bool retry)
+    {
+        auto& frame = interrupted;
+        if (retry)
+        {
+            Surface active;
+            auto hr = Call<GetRenderTarget>(device, &active.value);
+            if (FAILED(hr) || !active.value) return FAILED(hr) ? hr : E_FAIL;
+            if (active.value != (frame.handedOff ? frame.next.color : frame.color)) return S_OK;
+            D3DVIEWPORT9 view{};
+            hr = Call<GetViewport>(device, &view);
+            if (FAILED(hr)) return hr;
+            if (frame.handedOff)
+            {
+                hr = DefaultView(active.value, view);
+                if (FAILED(hr)) return hr;
+                if (hr == S_FALSE) return S_OK;
+            }
+            else if (view.X != frame.viewport.X || view.Y != frame.viewport.Y ||
+                view.Width != frame.viewport.Width || view.Height != frame.viewport.Height ||
+                view.MinZ != frame.viewport.MinZ || view.MaxZ != frame.viewport.MaxZ) return S_OK;
+        }
+        // The destination may be reused. Save the restored binding before
+        // the handoff and never replay over a newer texture on a retry.
+        for (DWORD i = 0; i < ARRAYSIZE(frame.selected); ++i)
+        {
+            const unsigned bit = 1u << i;
+            if (!(frame.selectedMask & bit)) continue;
+            Surface current;
+            const auto hr = Call<GetTexture>(device, i, &current.value);
+            if (FAILED(hr)) return hr;
+            if (frame.baselineMask & bit)
+            {
+                if (frame.baseline[i] != current.value) frame.selectedMask &= ~bit;
+            }
+            else
+            {
+                frame.baseline[i] = current.value;
+                current.value = nullptr;
+                frame.baselineMask |= bit;
+            }
+        }
+        if (frame.next.color)
+        {
+            if (!frame.handedOff)
+            {
+                const auto hr = Call<SetRenderTarget>(device, frame.next.color, frame.next.depth);
+                if (FAILED(hr)) return hr;
+                frame.handedOff = true;
+            }
+            const auto hr = Call<SetViewport>(device, &frame.next.viewport);
+            if (FAILED(hr)) return hr;
+            Release(frame.depth);
+            Release(frame.color);
+            frame.color = frame.next.color;
+            frame.depth = frame.next.depth;
+            frame.viewport = frame.next.viewport;
+            frame.next = {};
+            frame.handedOff = false;
+        }
+        for (DWORD i = 0; i < ARRAYSIZE(frame.selected); ++i)
+        {
+            if (!(frame.selectedMask & (1u << i))) continue;
+            const auto hr = Call<SetTexture>(device, i, frame.selected[i]);
+            if (FAILED(hr)) return hr;
+            frame.selectedMask &= ~(1u << i);
+        }
+        return S_OK;
+    }
+
     static HRESULT ResumeInterruptedFrame(void* device)
     {
         if (pendingRetirement) return RetireBlock(device, pendingRetirement);
         if (!interrupted.state) return S_OK;
-        HRESULT result = CheckDestination(device);
-        if (result == S_OK) result = FinishBindings(device);
-        if (FAILED(result)) return result;
-        if (interrupted.next.color)
+        auto& frame = interrupted;
+        const bool retry = frame.recovered;
+        if (!retry)
         {
-            Release(interrupted.depth);
-            Release(interrupted.color);
-            interrupted.color = interrupted.next.color;
-            interrupted.depth = interrupted.next.depth;
-            interrupted.viewport = interrupted.next.viewport;
-            interrupted.next = {};
-            interrupted.restored.targets = false;
-            result = FinishBindings(device);
-            if (FAILED(result)) return result;
+            HRESULT hr = RememberTextures(device);
+            if (FAILED(hr)) return hr;
+            hr = CheckDestination(device);
+            if (FAILED(hr)) return hr;
+            if (!frame.recovered)
+            {
+                hr = FinishBindings(device);
+                if (FAILED(hr)) return hr;
+                frame.recovered = true;
+            }
         }
+        const HRESULT handoff = FinishHandoff(device, retry);
+        if (FAILED(handoff)) return handoff;
         // The back buffer may still be on the PresentPixels stack. Only
         // retire the swap chain after those references have unwound.
         const auto retired = RetireBlock(device, interrupted.state);
@@ -1093,6 +1234,14 @@ namespace AradPixelPresentation
             // rebound now, before the game begins its next frame.
             interrupted = {previous.value, depth.value, saved, previousViewport, calls.pendingEnd, calls.restored};
             previous.value = depth.value = nullptr;
+            // Transfer the chain together with the pane buffer so that a
+            // window close cannot release the chain ahead of its buffer.
+            interrupted.chain = output.chain;
+            interrupted.output = target.value;
+            interrupted.row = output.rowSurface;
+            interrupted.rowInput = output.rowTexture;
+            interrupted.textureSlots = calls.textureSlots;
+            target.value = output.chain = output.rowSurface = output.rowTexture = nullptr;
             if (Call<TestCooperativeLevel>(device) == S_OK)
             {
                 const auto resumed = ResumeInterruptedFrame(device);
