@@ -1,5 +1,14 @@
 # Changes
 
+## v2.6.0-preview.103 · 2026-12-29
+
+- When importing a save, stop if a writer committed progress during the safety backup. Keep other writers out during the final restore.
+- Bound lock retries for automatic backups. If an import times out, releasing the database does not resume the old request.
+- Refuse to overwrite an export with a pending SQLite journal. Recheck for journals during preview, export and import.
+- Verified using isolated saves on Windows 11. The database format, launcher interface, game binaries and display runtime are unchanged.
+
+存档管理会在安全备份期间发现新进度时停止导入。长时间占用后不会自动继续覆盖。导出前也会检查目标文件是否还有未合并的数据库日志。保留原存档格式和操作界面。
+
 ## v2.6.0-preview.102 · 2026-12-29
 
 - Start a fresh visit after the host confirms a normal exit. Restoring an older host backup can no longer replay that completed visit over the guest's local save. Keep interrupted visits recoverable.

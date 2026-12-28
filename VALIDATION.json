@@ -1,6 +1,32 @@
 {
-  "version": "2.6.0-preview.102",
+  "version": "2.6.0-preview.103",
   "checkedOn": "2026-12-29, Windows 11",
+  "saveTransfer20261229": {
+    "baseVersion": "2.6.0-preview.102",
+    "clientRuntimeSha256": "16ab7989d1405825cbc6260d1d356efa9dabfaddfcefaa62f80ea6159540a88d",
+    "relaySha256": {
+      "trainer/local_profiles.py": "80c29e76d718d7803bf50c557e4cb0631a2f025cd77c394de58e90d67c860b9f",
+      "trainer/save_transfer.py": "b4287bc7b5bbe699810757c0e4a88a58ebd7c5d7787c83b18cb42241e3a15e84"
+    },
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 384,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Reproduced an import waiting beyond the launcher's 45 second limit and overwriting newer progress once a writer released the database. Fixed build returned save_game_running without replacing the level 60 character. A new import succeeded after release.",
+      "Under DELETE and WAL journals, detected local changes during backup and excluded other writers between the final version check and restore. Verified short and long backup contention, backup markers and explicit retries.",
+      "Exercised the launcher's Python interface using the shipped SQLite schema, an actual outstanding WAL, Unicode filenames and a +20 test item. Checked normal export, preview, restore and rollback with isolated data.",
+      "Loopback LAN, warehouse and offscreen rendering regression tests ran on Windows 11. Native game and display binaries unchanged. No Windows 10 or Windows 7 hardware test."
+    ]
+  },
   "roomRejoin20261229": {
     "baseVersion": "2.6.0-preview.101",
     "clientRuntimeSha256": "16ab7989d1405825cbc6260d1d356efa9dabfaddfcefaa62f80ea6159540a88d",

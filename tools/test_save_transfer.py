@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -43,6 +44,172 @@ class SaveTransferTests(unittest.TestCase):
 
     def call(self, store, operation, path=None, digest=None):
         return transfer(store, 'save-'+operation, str(self.export if path is None else path), digest)
+
+    def test_export_does_not_publish_over_unmerged_sqlite_files(self):
+        self.call(self.target, 'export')
+        before = self.export.read_bytes()
+        for suffix in ('-wal', '-journal'):
+            side = self.export.with_name(self.export.name + suffix)
+            with self.subTest(suffix=suffix):
+                side.write_bytes(b'pending')
+                with self.assertRaisesRegex(ValueError, 'save_live_file'):
+                    self.call(self.source, 'export')
+                self.assertEqual(self.export.read_bytes(), before)
+                self.assertEqual(side.read_bytes(), b'pending')
+                side.unlink()
+
+    def test_recheck_export_destination_after_snapshot(self):
+        self.call(self.target, 'export')
+        before = self.export.read_bytes()
+        side = self.export.with_name(self.export.name + '-wal')
+        copy = self.source.copy_portable_save
+
+        def copy_and_open(staged):
+            digest = copy(staged)
+            side.write_bytes(b'pending')
+            return digest
+
+        with patch.object(self.source, 'copy_portable_save', copy_and_open):
+            with self.assertRaisesRegex(ValueError, 'save_live_file'):
+                self.call(self.source, 'export')
+        self.assertEqual(self.export.read_bytes(), before)
+        self.assertEqual(side.read_bytes(), b'pending')
+
+    def test_import_detects_local_progress_during_safety_backup(self):
+        self.call(self.source, 'export')
+        digest = self.call(self.target, 'preview')['sha256']
+        backup = self.target.backup
+        for mode in ('delete', 'wal'):
+            with self.subTest(mode=mode):
+                with self.target.connect() as db:
+                    self.assertEqual(db.execute('PRAGMA journal_mode=' + mode).fetchone()[0], mode)
+                    db.execute("INSERT OR REPLACE INTO characters VALUES(15,1,'Local',59)")
+
+                def reward(*args, **kwargs):
+                    folder = backup(*args, **kwargs)
+                    with self.target.connect() as db:
+                        db.execute('UPDATE characters SET level=60 WHERE character_id=15')
+                    return folder
+
+                with patch.object(self.target, 'backup', reward):
+                    with self.assertRaisesRegex(ValueError, 'save_game_running'):
+                        self.call(self.target, 'import', digest=digest)
+                with self.target.connect() as db:
+                    self.assertEqual(db.execute('SELECT level FROM characters WHERE character_id=15').fetchone()[0], 60)
+                self.assertEqual(self.target.state()['selectedId'], self.previous_id)
+
+    def test_preview_and_import_recheck_for_a_new_log(self):
+        self.call(self.source, 'export')
+        digest = self.call(self.target, 'preview')['sha256']
+        side = self.export.with_name(self.export.name + '-wal')
+        from save_transfer import inspect_snapshot
+
+        def reader(filename):
+            result = inspect_snapshot(filename)
+            side.write_bytes(b'late commit')
+            return result
+
+        for operation in ('preview', 'import'):
+            with self.subTest(operation=operation), patch('save_transfer.inspect_snapshot', reader):
+                with self.assertRaisesRegex(ValueError, 'save_live_file'):
+                    self.call(self.target, operation, digest=digest)
+                self.assertEqual(self.target.state()['selectedId'], self.previous_id)
+                self.assertEqual(side.read_bytes(), b'late commit')
+                side.unlink()
+
+    def test_restoring_to_wal_and_repeated_rollback_keeps_original_data(self):
+        with self.target.connect() as db:
+            db.execute('PRAGMA journal_mode=WAL')
+            db.execute("INSERT INTO characters VALUES(15,1,'Local',60)")
+        self.call(self.source, 'export')
+        digest = self.call(self.target, 'preview')['sha256']
+        result = self.call(self.target, 'import', digest=digest)
+        self.assertEqual(self.target.state()['selectedId'], self.profile_id)
+        saved = Path(result['backupPath']) / self.target.database.name
+        digest = self.call(self.target, 'preview', saved)['sha256']
+        self.call(self.target, 'import', saved, digest)
+        self.assertEqual(self.target.state()['selectedId'], self.previous_id)
+        with self.target.connect() as db:
+            self.assertEqual(db.execute('SELECT level FROM characters WHERE character_id=15').fetchone()[0], 60)
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+
+    def test_busy_import_does_not_queue_an_overwrite_after_unlock(self):
+        self.call(self.source, 'export')
+        digest = self.call(self.target, 'preview')['sha256']
+        with closing(sqlite3.connect(self.target.database, check_same_thread=False)) as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("INSERT INTO characters VALUES(15,1,'Local',60)")
+            timer = threading.Timer(4, db.commit)
+            timer.start()
+            try:
+                with patch('save_transfer.IMPORT_TIMEOUT', .10), self.assertRaisesRegex(ValueError, 'save_game_running'):
+                    self.call(self.target, 'import', digest=digest)
+            finally:
+                timer.cancel()
+                timer.join()
+            db.commit()
+        with self.target.connect() as db:
+            self.assertEqual(db.execute('SELECT level FROM characters WHERE character_id=15').fetchone()[0], 60)
+        self.call(self.target, 'import', digest=digest)
+        self.assertEqual(self.target.state()['selectedId'], self.profile_id)
+
+    def test_locked_automatic_backup_times_out_without_a_success_marker(self):
+        parent = self.export.parent / 'auto'
+        with closing(sqlite3.connect(self.source.database, check_same_thread=False)) as db:
+            db.execute('BEGIN EXCLUSIVE')
+            timer = threading.Timer(4, db.rollback)
+            timer.start()
+            try:
+                with patch('local_profiles.BACKUP_BUSY_SECONDS', .10), self.assertRaises(sqlite3.OperationalError):
+                    self.source.backup('game-exit', parent=parent)
+            finally:
+                timer.cancel()
+                timer.join()
+            db.rollback()
+        self.assertEqual(list(parent.iterdir()), [])
+        retry = self.source.backup('game-exit', parent=parent)
+        self.assertTrue((retry / 'COMPLETE.json').is_file())
+
+    def test_no_writer_can_enter_between_last_check_and_restore(self):
+        from save_transfer import open_snapshot
+        self.call(self.source, 'export')
+        digest = self.call(self.target, 'preview')['sha256']
+        for mode in ('delete', 'wal'):
+            with self.subTest(mode=mode):
+                with self.target.connect() as db:
+                    self.assertEqual(db.execute('PRAGMA journal_mode=' + mode).fetchone()[0], mode)
+                calls = []
+
+                def check_lock(path):
+                    calls.append(path)
+                    # First inspect the staged file, then open it for the restore.
+                    if len(calls) == 2:
+                        with closing(sqlite3.connect(self.target.database, timeout=0)) as writer:
+                            with self.assertRaisesRegex(sqlite3.OperationalError, 'locked'):
+                                writer.execute('BEGIN IMMEDIATE')
+                    return open_snapshot(path)
+
+                with patch('save_transfer.open_snapshot', check_lock):
+                    self.call(self.target, 'import', digest=digest)
+                self.assertEqual(len(calls), 2)
+                with self.target.connect() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+
+    def test_short_lock_allows_committed_automatic_backup(self):
+        parent = self.export.parent / 'auto'
+        with closing(sqlite3.connect(self.source.database, check_same_thread=False)) as db:
+            db.execute('BEGIN EXCLUSIVE')
+            db.execute("INSERT INTO characters VALUES(15,1,'Local',60)")
+            timer = threading.Timer(.2, db.commit)
+            timer.start()
+            try:
+                backup = self.source.backup('game-exit', parent=parent)
+            finally:
+                timer.join()
+        with closing(sqlite3.connect(backup / self.source.database.name)) as saved:
+            self.assertEqual(saved.execute('SELECT level FROM characters WHERE character_id=15').fetchone()[0], 60)
+            self.assertEqual(saved.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
 
     def test_restore_progress_and_lan_identity_with_a_rollback_copy(self):
         with self.source.connect() as db:

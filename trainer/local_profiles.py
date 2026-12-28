@@ -19,6 +19,7 @@ import ssl
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 import uuid
 
@@ -61,11 +62,22 @@ def account_name(value):
     return name, unicodedata.normalize('NFKC', name).casefold()
 
 
+BACKUP_BUSY_SECONDS = 8.0
+
+
 def copy_verified_save(database, target):
     """Write one self-contained SQLite snapshot, including committed WAL transactions."""
-    with closing(sqlite3.connect(database.as_uri()+'?mode=ro', uri=True, timeout=20)) as source, \
+    # sqlite3_backup_step retries busy/locked even after sqlite3's own
+    # busy timeout. Bound contention without limiting a long successful copy.
+    deadline = time.monotonic() + BACKUP_BUSY_SECONDS
+
+    def progress(status, remaining, total):
+        if status & 255 in (5, 6) and time.monotonic() >= deadline:
+            raise sqlite3.OperationalError('save database is locked')
+
+    with closing(sqlite3.connect(database.as_uri()+'?mode=ro', uri=True, timeout=1)) as source, \
             closing(sqlite3.connect(target)) as output:
-        source.backup(output)
+        source.backup(output, progress=progress, sleep=.1)
         if output.execute('PRAGMA journal_mode=DELETE').fetchone() != ('delete',):
             raise sqlite3.DatabaseError('Cannot create a standalone SQLite snapshot')
         if output.execute('PRAGMA quick_check').fetchall() != [('ok',)]:

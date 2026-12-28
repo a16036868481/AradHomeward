@@ -12,6 +12,7 @@ from local_profiles import saved_lan_player_key, store_lan_player_key
 from runtime_compat import file_sha256
 
 
+IMPORT_TIMEOUT = 2.0
 REQUIRED_COLUMNS = {
     'accounts': ('account_id', 'account_name', 'password'),
     'characters': ('character_id', 'account_id', 'name', 'level'),
@@ -70,6 +71,27 @@ def require_snapshot_file(path):
             raise ValueError('save_live_file')
 
 
+def restore_if_unchanged(target, generation, staged):
+    # SQLite's backup API needs a destination outside any transaction.
+    # Exclusive mode keeps the write lock after COMMIT until this dedicated
+    # connection closes. Check for external commits on the same connection
+    # that observed the live save before the safety backup.
+    if target.execute('PRAGMA locking_mode=EXCLUSIVE').fetchone() != ('exclusive',):
+        raise ValueError('save_game_running')
+    target.execute('BEGIN EXCLUSIVE')
+    target.commit()
+    if target.execute('PRAGMA data_version').fetchone() != generation:
+        raise ValueError('save_game_running')
+
+    def check(status, remaining, total):
+        # Do not enqueue a destructive restore after losing the lock.
+        if status & 255 in (5, 6):  # SQLITE_BUSY / SQLITE_LOCKED on both bundled runtimes
+            raise ValueError('save_game_running')
+
+    with open_snapshot(staged) as source:
+        source.backup(target, progress=check)
+
+
 def transfer(store, operation, filename, expected_hash):
     if not isinstance(filename, str) or not filename:
         raise ValueError('save_bad_path')
@@ -82,11 +104,14 @@ def transfer(store, operation, filename, expected_hash):
             # Never use an installation's active database name as an export destination.
             if path.name.lower() == store.database.name.lower():
                 raise ValueError('save_bad_path')
+            require_snapshot_file(path)
             store.initialize()
             with tempfile.TemporaryDirectory(prefix='.arad-save-', dir=path.parent) as work:
                 staged = Path(work) / 'export.sqlite'
                 store.copy_portable_save(staged)
                 inspect_snapshot(staged)
+                # The destination may have been opened during the export.
+                require_snapshot_file(path)
                 os.replace(staged, path)
             return {}
 
@@ -96,6 +121,7 @@ def transfer(store, operation, filename, expected_hash):
             preview, _ = inspect_snapshot(path)
             if file_sha256(path) != digest:
                 raise ValueError('save_changed')
+            require_snapshot_file(path)
             return dict(preview, sha256=digest)
 
         with tempfile.TemporaryDirectory(prefix='.arad-restore-', dir=store.database.parent) as work:
@@ -104,19 +130,22 @@ def transfer(store, operation, filename, expected_hash):
             if not isinstance(expected_hash, str) or file_sha256(staged) != expected_hash:
                 raise ValueError('save_changed')
             preview, imported_key = inspect_snapshot(staged)
-            current_key = store.lan_player_key()
-            if imported_key is None and current_key is not None:
-                # Older database backups do not include the guest PC's identity.
-                store_lan_player_key(staged, current_key)
-            try:
-                backup = store.backup('import-save', include_lan_identity=True)
-            except (OSError, sqlite3.Error):
-                raise ValueError('save_safety_backup_failed') from None
-            # Restore via SQLite's own transaction so existing WAL state is handled
-            # by SQLite and a failed restore cannot leave a partly replaced save.
-            with open_snapshot(staged) as source, \
-                    closing(sqlite3.connect(store.database.as_uri()+'?mode=rw', uri=True, timeout=20)) as target:
-                source.backup(target)
+            with closing(sqlite3.connect(store.database.as_uri()+'?mode=rw', uri=True,
+                                         timeout=IMPORT_TIMEOUT)) as target:
+                generation = target.execute('PRAGMA data_version').fetchone()
+                current_key = store.lan_player_key()
+                if imported_key is None and current_key is not None:
+                    # Older database backups do not include the guest PC's identity.
+                    store_lan_player_key(staged, current_key)
+                try:
+                    backup = store.backup('import-save', include_lan_identity=True)
+                except (OSError, sqlite3.Error):
+                    raise ValueError('save_safety_backup_failed') from None
+                require_snapshot_file(path)
+                restore_if_unchanged(target, generation, staged)
         return dict(preview, backupPath=str(backup))
-    except (OSError, sqlite3.Error):
+    except (OSError, sqlite3.Error) as error:
+        if operation == 'save-import' and isinstance(error, sqlite3.OperationalError) and (
+                getattr(error, 'sqlite_errorcode', 0) & 255 in (5, 6) or 'locked' in str(error).lower()):
+            raise ValueError('save_game_running') from None
         raise ValueError('save_io_error') from None

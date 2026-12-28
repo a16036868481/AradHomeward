@@ -23,36 +23,43 @@ CHANGED = {*RELAY, LOCALIZATION, PACKAGE, 'release-info.json', *DOCS}
 
 
 def build_update(files, source, revision, runtime):
+    return build_relay_update(files, source, revision, runtime, prior=PRIOR,
+                              version=VERSION, base_source=BASE_SOURCE,
+                              runtime_sha=OLD_DLL_SHA, key=KEY, relay=RELAY)
+
+
+def build_relay_update(files, source, revision, runtime, *, prior, version, base_source, runtime_sha, key, relay):
+    """Update only the specified Python modules and metadata, keeping the existing display DLL."""
     manifest = json.loads(files[PACKAGE])
     loc = json.loads(files[LOCALIZATION])
     info = json.loads(files['release-info.json'])
     validation = json.loads(source['VALIDATION.json'])
-    if (manifest['coveredVersions'] != [PRIOR] or loc['version'] != PRIOR
-            or info['version'] != PRIOR or info['customSourceRevision'] != BASE_SOURCE
-            or validation['version'] != VERSION or revision == BASE_SOURCE
+    if (manifest['coveredVersions'] != [prior] or loc['version'] != prior
+            or info['version'] != prior or info['customSourceRevision'] != base_source
+            or validation['version'] != version or revision == base_source
             or not re.fullmatch('[0-9a-f]{40}', revision)):
         raise ValueError('Unexpected input release, documents or source revision')
-    record = validation[KEY]
-    if (files[DLL] != runtime or digest(runtime) != OLD_DLL_SHA
-            or loc['runtimeHashes'][DLL] != OLD_DLL_SHA or record['clientRuntimeSha256'] != OLD_DLL_SHA
-            or [row['sha256'] for row in manifest['files'] if row['path'] == DLL] != [OLD_DLL_SHA]):
+    record = validation[key]
+    if (files[DLL] != runtime or digest(runtime) != runtime_sha
+            or loc['runtimeHashes'][DLL] != runtime_sha or record['clientRuntimeSha256'] != runtime_sha
+            or [row['sha256'] for row in manifest['files'] if row['path'] == DLL] != [runtime_sha]):
         raise ValueError('Unexpected client presentation library')
-    if record['baseVersion'] != PRIOR or set(record['relaySha256']) != set(RELAY):
+    if record['baseVersion'] != prior or set(record['relaySha256']) != set(relay):
         raise ValueError('Invalid validation report')
     changes = {name: source[name] for name in DOCS}
-    for name, old in RELAY.items():
+    for name, old in relay.items():
         current = digest(source[name])
         if (digest(files[name]) != old or loc['runtimeHashes'][name] != old
                 or current == old or current != record['relaySha256'][name]):
             raise ValueError('Unexpected runtime module ' + name)
         changes[name] = source[name]
         loc['runtimeHashes'][name] = current
-    info.update(version=VERSION, baseSourceRevision=BASE_SOURCE, customSourceRevision=revision)
-    info[KEY] = record
-    loc['version'] = VERSION
+    info.update(version=version, baseSourceRevision=base_source, customSourceRevision=revision)
+    info[key] = record
+    loc['version'] = version
     changes[LOCALIZATION] = encode(loc)
     changes['release-info.json'] = encode(info)
-    manifest['coveredVersions'] = [VERSION]
+    manifest['coveredVersions'] = [version]
     checked = set()
     for row in manifest['files']:
         name = row['path']
