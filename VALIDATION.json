@@ -1,6 +1,30 @@
 {
-  "version": "2.6.0-preview.92",
+  "version": "2.6.0-preview.93",
   "checkedOn": "2026-12-28, Windows 11",
+  "failedReset20261228": {
+    "baseVersion": "2.6.0-preview.92",
+    "clientRuntimeSha256": "1a70f672a28365e0485b593f452e13dc7216099f3bde534f8143688c196d078e",
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 356,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Simulated 10 combinations of rendering state and reset failures. The old client wrapper issued 1,200 native presents after failure. The new wrapper blocked all of them, resumed on a successful reset and handled final release inside a reset callback.",
+      "Both rendering policies used real x86 D3D8 offscreen devices. Tested rejected resets with an outstanding texture or additional swap chain, first-frame pixels in both panes after recovery, reference counts and state restoration.",
+      "An early offscreen run exited with 0xC0000005. The same executable then passed twice. Extended diagnostics with 32 rejected resets per policy passed. The precise cause of the initial test-process exit is unknown.",
+      "Separate control experiment with a primary backbuffer retained through Reset increased device references even without the wrapper. The wrapper defers nested resets during presentation and never forces release of references owned by the driver.",
+      "Additional fixed-function tests covered 4,800 frames and 40 resets, plus 256 large frames and 16 resets. All 112 post-reset pane checks passed.",
+      "Tested local and LAN tower retries, warehouse transfers and delayed LAN saves. No physical Windows 10 or Windows 7 driver test, visible fullscreen switch or extended gameplay session."
+    ]
+  },
   "warehouseConsistency20261228": {
     "checkedOn": "2026-12-28",
     "testHost": "Windows 11 build 26300",

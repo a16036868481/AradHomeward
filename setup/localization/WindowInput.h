@@ -115,6 +115,9 @@ namespace AradWindowInput
         if (AradPixelPresentation::InDeviceTransition()) return S_OK;
         const AradPixelPresentation::PresentationScope frame;
         if (!frame.entered) return S_OK;
+        // The native fallback also calls the driver. Block it before
+        // choosing a pane or handling fullscreen, hidden and dirty frames.
+        if (AradPixelPresentation::ResetPending(device)) return AradPixelPresentation::lostDevice;
         constexpr size_t presentSlot = 15; // IDirect3DDevice8::Present
         constexpr HRESULT invalidCall = static_cast<HRESULT>(0x8876086c);
         if (!device || !*static_cast<DevicePresent**>(device)) return invalidCall;

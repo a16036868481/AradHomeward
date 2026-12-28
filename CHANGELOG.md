@@ -1,5 +1,17 @@
 # Changes
 
+## v2.6.0-preview.93 · 2026-12-28
+
+- If Direct3D 8 cannot reset the display, stop submitting both game and chat frames until a reset succeeds. This includes fullscreen, native size and fallback rendering. Defer final device release until an active reset or frame finishes.
+- Reduces a possible cause of crashes, flicker and black backgrounds during display recovery. Keeps preview.92 warehouse fixes and the save format.
+- Tested offscreen on Windows 11. One early test process exited unexpectedly. Repeats and extended diagnostics passed. Physical Windows 10 and long gameplay sessions remain unverified.
+
+显示设备重置失败后，游戏和聊天栏会暂停提交画面，重置成功后恢复。全屏、原始分辨率和缩放回退都适用。若在重置或绘制期间关闭窗口，等当前调用结束再释放设备。
+
+此项修复针对画面恢复时可能引起闪退、闪屏和背景变黑的一条路径。保留 preview.92 的仓库修复和原存档格式。
+
+Windows 11 离屏测试早期有一次测试程序异常退出，随后复测和加压测试通过。尚未在 Windows 10 实机上验证长时间游戏。
+
 ## v2.6.0-preview.92 · 2026-12-28
 
 - Load account warehouse item rules outside the game socket loop and before acquiring the database write lock. Keep a compact placement index and use the installed archive when it differs.

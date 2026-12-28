@@ -180,6 +180,15 @@ namespace AradPixelPresentation
     static Output game, chat;
     static EdgeResources edges;
     static bool rendererLost, restoreFailed, nativeOnly;
+    // Both panes share one D3D8 device. A failed Reset forbids even the
+    // native Present call until a successful Reset. Track it independently
+    // of scaling resources (native size, fullscreen and first frame).
+    // All access is serialized by PresentationScope.
+    static void* failedResetDevice;
+    static bool ResetPending(void* device)
+    {
+        return device && device == failedResetDevice;
+    }
     static ULONGLONG checkMemoryAt;
     static std::atomic<DWORD> nativeFallbacks{0}, deviceLosses{0}, deferredResets{0};
 
@@ -299,6 +308,8 @@ namespace AradPixelPresentation
         const bool tracked = renderer == device;
         if (tracked) ClearSurfaces();
         const HRESULT result = Call<Reset>(device, parameters);
+        if (FAILED(result)) failedResetDevice = device;
+        else if (ResetPending(device)) failedResetDevice = nullptr;
         if (tracked)
         {
             rendererLost = FAILED(result);
@@ -317,6 +328,7 @@ namespace AradPixelPresentation
     {
         const DeviceTransition transition;
         ClearDevice(device);
+        if (ResetPending(device)) failedResetDevice = nullptr;
         const ULONG result = device->Release();
         AradClientExitTrace::Record(AradClientExitTrace::ReleaseEnd, result);
         return result;
@@ -345,14 +357,13 @@ namespace AradPixelPresentation
         const PresentationScope exclusive;
         if (exclusive.entered) return FinishRelease(device);
 
-        // Balance the client's reference now, keeping one for safe cleanup.
-        device->AddRef();
-        const ULONG refs = device->Release();
+        // Transfer the client's final reference as-is. Calling AddRef or
+        // Release here would reenter the driver from a Reset callback.
         IUnknown* empty = nullptr;
         if (!deferredRelease.compare_exchange_strong(empty, device))
             return device->Release();
-        DrainDeferredRelease(); // also covers the outer scope ending during AddRef
-        return refs ? refs - 1 : 0;
+        DrainDeferredRelease(); // The outer frame may have already ended.
+        return 0;
     }
 
     static bool CreateTargetTexture(FrameCalls& calls, void* device, UINT width, D3DFORMAT format,
@@ -721,7 +732,13 @@ namespace AradPixelPresentation
         HRESULT* unavailable = nullptr)
     {
         if (unavailable) *unavailable = S_OK;
-        if (!device || InDeviceTransition() || !WithinBudget(canvas, client)) return false;
+        if (!device || InDeviceTransition()) return false;
+        if (ResetPending(device))
+        {
+            if (unavailable) *unavailable = lostDevice;
+            return false;
+        }
+        if (!WithinBudget(canvas, client)) return false;
         if (renderer && renderer != device) ClearDevice(renderer);
         renderer = device;
         if (rendererLost || nativeOnly || restoreFailed) return false;

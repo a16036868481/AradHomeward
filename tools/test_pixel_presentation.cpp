@@ -414,6 +414,59 @@ int main()
     if (FAILED(Call<GetBackBuffer>(device.value, 0u, D3DBACKBUFFER_TYPE_MONO, &source.value)) ||
         FAILED(Call<8>(source.value, &description)) ||
         !FillSource(source.value, false)) return 3;
+#ifdef ARAD_OFFSCREEN
+    // PresentPixels owns the source until the frame ends. A reset invoked
+    // by a nested message must not touch the driver with that surface held.
+    {
+        const PresentationScope frame;
+        auto nested = parameters;
+        if (!frame.entered || ResetDevice(device.value, &nested) != lostDevice ||
+            ResetPending(device.value) || IsWindowVisible(window)) return 14;
+    }
+    Release(source.value);
+    device.value->AddRef();
+    const auto initial = device.value->Release();
+    unsigned rejected = 0;
+    for (unsigned cycle = 0; cycle < 8; ++cycle)
+    {
+        // Simulate a resource owned by another component that has not
+        // yet closed its extra window or released its temporary target.
+        Surface busy;
+        auto extra = parameters;
+        const auto createResult = cycle % 2
+            ? Call<CreateAdditionalSwapChain>(device.value, &extra, &busy.value)
+            : Call<CreateTexture>(device.value, 32u, 32u, 1u, DWORD{D3DUSAGE_RENDERTARGET},
+                D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &busy.value);
+        if (FAILED(createResult) || !busy.value) return 15;
+        auto attempt = parameters;
+        const HRESULT refused = ResetDevice(device.value, &attempt);
+        if (FAILED(refused))
+        {
+            ++rejected;
+            if (!ResetPending(device.value) ||
+                AradWindowInput::PresentFullFrame(device.value, nullptr, nullptr, nullptr, nullptr) != lostDevice)
+                return 16;
+            HRESULT status = S_OK;
+            if (PresentScaled(device.value, window, {0,0,332,480}, {0,0,664,960}, true, &status) ||
+                status != lostDevice || game.chain || chat.chain) return 17;
+        }
+        Release(busy.value);
+        attempt = parameters;
+        if (FAILED(ResetDevice(device.value, &attempt)) || ResetPending(device.value)) return 18;
+        device.value->AddRef();
+        if (device.value->Release() != initial) return 19;
+        if (FAILED(Call<GetBackBuffer>(device.value, 0u, D3DBACKBUFFER_TYPE_MONO, &source.value)) ||
+            !source.value || FAILED(Call<8>(source.value, &description)) || !FillSource(source.value, true)) return 20;
+        renderer = device.value;
+        if (!VerifySize(device.value, window, source.value, description, {0,0,640,480}, {0,0,1280,960}, true) ||
+            !VerifySize(device.value, window, source.value, description, {0,0,332,480}, {0,0,664,960}, true))
+            return 21;
+        Release(source.value);
+    }
+    std::printf("D3D8 rejected resets %u of 8, game and chat pixels recovered, refs stable at %lu\n", rejected, initial);
+    if (FAILED(Call<GetBackBuffer>(device.value, 0u, D3DBACKBUFFER_TYPE_MONO, &source.value)) ||
+        !source.value || !FillSource(source.value, false)) return 22;
+#endif
     constexpr SIZE sizes[] = {
         {640,480},{800,600},{960,720},{1120,840},{1280,960},{1344,1008},{1440,1080},
         {1600,1200},{1760,1320},{1920,1440},{2048,1536},{2560,1920},{2880,2160},
