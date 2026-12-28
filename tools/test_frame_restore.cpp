@@ -21,6 +21,8 @@ struct Probe
     bool restoring = false;
     bool lost = false;
     unsigned callsAfterLoss = 0;
+    bool canResume = false;
+    unsigned retired = 0;
 };
 
 template <size_t slot, typename... Args>
@@ -28,8 +30,14 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
 {
     if constexpr (slot == SetRenderTarget)
         if (std::get<0>(std::tie(args...)) == p->mainTarget) p->restoring = true;
-    if (p->lost && slot != DeleteStateBlock) ++p->callsAfterLoss;
-    if (p->restoring && p->failSlot == slot)
+    if constexpr (slot == TestCooperativeLevel)
+    {
+        if (p->lost && !p->canResume) return p->error;
+        p->lost = false;
+    }
+    if constexpr (slot == DeleteStateBlock) ++p->retired;
+    else if (p->lost) ++p->callsAfterLoss;
+    if ((p->restoring || slot == BeginScene) && p->failSlot == slot)
     {
         ++p->attempts;
         if (p->remaining)
@@ -87,7 +95,8 @@ static bool Marker(IUnknown* device, IUnknown* back)
     return SUCCEEDED(Call<10>(back)) && correct;
 }
 
-static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, unsigned count, bool sidebar)
+static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, unsigned count, bool sidebar,
+    bool immediate = false, Probe* continuous = nullptr)
 {
     Surface original, previousDepth, texture0;
     float appConstants[20], after[20]{};
@@ -102,10 +111,33 @@ static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, 
         FAILED(Call<SetViewport>(device, &vp))) return false;
     if (FAILED(Call<36>(device, 0u, static_cast<const RECT*>(nullptr), DWORD{D3DCLEAR_TARGET},
             DWORD{0xff100816}, 1.0f, DWORD{0}))) return false;
-    Probe probe{slots,device,original.value,slot,error,count};
+    Probe local{};
+    auto& probe = continuous ? *continuous : local;
+    probe = Probe{slots,device,original.value,slot,error,count};
+    probe.canResume = immediate;
     HRESULT unavailable = S_OK;
     const RECT canvas{0,0,sidebar ? 332 : 640,480}, size{0,0,sidebar ? 415 : 800,600};
     const bool presented = PresentScaled(&probe, window, canvas, size, sidebar, &unavailable);
+    bool sequenceOK = true;
+    if (DeviceUnavailable(error))
+    {
+        sequenceOK = !presented && rendererLost && unavailable == error;
+        const PresentationScope frame;
+        if (!frame.entered) return false;
+        if (immediate && count == 1 && probe.retired != 1) sequenceOK = false;
+        if (!immediate)
+        {
+            for (unsigned i = 0; i < 3; ++i)
+                if (!PresentationBlocked(&probe)) sequenceOK = false;
+            probe.canResume = true;
+        }
+        // The device may disappear again on the first resume attempt.
+        // A failed resume must keep the original snapshot intact.
+        if (probe.remaining && (!PresentationBlocked(&probe) || !rendererLost || probe.retired))
+            sequenceOK = false;
+        if (PresentationBlocked(&probe) || rendererLost || probe.retired != 1 || probe.callsAfterLoss)
+            sequenceOK = false;
+    }
     // Query the original device, bypassing the test failure.
     Surface current, currentDepth, currentTexture;
     D3DVIEWPORT9 actual = {};
@@ -114,20 +146,77 @@ static bool Exercise(IUnknown* device, HWND window, size_t slot, HRESULT error, 
         currentDepth.value == previousDepth.value;
     const bool textureOK = SUCCEEDED(Call<60>(device, 0u, &currentTexture.value)) && currentTexture.value == texture0.value;
     const bool viewportOK = SUCCEEDED(Call<GetViewport>(device, &actual)) && !std::memcmp(&actual, &vp, sizeof(vp));
-    const bool markerOK = Marker(device, original.value);
+    const bool markerOK = targetOK && Marker(device, original.value);
     const bool constantsOK = FixedFunction() || (SUCCEEDED(Call<92>(device, DWORD{0},
         static_cast<void*>(after), DWORD{5})) && !std::memcmp(after, appConstants, sizeof(after)));
     bool ok = constantsOK && probe.attempts >= count + 1 && targetOK && depthOK && textureOK && viewportOK && markerOK;
-    if (count && LowMemory(error))
+    if (DeviceUnavailable(error))
+        ok = sequenceOK && !probe.remaining && targetOK && depthOK && textureOK && viewportOK && markerOK && constantsOK;
+    else if (count && LowMemory(error))
         ok = ok && !presented && nativeOnly && !restoreFailed && !game.chain && !chat.chain;
     else ok = ok && presented && !nativeOnly;
     if (!ok) std::printf("FAIL pane=%s slot=%u hr=%08lx count=%u attempts=%u target=%d depth=%d texture=%d viewport=%d nextPixel=%d constants=%d scaled=%d\n",
         sidebar ? "chat" : "game", unsigned(slot), error, count, probe.attempts, targetOK, depthOK, textureOK, viewportOK, markerOK, constantsOK, presented);
+    if (continuous)
+    {
+        // Reuse both the actual device and the same forwarding object.
+        // A successful reset between iterations could hide stale state.
+        for (bool pane : {sidebar, !sidebar})
+        {
+            const RECT nextCanvas{0, 0, pane ? 332 : 640, 480};
+            const RECT nextSize{0, 0, pane ? 415 : 800, 600};
+            if (!ok || !PresentScaled(&probe, window, nextCanvas, nextSize, pane, &unavailable) ||
+                unavailable != S_OK || interrupted.state || rendererLost || !Marker(device, original.value))
+                return false;
+        }
+        return probe.retired == 3 && SUCCEEDED(Call<SetTexture>(device, 0u, static_cast<IUnknown*>(nullptr)));
+    }
     // Keep the next control independent, including when run on an old build.
     Call<SetRenderTarget>(device, original.value, previousDepth.value);
     Call<SetTexture>(device, 0u, static_cast<IUnknown*>(nullptr));
     ClearDevice(&probe);
     return ok;
+}
+
+static bool RunInterruptions(IUnknown* device, HWND window, const SwapChainParameters& initial, bool continuous)
+{
+    Probe shared{};
+    unsigned frames = 0;
+    for (unsigned cycle = 0; cycle < (continuous ? 8u : 1u); ++cycle)
+    for (bool sidebar : {false, true})
+    for (bool immediate : {false, true})
+    for (auto slot : {BeginScene, SetRenderTarget, ApplyStateBlock, SetViewport})
+    for (auto loss : {lostDevice, needsReset})
+    for (unsigned count = 1; count <= (slot == BeginScene ? 1u : 2u); ++count)
+    {
+        ++frames;
+        if (!Exercise(device, window, slot, loss, count, sidebar, immediate, continuous ? &shared : nullptr))
+        {
+            std::puts("Aborted before resetting a device with an incomplete restore.");
+            return false;
+        }
+        if (continuous) continue;
+        auto reset = initial;
+        if (FAILED(Call<Reset>(device, &reset))) return false;
+        device->AddRef();
+        const auto refs = device->Release();
+        if (refs != 1 || IsWindowVisible(window))
+        {
+            std::printf("Interrupted frame %u still holds %lu device refs\n", frames, refs);
+            return false;
+        }
+    }
+    if (!continuous)
+    {
+        std::printf("%u interrupted frames, 0 incomplete recoveries\n", frames);
+        return frames == 56;
+    }
+    ClearDevice(&shared);
+    device->AddRef();
+    const auto refs = device->Release();
+    std::printf("Without reset: %u interrupted frames, %u follow-up presents, refs stable at %lu\n",
+        frames, 2 * frames, refs);
+    return refs == 1 && frames == 448 && !IsWindowVisible(window);
 }
 
 // Keep a real device healthy and simulate an unavailable device at a specific
@@ -179,6 +268,8 @@ int main()
                     device.value->AddRef();
                     if (device.value->Release()!=1 || IsWindowVisible(window)) return 5;
                 }
+    if (!RunInterruptions(device.value, window, initial, false) ||
+        !RunInterruptions(device.value, window, initial, true)) return 7;
     for (auto slot : {SetRenderTarget,ApplyStateBlock,SetViewport})
         for (auto error : {lostDevice, needsReset, E_FAIL, E_OUTOFMEMORY, noVideoMemory})
             if (!Interrupted(device.value, slot, error)) return 6;

@@ -16,6 +16,8 @@ struct Device
     HRESULT cooperative = S_OK, native = S_OK, buffer = S_OK, reset = S_OK;
     unsigned probes = 0, presents = 0, reads = 0, releases = 0;
     bool nested = false;
+    unsigned retired = 0;
+    bool pendingAtReset = false;
 };
 HRESULT WINAPI Probe(Device* d)
 {
@@ -38,7 +40,17 @@ HRESULT WINAPI Buffer(Device* d, UINT, D3DBACKBUFFER_TYPE, IUnknown** result)
     *result = nullptr;
     return d->buffer;
 }
-HRESULT WINAPI DoReset(Device* d, SwapChainParameters*) { return d->reset; }
+HRESULT WINAPI DoReset(Device* d, SwapChainParameters*)
+{
+    d->pendingAtReset = interrupted.state || interrupted.color || interrupted.depth;
+    return d->reset;
+}
+HRESULT WINAPI Retire(Device* d, DWORD token)
+{
+    if (token != 19) return E_FAIL;
+    ++d->retired;
+    return S_OK;
+}
 ULONG WINAPI Drop(Device* d) { ++d->releases; return 0; }
 unsigned errors, submitted, missed, rawStatus, silent, resumed;
 constexpr RECT canvas{0,0,640,480}, size{0,0,800,600};
@@ -53,6 +65,32 @@ void Close(Device& d)
     ReleaseDevice(reinterpret_cast<IUnknown*>(&d));
     Check(d.releases == 1 && !renderer && !rendererLost && !ResetPending(&d));
 }
+// Model the three termination paths while the original surfaces and
+// state block are still waiting for a cooperative device.
+void BeforeResume(bool hasDepth, unsigned action)
+{
+    Device d, color, depth, other;
+    renderer = &d;
+    rendererLost = true;
+    interrupted = {reinterpret_cast<IUnknown*>(&color),
+        hasDepth ? reinterpret_cast<IUnknown*>(&depth) : nullptr, 19, {}};
+    Check(Native(other) == S_OK && other.presents == 1);
+    HRESULT unavailable = S_OK;
+    Check(!PresentScaled(&other, nullptr, canvas, size, false, &unavailable) && unavailable == S_OK);
+    Check(!other.probes && renderer == &d && interrupted.state == 19 && !d.retired);
+    if (action)
+    {
+        d.reset = action == 1 ? S_OK : E_FAIL;
+        Check(ResetDevice(&d, nullptr) == d.reset && !d.pendingAtReset);
+        Check(d.retired == 1 && color.releases == 1 && depth.releases == unsigned(hasDepth));
+        if (action == 2)
+            Check(Native(d) == lostDevice && d.probes == 0 && d.presents == 0);
+    }
+    Close(d);
+    Check(d.retired == 1 && color.releases == 1 && depth.releases == unsigned(hasDepth));
+    Check(!interrupted.state && !interrupted.color && !interrupted.depth);
+}
+
 void CheckLoss(unsigned source, HRESULT loss, bool reset)
 {
     Device d, other;
@@ -111,6 +149,7 @@ int main()
     methods[TestCooperativeLevel] = reinterpret_cast<void*>(&Probe);
     methods[AradPixelPresentation::Present] = reinterpret_cast<void*>(&Swap);
     methods[GetBackBuffer] = reinterpret_cast<void*>(&Buffer);
+    methods[DeleteStateBlock] = reinterpret_cast<void*>(&Retire);
     methods[Reset] = reinterpret_cast<void*>(&DoReset);
     Input::pixelPresentationAvailable = true;
     const HWND gamePane = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"Offscreen game",
@@ -130,6 +169,9 @@ int main()
                 for (bool reset : {false, true}) CheckLoss(source, loss, reset);
         RemovePropW(gamePane, AradGameSettings::screenModeProperty);
     }
+    for (bool depth : {false,true})
+        for (unsigned action = 0; action < 3; ++action)
+            BeforeResume(depth, action);
     Device reused;
     reused.native = lostDevice;
     Check(Native(reused) == lostDevice);

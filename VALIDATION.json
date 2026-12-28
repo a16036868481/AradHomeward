@@ -1,6 +1,29 @@
 {
-  "version": "2.6.0-preview.95",
+  "version": "2.6.0-preview.96",
   "checkedOn": "2026-12-28, Windows 11",
+  "interruptedFrame20261228": {
+    "baseVersion": "2.6.0-preview.95",
+    "clientRuntimeSha256": "18eceb0bed2ea7a22cee61320cb382250c57929f899d7fc314353435b950cde2",
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 357,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Injected a device loss at BeginScene on preview.95 with the Windows 10 policy. The cooperative check then succeeded but the original render target, depth buffer, texture and viewport were missing. The next pixel marker did not reach the game back buffer. A first revision corrected the pixels but retained a reference on immediate recovery. The final build releases the chain only after local surface references unwind.",
+      "On each policy, 56 interrupted frames across the game and chat panes recovered the client bindings, viewport and next pixel marker. This includes immediate, delayed and repeated interruptions. Verified cleanup before reset, failed reset or final release, with and without depth. Another device cannot evict a pending snapshot.",
+      "One continuous device per test policy survived 448 injected interruptions followed by 896 game or chat presentations without a reset. Verified next-frame markers and a final reference count of one. The fault responses were simulated on a real offscreen x86 D3D8 device.",
+      "For each policy, 54 other state recovery cases passed and 960 callbacks during loss produced zero native submissions. Four additional sessions per policy each verified 2400 offscreen presentations, 12 real resets, and pixel checks on resumed game and chat panes.",
+      "Both policies ran on Windows 11. No real Windows 10 or Windows 7 machine, physical GPU failure or long gameplay session was tested."
+    ]
+  },
   "deviceLoss20261228": {
     "baseVersion": "2.6.0-preview.94",
     "clientRuntimeSha256": "b5238cac1cdd3e0ae98dd36e7503f0fd2db2f840116b62b55e2846f211e2ad6f",

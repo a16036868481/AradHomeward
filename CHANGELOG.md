@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.96 · 2026-12-28
+
+If display recovery interrupts a scaling pass, the next game frame can be painted into the wrong surface. Preserve the original render target, depth, texture bindings and viewport until the device is ready. Release them before a reset or shutdown. Both rendering policies passed offscreen tests on Windows 11. Native Windows 10, Windows 7 and extended gameplay remain unverified.
+
+修复缩放中途显示设备失效后，下一帧可能画到错误位置而导致黑屏的问题。设备恢复后先还原游戏原有的绘制目标、深度缓冲、纹理和显示区域。直接重置或退出时及时释放资源。保留 preview.95 的显示修复，不改变存档格式。
+
+两种渲染配置均通过 Windows 11 离屏测试，尚未在 Windows 10 或 Windows 7 实机上验证，也未进行长时间实玩。
+
 ## v2.6.0-preview.95 · 2026-12-28
 
 The game and chat panes now stop presenting together when the display device becomes unavailable, including native resolution and fullscreen. Scaled drawing resumes after a successful device check or reset. Failed resets still require a successful reset. Both rendering policies passed offscreen tests on Windows 11. Native Windows 10, Windows 7 and extended gameplay remain unverified.

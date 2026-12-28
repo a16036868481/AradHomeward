@@ -131,6 +131,10 @@ namespace AradWindowInput
             const auto status = AradClientExitTrace::PresentResult(result);
             return status == AradPixelPresentation::needsReset ? AradPixelPresentation::lostDevice : status;
         };
+        // A second device must not retire or take over either pane
+        // while the first still owns the interrupted frame.
+        if (AradPixelPresentation::OtherDeviceDuringRecovery(device))
+            return report(present(device, source, destination, target, dirty));
         const HWND window = target ? target : gameWindow;
         const LONG nativeWidth = CanvasWidth(window);
         const bool fullscreen = LegacyFullscreen();

@@ -260,6 +260,35 @@ namespace AradPixelPresentation
         edges = {};
     }
 
+    // A frame can lose the device after binding the scaler's render
+    // target. Keep the client's *original* state until we can rebind it,
+    // or retire it before the client resets or releases its device.
+    // Owned by renderer, serialized by PresentationScope, at most one.
+    struct InterruptedFrame
+    {
+        IUnknown* color;
+        IUnknown* depth;
+        DWORD state;
+        D3DVIEWPORT9 viewport;
+    };
+    static InterruptedFrame interrupted = {};
+
+    static void DiscardInterruptedFrame(void* device)
+    {
+        if (!interrupted.state) return;
+        Call<DeleteStateBlock>(device, interrupted.state);
+        Release(interrupted.depth);
+        Release(interrupted.color);
+        interrupted = {};
+    }
+
+    static bool OtherDeviceDuringRecovery(void* device)
+    {
+        return interrupted.state && renderer != device;
+    }
+
+    static bool ResumeInterruptedFrame(void* device);
+
     static void ClearSurfaces()
     {
         Clear(game);
@@ -271,6 +300,7 @@ namespace AradPixelPresentation
     static void ClearDevice(void* device)
     {
         if (renderer != device) return;
+        DiscardInterruptedFrame(device);
         ClearSurfaces();
         if (rendererLost)
         {
@@ -293,9 +323,9 @@ namespace AradPixelPresentation
         if (renderer != device || rendererLost) return;
         rendererLost = true;
         ++deviceLosses;
-        // Keep managed shader resources until Reset or final Release. A lost
-        // device can reject state calls, but can still release these surfaces.
-        ClearSurfaces();
+        // Preserve an in-flight target until we switch back to the
+        // client's target. A Reset always discards both before the call.
+        if (!interrupted.state) ClearSurfaces();
         AradClientExitTrace::Record(AradClientExitTrace::ScaleFallback, static_cast<DWORD>(result));
     }
 
@@ -309,6 +339,11 @@ namespace AradPixelPresentation
         // only on D3D_OK. DEVICELOST and DEVICENOTRESET both require the
         // client's usual recovery path, even when the sidebar is hidden.
         if (Call<TestCooperativeLevel>(device) != S_OK) return true;
+        if (interrupted.state)
+        {
+            if (!ResumeInterruptedFrame(device)) return true;
+            ClearSurfaces();
+        }
         rendererLost = false;
         AradClientExitTrace::Record(AradClientExitTrace::ScaleResumed);
         return false;
@@ -327,7 +362,11 @@ namespace AradPixelPresentation
         }
         AradClientExitTrace::Record(AradClientExitTrace::ResetBegin);
         const bool tracked = renderer == device;
-        if (tracked) ClearSurfaces();
+        if (tracked)
+        {
+            DiscardInterruptedFrame(device);
+            ClearSurfaces();
+        }
         const HRESULT result = reset(device, parameters);
         if (FAILED(result)) failedResetDevice = device;
         else if (ResetPending(device)) failedResetDevice = nullptr;
@@ -739,6 +778,19 @@ namespace AradPixelPresentation
         return FAILED(targets) ? targets : FAILED(bindings) ? bindings : view;
     }
 
+    static bool ResumeInterruptedFrame(void* device)
+    {
+        if (!interrupted.state) return true;
+        FrameCalls recovery;
+        if (FAILED(RestoreClientFrame(recovery, device, interrupted.color, interrupted.depth,
+                interrupted.state, interrupted.viewport))) return false;
+        // An immediate recovery still has a reference to the swap chain's
+        // back buffer on the PresentPixels stack. Retire the chain only
+        // after those references unwind, just like an ordinary loss.
+        DiscardInterruptedFrame(device);
+        return true;
+    }
+
     static PresentationResult PresentPixels(void* device, HWND window, const RECT& canvas, const RECT& client,
         Output& output, ULONGLONG now)
     {
@@ -770,6 +822,17 @@ namespace AradPixelPresentation
         const auto method = DrawFrame(calls, device, source.value, target.value, canvas, client, description.format, output, now);
 
         const HRESULT restore = RestoreClientFrame(calls, device, previous.value, depth.value, saved, previousViewport);
+        if (DeviceUnavailable(restore))
+        {
+            // Transfer the references returned by GetRenderTarget and
+            // GetDepthStencilSurface. Do not capture a new state block on
+            // top of the partially applied one. A healthy device can be
+            // rebound now, before the game begins its next frame.
+            interrupted = {previous.value, depth.value, saved, previousViewport};
+            previous.value = depth.value = nullptr;
+            if (Call<TestCooperativeLevel>(device) == S_OK) ResumeInterruptedFrame(device);
+            return {ScaleMethod::None, restore, true};
+        }
         const HRESULT retired = Call<DeleteStateBlock>(device, saved);
         if (DeviceUnavailable(retired)) return {ScaleMethod::None, retired, true};
         if (FAILED(restore)) return {ScaleMethod::None, restore, true};
@@ -802,7 +865,7 @@ namespace AradPixelPresentation
             if (unavailable) *unavailable = lostDevice;
             return false;
         }
-        if (!WithinBudget(canvas, client)) return false;
+        if (OtherDeviceDuringRecovery(device) || !WithinBudget(canvas, client)) return false;
         if (renderer && renderer != device) ClearDevice(renderer);
         renderer = device;
         if (rendererLost || nativeOnly || restoreFailed) return false;
