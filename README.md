@@ -4,7 +4,9 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.100)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.101)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+
+**v2.6.0-preview.101** Recover from display loss during frame cleanup and discard incomplete textures before the next frame.
 
 **v2.6.0-preview.100** Guard against crashes on room changes and recover each display device separately to reduce flicker and black backgrounds after failed resets.
 
@@ -70,7 +72,7 @@ For a one-time repair on preview.68–79, download the [standalone tool](https:/
 
 **v2.6.0-preview.70** Reduces stalls during loot collection, quest updates and town changes. Use **Take+Del** in the inbox to collect attachments across pages and remove the successfully claimed letters. Kagon now offers class-specific growth boxes from level 5. [Validation](VALIDATION.json)
 
-**Cumulative update** · Standard Windows x64 supports preview.68–99. The Windows 7 SP1 x64 test update supports preview.69–99. Use the ZIP matching your installed edition.
+**Cumulative update** · Standard Windows x64 supports preview.68–100. The Windows 7 SP1 x64 test update supports preview.69–100. Use the ZIP matching your installed edition.
 
 Close the game and its services. Extract the matching update ZIP over your installation and start `AradHomeward.exe`. Your existing `saves` folder contains your progress.
 

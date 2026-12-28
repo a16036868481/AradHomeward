@@ -28,8 +28,81 @@ static HRESULT WINAPI PresentDriver(void* device, const RECT*, const RECT*, HWND
     return ResetDevice(device, nullptr);
 }
 
+// Simulate device loss between shader creation and the last texture unlock.
+// A partially initialized directions map must never be reused as ready.
+namespace EdgeSetup
+{
+    enum Step { Texture, SurfaceLevel, Lock, Unlock };
+    static Step reject;
+    static HRESULT failure;
+    static unsigned compiled, deleted, acquired, released;
+    static DWORD pixels[4];
+    static void* table[DeletePixelShader + 1] = {};
+    static void** object = table;
+    static ULONG WINAPI Retire(void*) { ++released; return 1; }
+    static HRESULT WINAPI Shader(void*, const DWORD*, DWORD* shader)
+    {
+        *shader = ++compiled;
+        return S_OK;
+    }
+    static HRESULT WINAPI Current(void*, DWORD* active) { *active = 0; return S_OK; }
+    static HRESULT WINAPI Delete(void*, DWORD) { ++deleted; return S_OK; }
+    static HRESULT WINAPI Acquire(void*, IUnknown** out, Step step)
+    {
+        if (step == reject && FAILED(failure)) return failure;
+        *out = reinterpret_cast<IUnknown*>(&object);
+        ++acquired;
+        return S_OK;
+    }
+    static HRESULT WINAPI Create(void* d, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IUnknown** out)
+    {
+        return Acquire(d, out, Texture);
+    }
+    static HRESULT WINAPI Level(void* d, UINT, IUnknown** out) { return Acquire(d, out, SurfaceLevel); }
+    static HRESULT WINAPI Map(void*, D3DLOCKED_RECT* lock, const RECT*, DWORD)
+    {
+        if (reject == Lock && FAILED(failure)) return failure;
+        lock->pBits = pixels;
+        lock->Pitch = 8;
+        return S_OK;
+    }
+    static HRESULT WINAPI Unmap(void*) { return reject == Unlock ? failure : S_OK; }
+    static bool Run()
+    {
+        table[2] = reinterpret_cast<void*>(&Retire);
+        table[9] = reinterpret_cast<void*>(&Map);
+        table[10] = reinterpret_cast<void*>(&Unmap);
+        table[15] = reinterpret_cast<void*>(&Level);
+        table[CreateTexture] = reinterpret_cast<void*>(&Create);
+        table[CreatePixelShader] = reinterpret_cast<void*>(&Shader);
+        table[GetPixelShader] = reinterpret_cast<void*>(&Current);
+        table[DeletePixelShader] = reinterpret_cast<void*>(&Delete);
+        unsigned partial = 0, stale = 0;
+        for (auto error : {lostDevice, needsReset})
+        for (auto step : {Texture, SurfaceLevel, Lock, Unlock})
+        {
+            reject = step;
+            failure = error;
+            FrameCalls first;
+            if (PrepareEdges(first, &object) || first.error != error) return false;
+            if (edges.directions) ++partial;
+            for (auto& pixel : pixels) pixel = 0;
+            failure = S_OK;
+            FrameCalls again;
+            if (!PrepareEdges(again, &object) || !edges.directions || !edges.shader) return false;
+            if (pixels[0] != 0xff000000 || pixels[1] != 0xffff0000 ||
+                pixels[2] != 0xff00ff00 || pixels[3] != 0xffffff00) ++stale;
+            ClearEdges(&object);
+        }
+        std::printf("Edge setup: %u partial maps, %u stale maps, %u orphan shaders, %u leaked references\n",
+            partial, stale, compiled - deleted, acquired - released);
+        return !partial && !stale && compiled == deleted && acquired == released;
+    }
+}
+
 int main()
 {
+    if (!EdgeSetup::Run()) return 11;
     for (DWORD build : {10240, 14393, 17763, 19041, 19045, 21999})
         assert(PreferFixedFunction(10, build));
     assert(!PreferFixedFunction(6, 7601) && !PreferFixedFunction(10, 0) &&

@@ -1,6 +1,28 @@
 {
-  "version": "2.6.0-preview.100",
+  "version": "2.6.0-preview.101",
   "checkedOn": "2026-12-29, Windows 11",
+  "displayCleanup20261229": {
+    "baseVersion": "2.6.0-preview.100",
+    "clientRuntimeSha256": "16ab7989d1405825cbc6260d1d356efa9dabfaddfcefaa62f80ea6159540a88d",
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 370,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Real offscreen D3D8 state blocks with simulated device loss on release, both rendering policies. Compared with preview.100, 24 unretired snapshots and 20 premature native submissions fell to zero per policy. Restored viewports and next-frame pixels checked.",
+      "20 reset, final release and device address reuse cases per policy, including memory errors and native fallback.",
+      "Simulated edge filter initialization failures at four different operations. Six incomplete maps were reused and two shaders orphaned on preview.100. None in the new tests. Win10 normally uses the fixed-function path.",
+      "The tests establish recovery for injected failures but do not identify the cause of all reports of flicker or crashes."
+    ]
+  },
   "transitionSafety20261229": {
     "baseVersion": "2.6.0-preview.99",
     "clientRuntimeSha256": "fc1955f75693d78241b0e85c132580c28476eabdfffafc517f333a3d1ec38d99",

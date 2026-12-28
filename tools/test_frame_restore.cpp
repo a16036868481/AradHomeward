@@ -24,6 +24,9 @@ struct Probe
     bool canResume = false;
     unsigned retired = 0;
     unsigned nativeCalls = 0;
+    unsigned rejectDeletes = 0;
+    HRESULT deleteError = S_OK;
+    DWORD token = 0;
 };
 
 template <size_t slot, typename... Args>
@@ -36,7 +39,25 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
         if (p->lost && !p->canResume) return p->error;
         p->lost = false;
     }
-    if constexpr (slot == DeleteStateBlock) ++p->retired;
+    if constexpr (slot == CreateStateBlock)
+    {
+        const auto hr = Call<slot>(p->real, args...);
+        if (SUCCEEDED(hr)) p->token = *std::get<1>(std::tie(args...));
+        return hr;
+    }
+    if constexpr (slot == DeleteStateBlock)
+    {
+        if (!p->token || std::get<0>(std::tie(args...)) != p->token) return E_INVALIDARG;
+        if (p->rejectDeletes)
+        {
+            --p->rejectDeletes;
+            p->lost = DeviceUnavailable(p->deleteError);
+            return p->deleteError;
+        }
+        const auto hr = Call<slot>(p->real, args...);
+        if (SUCCEEDED(hr)) { ++p->retired; p->token = 0; }
+        return hr;
+    }
     else if (p->lost) ++p->callsAfterLoss;
     if ((p->restoring || slot == BeginScene) && p->failSlot == slot)
     {
@@ -287,6 +308,105 @@ static bool RunRejections(IUnknown* device, HWND window, const SwapChainParamete
     return cases == 48;
 }
 
+// Let the real driver create and restore the block, but reject retirement
+// at the boundary. A retry must delete that same token without applying it
+// over a new frame. Clean any leaked control token before the next case.
+static bool RunRetirement(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0, orphaned = 0, submitted = 0, replayed = 0, failures = 0;
+    for (bool side : {false, true})
+    for (unsigned stage = 0; stage < 3; ++stage) // normal, immediate resume, delayed resume
+    for (auto loss : {lostDevice, needsReset})
+    for (unsigned rejects : {1u, 2u})
+    {
+        ++cases;
+        Probe p{slots, device, nullptr, BeginScene, loss, stage ? 1u : 0u};
+        p.canResume = stage == 1;
+        p.rejectDeletes = rejects;
+        p.deleteError = loss;
+        HRESULT status = S_OK;
+        bool ok = !PresentScaled(&p, window, {0,0,side ? 332 : 640,480}, {0,0,side ? 415 : 800,600},
+            side, &status) && status == loss;
+        auto present = [&]() { return AradWindowInput::PresentFullFrame(&p, nullptr, nullptr, window, nullptr); };
+        p.canResume = false;
+        if (present() != lostDevice || p.nativeCalls) ok = false;
+        p.canResume = true;
+        if (stage == 2 && present() != lostDevice) ok = false;
+        // Set the viewport after the client bindings were restored. A pending
+        // retirement must not reapply the older viewport on the next frame.
+        D3DVIEWPORT9 stamp{7, 8, 568, 451, 0.1f, 0.75f}, actual{};
+        if (FAILED(Call<SetViewport>(device, &stamp))) return false;
+        if (rejects == 2 && present() != lostDevice) ok = false;
+        submitted += p.nativeCalls;
+        if (present() != S_OK || p.nativeCalls != 1 || p.retired != 1 ||
+            p.rejectDeletes || p.callsAfterLoss || interrupted.state || rendererLost) ok = false;
+        if (FAILED(Call<GetViewport>(device, &actual)) || std::memcmp(&stamp, &actual, sizeof(stamp))) ++replayed;
+        {
+            Surface back;
+            if (FAILED(Call<GetBackBuffer>(device, 0u, D3DBACKBUFFER_TYPE_MONO, &back.value)) ||
+                !back.value || !Marker(device, back.value)) return false;
+        }
+        if (p.token) ++orphaned;
+        ClearDevice(&p);
+        if (p.token && FAILED(Call<DeleteStateBlock>(device, p.token))) return false;
+        auto reset = initial;
+        if (FAILED(Call<Reset>(device, &reset))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        if (!ok) ++failures;
+    }
+    std::printf("Retirement: %u cases, %u orphaned, %u premature presents, %u replayed, %u failures\n",
+        cases, orphaned, submitted, replayed, failures);
+    return cases == 24 && !orphaned && !submitted && !replayed && !failures;
+}
+
+// A reset or final release can arrive instead of the next healthy frame.
+// The token belongs to the original device even when its address is reused.
+static bool RunRetirementExit(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0;
+    for (bool side : {false, true})
+    for (bool reset : {false, true})
+    for (auto error : {lostDevice, needsReset, E_FAIL, E_OUTOFMEMORY, noVideoMemory})
+    {
+        Probe p{slots, device, nullptr, 0, error, 0};
+        p.rejectDeletes = 1;
+        p.deleteError = error;
+        HRESULT hr = S_OK;
+        const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+        if (PresentScaled(&p, window, canvas, size, side, &hr) || !p.token || p.retired ||
+            (DeviceUnavailable(error) ? hr != error : !nativeOnly)) return false;
+        // Non-loss errors must permit native rendering without further
+        // allocations or repeated attempts to retire a refused token.
+        for (unsigned i = 0; i < 8; ++i)
+            if (AradWindowInput::PresentFullFrame(&p, nullptr, nullptr, window, nullptr) !=
+                (DeviceUnavailable(error) ? lostDevice : S_OK)) return false;
+        if (p.retired || p.nativeCalls != (DeviceUnavailable(error) ? 0u : 8u)) return false;
+        auto params = initial;
+        if (reset)
+            hr = ResetWith(&p, &params, [&](void*, SwapChainParameters* x) {
+                return p.token ? E_FAIL : Call<Reset>(device, x);
+            });
+        else
+        {
+            device->AddRef();
+            ReleaseDevice(reinterpret_cast<IUnknown*>(&p));
+            if (p.token) return false;
+            hr = Call<Reset>(device, &params);
+        }
+        if (FAILED(hr) || p.retired != 1 || p.token || renderer || nativeOnly || rendererLost) return false;
+        p.lost = false;
+        if (!PresentScaled(&p, window, canvas, size, side, &hr) || hr != S_OK || p.retired != 2 || p.token)
+            return false;
+        ClearDevice(&p);
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++cases;
+    }
+    std::printf("Deferred retirement: %u reset/release and address reuse cases passed\n", cases);
+    return cases == 20;
+}
+
 // A mode switch or shutdown can replace the next Present altogether.
 static bool PendingTransition(IUnknown* device, HWND window, const SwapChainParameters& initial,
     bool reset, bool side, bool cooperative)
@@ -356,6 +476,8 @@ int main()
     SwapChainParameters initial = {640,480,D3DFMT_X8R8G8B8,1,D3DMULTISAMPLE_NONE,D3DSWAPEFFECT_COPY,
         window,TRUE,TRUE,D3DFMT_D16,1,0,0};
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &initial, &device.value))) return 3;
+    if (!RunRetirement(device.value, window, initial)) return 10;
+    if (!RunRetirementExit(device.value, window, initial)) return 12;
     for (bool cooperative : {true, false})
         for (bool side : {false, true})
             for (bool reset : {true, false})

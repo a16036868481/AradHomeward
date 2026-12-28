@@ -303,13 +303,36 @@ namespace AradPixelPresentation
     };
     static InterruptedFrame interrupted = {};
 
-    static void DiscardInterruptedFrame(void* device)
+    // The client bindings can be completely restored even when the driver
+    // refuses to delete their snapshot. Keep just the handle in that case.
+    // Reapplying the block later would overwrite the next frame's bindings.
+    static DWORD pendingRetirement;
+
+    static HRESULT RetireBlock(void* device, DWORD token)
     {
-        if (!interrupted.state) return;
-        Call<DeleteStateBlock>(device, interrupted.state);
+        const auto result = Call<DeleteStateBlock>(device, token);
+        // Never replay an invalid/unknown handle. A rejected release during
+        // device loss can resume after a cooperative probe. A resource error
+        // uses native presentation until teardown, with at most one block.
+        pendingRetirement = (DeviceUnavailable(result) || LowMemory(result) || result == E_FAIL) ? token : 0;
+        return result;
+    }
+
+    static void ReleaseSnapshot()
+    {
         Release(interrupted.depth);
         Release(interrupted.color);
         interrupted = {};
+    }
+
+    static void DiscardInterruptedFrame(void* device)
+    {
+        // A reset or final release ends this handle's lifetime, regardless
+        // of the driver's response. Never retry it on a replacement device.
+        const auto token = interrupted.state ? interrupted.state : pendingRetirement;
+        if (token) Call<DeleteStateBlock>(device, token);
+        pendingRetirement = 0;
+        ReleaseSnapshot();
     }
 
     static bool OtherDeviceDuringRecovery(void* device)
@@ -317,7 +340,7 @@ namespace AradPixelPresentation
         return (interrupted.state || rendererLost) && renderer != device;
     }
 
-    static bool ResumeInterruptedFrame(void* device);
+    static HRESULT ResumeInterruptedFrame(void* device);
 
     static void ClearSurfaces()
     {
@@ -385,9 +408,16 @@ namespace AradPixelPresentation
         // only on D3D_OK. DEVICELOST and DEVICENOTRESET both require the
         // client's usual recovery path, even when the sidebar is hidden.
         if (Call<TestCooperativeLevel>(device) != S_OK) return true;
-        if (interrupted.state)
+        if (interrupted.state || pendingRetirement)
         {
-            if (!ResumeInterruptedFrame(device)) return true;
+            const auto result = ResumeInterruptedFrame(device);
+            if (DeviceUnavailable(result))
+            {
+                ObserveDeviceLoss(device, result);
+                return true;
+            }
+            if (interrupted.state) return true;
+            if (FAILED(result)) nativeOnly = true;
             ClearSurfaces();
             if (nativeOnly) ClearEdges(device);
             restoreFailed = false;
@@ -670,13 +700,22 @@ namespace AradPixelPresentation
     static bool PrepareEdges(FrameCalls& calls, void* device)
     {
         if (edges.directions) return true;
-        if (FAILED(calls.Run<CreatePixelShader>(device, static_cast<const DWORD*>(edgePixelShader), &edges.shader)) ||
-            FAILED(calls.Run<CreateTexture>(device, 2u, 2u, 1u, DWORD{0}, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &edges.directions)))
-            return false;
-        Surface directions;
+        // A managed texture survives a transient loss. Publish it only once
+        // both rows have been written and unlocked. Keep a completed shader
+        // across a retry instead of overwriting its handle with a new one.
+        if (!edges.shader)
+        {
+            DWORD shader = 0;
+            if (FAILED(calls.Run<CreatePixelShader>(device, static_cast<const DWORD*>(edgePixelShader), &shader)) ||
+                !shader) return false;
+            edges.shader = shader;
+        }
+        Surface pending, directions;
+        if (FAILED(calls.Run<CreateTexture>(device, 2u, 2u, 1u, DWORD{0}, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED,
+                &pending.value)) || !pending.value) return false;
         D3DLOCKED_RECT lock = {};
         constexpr auto noRect = static_cast<const RECT*>(nullptr);
-        if (!edges.directions || FAILED(calls.Run<15>(edges.directions, 0u, &directions.value)) || !directions.value ||
+        if (FAILED(calls.Run<15>(pending.value, 0u, &directions.value)) || !directions.value ||
             FAILED(calls.Run<9>(directions.value, &lock, noRect, DWORD{0})))
             return false;
         if (!lock.pBits || lock.Pitch < 8)
@@ -690,7 +729,10 @@ namespace AradPixelPresentation
             pixels[0] = D3DCOLOR_XRGB(0, row * 255, 0);
             pixels[1] = D3DCOLOR_XRGB(255, row * 255, 0);
         }
-        return SUCCEEDED(calls.Run<10>(directions.value));
+        if (FAILED(calls.Run<10>(directions.value))) return false;
+        edges.directions = pending.value;
+        pending.value = nullptr;
+        return true;
     }
 
     static bool CopyFrame(FrameCalls& calls, void* device, IUnknown* backBuffer, const RECT& canvas, bool pad)
@@ -840,17 +882,19 @@ namespace AradPixelPresentation
         return FAILED(targets) ? targets : FAILED(bindings) ? bindings : view;
     }
 
-    static bool ResumeInterruptedFrame(void* device)
+    static HRESULT ResumeInterruptedFrame(void* device)
     {
-        if (!interrupted.state) return true;
+        if (pendingRetirement) return RetireBlock(device, pendingRetirement);
+        if (!interrupted.state) return S_OK;
         FrameCalls recovery;
-        if (FAILED(RestoreClientFrame(recovery, device, interrupted.color, interrupted.depth,
-                interrupted.state, interrupted.viewport))) return false;
-        // An immediate recovery still has a reference to the swap chain's
-        // back buffer on the PresentPixels stack. Retire the chain only
-        // after those references unwind, just like an ordinary loss.
-        DiscardInterruptedFrame(device);
-        return true;
+        const auto result = RestoreClientFrame(recovery, device, interrupted.color, interrupted.depth,
+            interrupted.state, interrupted.viewport);
+        if (FAILED(result)) return result;
+        // The back buffer may still be on the PresentPixels stack. Only
+        // retire the swap chain after those references have unwound.
+        const auto retired = RetireBlock(device, interrupted.state);
+        ReleaseSnapshot();
+        return retired;
     }
 
     static PresentationResult PresentPixels(void* device, HWND window, const RECT& canvas, const RECT& client,
@@ -895,11 +939,14 @@ namespace AradPixelPresentation
             // rebound now, before the game begins its next frame.
             interrupted = {previous.value, depth.value, saved, previousViewport};
             previous.value = depth.value = nullptr;
-            if (Call<TestCooperativeLevel>(device) == S_OK) ResumeInterruptedFrame(device);
+            if (Call<TestCooperativeLevel>(device) == S_OK)
+            {
+                const auto resumed = ResumeInterruptedFrame(device);
+                if (DeviceUnavailable(resumed)) return {ScaleMethod::None, resumed, true};
+            }
             return {ScaleMethod::None, restore, true};
         }
-        const HRESULT retired = Call<DeleteStateBlock>(device, saved);
-        if (DeviceUnavailable(retired)) return {ScaleMethod::None, retired, true};
+        const HRESULT retired = RetireBlock(device, saved);
         if (FAILED(retired)) return {ScaleMethod::None, retired, true};
         if (method == ScaleMethod::None || calls.Fatal()) return {ScaleMethod::None, calls.Failure()};
         const HRESULT result = Call<swapChainPresent>(output.chain, noRect, noRect, HWND{}, noDirty);

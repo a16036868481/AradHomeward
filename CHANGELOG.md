@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.101 · 2026-12-29
+
+- If the display device drops out while releasing a saved frame, retire the original handle when the device recovers. Avoid replaying old bindings over a new frame or submitting the game and chat prematurely.
+- Keep partially initialized textures out of the edge filter and reuse a successfully created shader across interrupted setup.
+- Verified using offscreen D3D8 rendering and simulated failures on Windows 11. Windows 10 and Windows 7 hardware and extended gameplay remain unverified. Save formats and gameplay are unchanged.
+
+修复显示设备在清理画面时再次失效，导致资源未释放或过早绘制的问题。高清边缘处理只使用初始化完成的纹理。存档和玩法保持不变。
+
 ## v2.6.0-preview.100 · 2026-12-29
 
 - Skip an invalid room update or draw when the old scene has already disappeared. Valid frames keep their original dispatch.
