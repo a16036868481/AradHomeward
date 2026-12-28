@@ -1,6 +1,28 @@
 {
-  "version": "2.6.0-preview.107",
+  "version": "2.6.0-preview.108",
   "checkedOn": "2026-12-29, Windows 11",
+  "drawRestore20261229": {
+    "baseVersion": "2.6.0-preview.107",
+    "clientRuntimeSha256": "03b2097c1dc1e214d3fcc3d161ac2d9bf96d5d3b9eff02d50672f1e4f1cfca5e",
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 384,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Offscreen x86 Direct3D 8 on Windows 11. In 480 client draw changes after an injected loss, incorrect pixel readbacks fell from 160 to 0 on the 19045 path and from 200 to 0 on the 26300 path. Covered vertex formats, color write masks, texture stages, shaders and constants.",
+      "All 150 repeat interruptions, reset and pane close cases preserved the latest settings or retired the draw. 272 injected setup failures left no open state recordings or pending tokens. Repeated the interruption immediately before and after applying the state block. Rechecked 384 geometry and texture changes.",
+      "504 scaling comparisons across both policies. 2304 interrupted draws and 4608 subsequent presents without a device reset, with stable device reference counts.",
+      "No native Windows 10 or Windows 7 session or extended interactive gameplay. These cases simulate display errors and do not establish the cause of every reported crash."
+    ]
+  },
   "layerRestore20261229": {
     "baseVersion": "2.6.0-preview.106",
     "clientRuntimeSha256": "f4ec136361dfc67f1bdde0d117bb48bdaffc68ffc4441cf43289851bc59cf864",

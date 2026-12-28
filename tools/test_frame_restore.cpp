@@ -8,7 +8,7 @@
 using namespace AradPixelPresentation;
 namespace
 {
-void* slots[SetPixelShaderConstant + 1] = {};
+void* slots[92 + 1] = {};
 struct Probe
 {
     void** table = slots;
@@ -32,6 +32,7 @@ struct Probe
     bool delivered = false;
     bool splitDepth = false;
     bool setup = false;
+    bool waitForApply = false;
 };
 
 template <size_t slot, typename... Args>
@@ -49,7 +50,8 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
         if (p->lost && !p->canResume) return p->error;
         p->lost = false;
     }
-    if (p->setup && p->failSlot == slot && p->remaining)
+    if constexpr (slot == ApplyStateBlock) p->waitForApply = false;
+    if (p->setup && !p->waitForApply && p->failSlot == slot && p->remaining)
     {
         --p->remaining;
         p->lost = true;
@@ -85,7 +87,7 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
     if constexpr (slot == EndScene) ++p->ends;
     // Exercise either the old immediate draw or the cached pane geometry.
     const bool draw = p->failSlot == DrawPrimitiveUP && slot == 70;
-    if ((p->failSlot == slot || draw) && (draw || (p->restoring || slot == BeginScene || slot == DrawPrimitiveUP ||
+    if (!p->setup && (p->failSlot == slot || draw) && (draw || (p->restoring || slot == BeginScene || slot == DrawPrimitiveUP ||
         slot == EndScene || slot == CopyRects || slot == CreateTexture || slot == CreatePixelShader)))
     {
         if (++p->attempts > p->skip && p->remaining)
@@ -143,6 +145,10 @@ static void Configure()
     ROUTE(SetTexture, D, U);
     ROUTE(SetTextureStageState, D, D, D);
     ROUTE(DrawPrimitiveUP, D3DPRIMITIVETYPE, UINT, const void*, UINT);
+    ROUTE(51, D, D*);
+    ROUTE(62, D, D, D*);
+    ROUTE(77, D*);
+    ROUTE(92, D, void*, D);
     ROUTE(SetVertexShader, D);
     ROUTE(83, UINT, U, UINT);
     ROUTE(84, UINT, U*, UINT*);
@@ -251,9 +257,6 @@ static bool CheckSample(IUnknown* device, IUnknown* target, D3DFORMAT format, DW
     return SUCCEEDED(Call<10>(pixel.value)) && match;
 }
 
-// Draw a layered background through a client vertex/index buffer. Changing
-// the stream and its stride, the index offset or a secondary texture between
-// loss and the next Present must not resurrect the previous room.
 static bool WriteBuffer(IUnknown* buffer, const void* data, UINT size)
 {
     BYTE* dst = nullptr;
@@ -262,6 +265,166 @@ static bool WriteBuffer(IUnknown* buffer, const void* data, UINT size)
     return SUCCEEDED(Call<12>(buffer));
 }
 
+// A client can submit a new vertex format, shader or raster state before
+// the next Present. Reusing the previous room's bindings can turn a valid
+// draw black even with fresh textures and the correct destination.
+static bool RunDrawChanges(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    struct Colored { float x, y, z, rhw; DWORD color; float u, v; };
+    constexpr DWORD tint = 0xff279463, black = 0xff000000;
+    constexpr DWORD layout = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1;
+    constexpr DWORD other = D3DFVF_XYZRHW | D3DFVF_SPECULAR | D3DFVF_TEX1;
+    const Colored quad[] = {{40,40,.5f,1,tint,0,0},{160,40,.5f,1,tint,1,0},
+                            {40,180,.5f,1,tint,0,1},{160,180,.5f,1,tint,1,1}};
+    // ps_1_1: mov r0, c0
+    constexpr DWORD program[] = {0xffff0101, 1, 0x800f0000, 0xa0e40000, 0xffff};
+    const float green[4] = {39/255.f, 148/255.f, 99/255.f, 1.f};
+    const float dark[4] = {0,0,0,1};
+    unsigned count = 0, formats = 0, writes = 0, stages = 0, shaders = 0, constants = 0, wrong = 0;
+    enum Change { Format, WriteMask, Stage, Shader, Constant };
+    for (auto change : {Format, WriteMask, Stage, Shader, Constant})
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (auto slot : {BeginScene, DrawPrimitiveUP, EndScene, SetRenderTarget, ApplyStateBlock, SetViewport})
+    for (bool smaller : {false, true})
+    {
+        {
+            Surface back, depth, next, target;
+            FrameCalls calls;
+            DWORD shader = 0;
+            const bool programmable = change == Shader || change == Constant;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<GetDepthStencilSurface>(device, &depth.value)) ||
+                !CreateTargetTexture(calls, device, 256u, initial.format, next.value, target.value) ||
+                (programmable && FAILED(Call<CreatePixelShader>(device, program, &shader))) ||
+                FAILED(Call<SetPixelShaderConstant>(device, 0u, change == Constant ? dark : green, 1u)) ||
+                FAILED(Call<SetPixelShader>(device, change == Constant ? shader : 0u)) ||
+                FAILED(Call<SetVertexShader>(device, change == Format ? other : layout)) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_CULLMODE, DWORD{D3DCULL_NONE})) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_ZENABLE, DWORD{0})) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_LIGHTING, DWORD{0})) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_TEXTUREFACTOR, black)) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, change == WriteMask ? 8u : 7u)) ||
+                FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLOROP, D3DTOP_SELECTARG1)) ||
+                FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLORARG1,
+                    DWORD(change == Stage || change == Shader ? D3DTA_TFACTOR : D3DTA_DIFFUSE)))) return false;
+            Probe p{slots, device, back.value, slot, error, 1};
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.callsAfterLoss) return false;
+            p.canResume = true;
+            auto dest = smaller ? target.value : back.value;
+            if (FAILED(Call<SetRenderTarget>(device, dest, smaller ? nullptr : depth.value)) ||
+                (change == Format && FAILED(Call<SetVertexShader>(device, layout))) ||
+                (change == WriteMask && FAILED(Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, 7u))) ||
+                (change == Stage && FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLORARG1, DWORD{D3DTA_DIFFUSE}))) ||
+                (change == Shader && FAILED(Call<SetPixelShader>(device, shader))) ||
+                (change == Constant && FAILED(Call<SetPixelShaderConstant>(device, 0u, green, 1u))) ||
+                PresentationBlocked(&p) || interrupted.state || p.retired != 1 || p.callsAfterLoss) return false;
+            DWORD gotLayout = 0, mask = 0, arg = 0, pixel = 0;
+            float c[4]{};
+            if (FAILED(Call<77>(device, &gotLayout)) || FAILED(Call<51>(device, D3DRS_COLORWRITEENABLE, &mask)) ||
+                FAILED(Call<62>(device, 0u, D3DTSS_COLORARG1, &arg)) ||
+                FAILED(Call<GetPixelShader>(device, &pixel)) || FAILED(Call<92>(device, 0u, c, 1u))) return false;
+            formats += gotLayout != layout;
+            writes += mask != 7;
+            stages += arg != (change == Shader ? D3DTA_TFACTOR : D3DTA_DIFFUSE);
+            shaders += pixel != shader;
+            constants += std::memcmp(c, green, sizeof(c)) != 0;
+            if (gotLayout != layout && gotLayout != other) return false;
+            if (FAILED(Call<36>(device, 0u, static_cast<const RECT*>(nullptr), DWORD{D3DCLEAR_TARGET},
+                    black, 1.0f, DWORD{0})) || FAILED(Call<BeginScene>(device)) ||
+                FAILED(Call<DrawPrimitiveUP>(device, D3DPT_TRIANGLESTRIP, 2u, static_cast<const void*>(quad),
+                    UINT{sizeof(Colored)})) || FAILED(Call<EndScene>(device))) return false;
+            if (!CheckSample(device, dest, initial.format, tint)) ++wrong;
+            if (FAILED(Call<SetRenderTarget>(device, back.value, depth.value)) ||
+                FAILED(Call<SetPixelShader>(device, DWORD{0})) ||
+                (shader && FAILED(Call<DeletePixelShader>(device, shader)))) return false;
+            ClearDevice(&p);
+        }
+        auto params = initial;
+        if (FAILED(Call<Reset>(device, &params))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++count;
+    }
+    std::printf("Draw changes: %u cases, %u stale formats, %u stale masks, %u stale stages, %u stale shaders, %u stale constants, %u wrong pixels\n",
+        count, formats, writes, stages, shaders, constants, wrong);
+    return count == 240 && !formats && !writes && !stages && !shaders && !constants && !wrong;
+}
+
+// Lose the device during the retry itself. Keep a newer edit while the
+// original change is pending, or discard it safely on a real device reset.
+static bool RunDrawRetries(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    constexpr DWORD oldLayout = D3DFVF_XYZRHW | D3DFVF_SPECULAR;
+    constexpr DWORD newLayout = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
+    unsigned count = 0, stale = 0;
+    for (bool side : {false, true})
+    for (auto slot : {51u, 62u, 50u, 63u, 77u, 89u, 76u, 88u, 91u, 92u, 40u, 54u})
+    for (bool afterApply : {false, true})
+    for (unsigned action = 0; action < 3; ++action)
+    {
+        // Interrupt the same getter on each side of ApplyStateBlock.
+        if (afterApply && slot != 51 && slot != 62) continue;
+        if (FixedFunction() && (slot == 88 || slot == 91 || slot == 92)) continue;
+        Probe p{slots, device, nullptr, ApplyStateBlock, lostDevice, 1};
+        {
+            Surface back;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<SetVertexShader>(device, oldLayout)) ||
+                FAILED(Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, 8u)) ||
+                FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLORARG1, DWORD{D3DTA_TFACTOR}))) return false;
+            p.mainTarget = back.value;
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != lostDevice ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            if (FAILED(Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, 7u)) ||
+                FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLORARG1, DWORD{D3DTA_DIFFUSE}))) return false;
+            p.failSlot = slot;
+            p.remaining = 1;
+            p.canResume = true;
+            p.setup = true;
+            p.waitForApply = afterApply;
+            if (!PresentationBlocked(&p) || p.remaining || p.retired || p.callsAfterLoss) return false;
+            p.canResume = false;
+            if (!PresentationBlocked(&p) || p.retired || p.callsAfterLoss) return false;
+            AradPixelPresentation::CloseWindow(side);
+            if (action != 2)
+            {
+                p.canResume = true;
+                if (action && (FAILED(Call<SetVertexShader>(device, newLayout)) ||
+                    FAILED(Call<SetRenderState>(device, D3DRS_COLORWRITEENABLE, 3u)) ||
+                    FAILED(Call<SetTextureStageState>(device, 0u, D3DTSS_COLORARG1, DWORD{D3DTA_CURRENT})))) return false;
+                DWORD format = 0, mask = 0, arg = 0;
+                if (PresentationBlocked(&p) || interrupted.state || p.retired != 1 || p.callsAfterLoss ||
+                    FAILED(Call<77>(device, &format)) || FAILED(Call<51>(device, D3DRS_COLORWRITEENABLE, &mask)) ||
+                    FAILED(Call<62>(device, 0u, D3DTSS_COLORARG1, &arg))) return false;
+                if (format != (action ? newLayout : oldLayout) || mask != (action ? 3u : 7u) ||
+                    arg != (action ? D3DTA_CURRENT : D3DTA_DIFFUSE)) ++stale;
+                ClearDevice(&p);
+            }
+        }
+        auto params = initial;
+        if (FAILED(ResetWith(&p, &params, [&](void*, SwapChainParameters* x)
+        {
+            const auto hr = Call<Reset>(device, x);
+            if (SUCCEEDED(hr)) p.lost = false;
+            return hr;
+        })) || renderer || p.retired != 1 || p.token || interrupted.state || p.callsAfterLoss) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++count;
+    }
+    std::printf("Draw retries: %u cases, %u stale changes\n", count, stale);
+    return count == (FixedFunction() ? 66u : 84u) && !stale;
+}
+
+// Draw a layered background through a client vertex/index buffer. Changing
+// the stream and its stride, the index offset or a secondary texture between
+// loss and the next Present must not resurrect the previous room.
 static bool RunLayers(IUnknown* device, HWND window, const SwapChainParameters& initial)
 {
     unsigned count = 0, staleStreams = 0, staleIndices = 0, staleLayers = 0, badPixels = 0;
@@ -451,9 +614,10 @@ static bool RunPipelineLoss(IUnknown* device, HWND window, const SwapChainParame
     unsigned count = 0;
     for (bool side : {false, true})
     for (auto error : {lostDevice, needsReset})
-    for (size_t slot : {52u, 53u, 55u, 50u, 63u, 84u, 60u, 23u, 83u, 61u})
+    for (size_t slot : {52u, 53u, 55u, 50u, 63u, 51u, 62u, 84u, 60u, 23u, 83u, 61u, 77u, 89u, 76u, 88u, 92u, 91u})
     for (bool reset : {false, true})
     {
+        if (FixedFunction() && (slot == 91 || slot == 92)) continue;
         Probe p{slots, device, nullptr, slot, error, 1};
         p.setup = true;
         const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
@@ -488,7 +652,7 @@ static bool RunPipelineLoss(IUnknown* device, HWND window, const SwapChainParame
         ++count;
     }
     std::printf("Pipeline loss: %u cases, no open recordings or pending tokens\n", count);
-    return count == 80;
+    return count == (FixedFunction() ? 128u : 144u);
 }
 
 // A device can become cooperative between frames. The game has already
@@ -1256,6 +1420,8 @@ int main()
     SwapChainParameters initial = {640,480,D3DFMT_X8R8G8B8,1,D3DMULTISAMPLE_NONE,D3DSWAPEFFECT_COPY,
         window,TRUE,TRUE,D3DFMT_D16,1,0,0};
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &initial, &device.value))) return 3;
+    if (!RunDrawChanges(device.value, window, initial)) return 24;
+    if (!RunDrawRetries(device.value, window, initial)) return 25;
     if (!RunLayers(device.value, window, initial)) return 21;
     if (!RunLayerRetries(device.value, window, initial)) return 22;
     if (!RunPipelineLoss(device.value, window, initial)) return 23;

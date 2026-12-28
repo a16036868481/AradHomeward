@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.108 · 2026-12-29
+
+- Preserve the new room's vertex format, color writes, texture stages and shaders when the display recovers during game or chat scaling. This fixes a case where a valid draw produced a black background or incorrect colors.
+- Preserve newer client edits when a second interruption occurs during recovery.
+- Verified with offscreen Direct3D 8 on Windows 11 and injected display failures. Native Windows 10 and extended gameplay remain unverified.
+
+修复显示中断后恢复旧绘制格式、颜色设置或着色器导致的黑背景和颜色异常。恢复中再次中断时保留游戏的新设置。游戏、聊天窗口和存档的使用方式不变。
+
 ## v2.6.0-preview.107 · 2026-12-29
 
 - Keep the game's new geometry, indices and texture layers when scaling resumes after a display interruption. This addresses a cause of missing backgrounds, flicker and incorrect overlays.

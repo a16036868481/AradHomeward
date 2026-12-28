@@ -4,6 +4,7 @@
 #include <unknwn.h>
 #include <d3d9types.h>
 #include <new>
+#include <cstring>
 #include <vector>
 #include <atomic>
 #include "ClientExitTrace.h"
@@ -40,11 +41,11 @@ namespace AradPixelPresentation
         TestCooperativeLevel = 3, CreateAdditionalSwapChain = 13, Reset = 14, Present = 15, GetBackBuffer = 16,
         CreateTexture = 20, CreateVertexBuffer = 23, CopyRects = 28, SetRenderTarget = 31, GetRenderTarget = 32,
         GetDepthStencilSurface = 33, BeginScene = 34, EndScene = 35, SetViewport = 40, GetViewport = 41,
-        SetRenderState = 50, BeginStateBlock = 52, EndStateBlock = 53, ApplyStateBlock = 54,
+        SetRenderState = 50, GetRenderState = 51, BeginStateBlock = 52, EndStateBlock = 53, ApplyStateBlock = 54,
         CaptureStateBlock = 55, DeleteStateBlock = 56, CreateStateBlock = 57,
-        GetTexture = 60, SetTexture = 61, SetTextureStageState = 63, DrawPrimitive = 70, DrawPrimitiveUP = 72,
-        SetVertexShader = 76, SetStreamSource = 83, GetStreamSource = 84, CreatePixelShader = 87, SetPixelShader = 88, GetPixelShader = 89, DeletePixelShader = 90,
-        SetPixelShaderConstant = 91
+        GetTexture = 60, SetTexture = 61, GetTextureStageState = 62, SetTextureStageState = 63, DrawPrimitive = 70, DrawPrimitiveUP = 72,
+        SetVertexShader = 76, GetVertexShader = 77, SetStreamSource = 83, GetStreamSource = 84, CreatePixelShader = 87, SetPixelShader = 88, GetPixelShader = 89, DeletePixelShader = 90,
+        SetPixelShaderConstant = 91, GetPixelShaderConstant = 92
     };
 
     struct SwapChainParameters
@@ -109,6 +110,92 @@ namespace AradPixelPresentation
         bool targets, bindings, partialDepth, viewport;
     };
 
+    // A cooperative retry may find that the next room has already changed
+    // some of the raster or sampler settings captured by the old state block.
+    // Save the baseline before drawing. Even the first read after applying
+    // a state block can lose the device again and miss a newer game edit.
+    struct DrawSettings
+    {
+        struct Setting
+        {
+            DWORD stage, key, scaled, original;
+            static constexpr DWORD render = ~DWORD{0};
+
+            HRESULT Read(void* device, DWORD& result) const
+            {
+                return stage == render
+                    ? Call<GetRenderState>(device, static_cast<D3DRENDERSTATETYPE>(key), &result)
+                    : Call<GetTextureStageState>(device, stage, key, &result);
+            }
+            HRESULT Write(void* device, DWORD value) const
+            {
+                return stage == render
+                    ? Call<SetRenderState>(device, static_cast<D3DRENDERSTATETYPE>(key), value)
+                    : Call<SetTextureStageState>(device, stage, key, value);
+            }
+        };
+        // 10 raster states, 6 combiner states and 8 settings per sampler.
+        static constexpr UINT capacity = 16 + 8 * 6;
+        Setting entries[capacity];
+        UINT count = 0;
+        HRESULT SaveOriginals(void* device)
+        {
+            for (UINT i = 0; i < count; ++i)
+            {
+                auto& entry = entries[i];
+                const auto hr = entry.Read(device, entry.original);
+                if (FAILED(hr)) return hr;
+            }
+            return S_OK;
+        }
+
+        bool Add(DWORD stage, DWORD key, DWORD value)
+        {
+            if (count == ARRAYSIZE(entries)) return false;
+            entries[count++] = {stage, key, value, 0};
+            return true;
+        }
+        bool Add(DWORD key, DWORD value) { return Add(Setting::render, key, value); }
+    };
+
+    struct ChangedSettings
+    {
+        struct Change { DrawSettings::Setting setting; DWORD value; };
+        Change changes[DrawSettings::capacity];
+        UINT count = 0, applied = 0;
+
+        HRESULT Capture(void* device, const DrawSettings& draw)
+        {
+            count = applied = 0;
+            for (UINT i = 0; i < draw.count; ++i)
+            {
+                const auto& entry = draw.entries[i];
+                DWORD value;
+                const auto hr = entry.Read(device, value);
+                if (FAILED(hr)) return hr;
+                if (value != entry.scaled && value != entry.original) changes[count++] = {entry, value};
+            }
+            return S_OK;
+        }
+
+        HRESULT Restore(void* device)
+        {
+            for (; applied < count; ++applied)
+            {
+                const auto& change = changes[applied];
+                DWORD current;
+                auto hr = change.setting.Read(device, current);
+                if (FAILED(hr)) return hr;
+                if (current == change.setting.original)
+                {
+                    hr = change.setting.Write(device, change.value);
+                    if (FAILED(hr)) return hr;
+                }
+            }
+            return S_OK;
+        }
+    };
+
     // Preserve the driver's original status through the boolean helper
     // functions. In particular a lost device must not start another pass.
     struct FrameCalls
@@ -117,15 +204,26 @@ namespace AradPixelPresentation
         bool pendingEnd = false;
         RestoreProgress restored = {};
         unsigned textureSlots = 0;
-        bool recording = false, dropEdges = false;
+        bool dropEdges = false;
+        DrawSettings* recording = nullptr;
+        bool vertexSet = false, pixelSet = false, constantsSet = false;
         IUnknown** boundStream = nullptr;
         bool Fatal() const { return DeviceUnavailable(error) || LowMemory(error); }
         template <size_t slot, typename... Args>
         HRESULT Run(void* object, Args... args)
         {
-            if constexpr (slot == SetTexture || slot == SetViewport)
-                if (recording) return S_OK;
+            if (recording)
+            {
+                if constexpr (slot == SetTexture || slot == SetViewport ||
+                    slot == SetVertexShader || slot == SetPixelShader)
+                    return S_OK;
+                if constexpr (slot == SetRenderState || slot == SetTextureStageState)
+                    if (!recording->Add(args...)) return error = E_UNEXPECTED;
+            }
             const auto hr = object ? Call<slot>(object, args...) : E_POINTER;
+            if constexpr (slot == SetVertexShader) vertexSet |= SUCCEEDED(hr);
+            if constexpr (slot == SetPixelShader) pixelSet |= SUCCEEDED(hr);
+            if constexpr (slot == SetPixelShaderConstant) constantsSet |= SUCCEEDED(hr);
             if (FAILED(hr) && (SUCCEEDED(error) || DeviceUnavailable(hr) ||
                 (LowMemory(hr) && !DeviceUnavailable(error)))) error = hr;
             return hr;
@@ -334,6 +432,8 @@ namespace AradPixelPresentation
         UINT stride;
         unsigned pending;
         IUnknown* scaled;
+        DWORD vertex, pixel, constants[5][4];
+        bool edge, restoreVertex, restorePixel, restoreConstants;
         void Clear()
         {
             for (auto& input : textures) Release(input);
@@ -357,6 +457,8 @@ namespace AradPixelPresentation
         IUnknown *chain, *output, *row, *rowInput;
         GameInputs inputs;
         bool recovered, handedOff, dropEdges;
+        DrawSettings settings;
+        ChangedSettings changes;
     };
     static InterruptedFrame interrupted = {};
 
@@ -1063,7 +1165,8 @@ namespace AradPixelPresentation
     // Record only the render states the scaler changes. An ALL block also
     // rewinds the index buffer, other streams and unrelated texture stages
     // that the game may have selected while recovering. Leave them alone.
-    static HRESULT SavePipeline(void* device, ScaleMethod plan, GameInputs& inputs, DWORD& token)
+    static HRESULT SavePipeline(void* device, ScaleMethod plan, GameInputs& inputs,
+        DrawSettings& settings, DWORD& token)
     {
         const bool edge = plan == ScaleMethod::EdgeReconstruction;
         const DWORD count = edge ? ARRAYSIZE(inputs.textures) : 1;
@@ -1074,31 +1177,95 @@ namespace AradPixelPresentation
         }
         auto hr = Call<GetStreamSource>(device, 0u, &inputs.stream, &inputs.stride);
         if (FAILED(hr)) return hr;
+        inputs.edge = edge;
+        hr = Call<GetVertexShader>(device, &inputs.vertex);
+        if (FAILED(hr)) return hr;
+        hr = Call<GetPixelShader>(device, &inputs.pixel);
+        if (FAILED(hr)) return hr;
+        if (edge)
+        {
+            hr = Call<GetPixelShaderConstant>(device, DWORD{0}, static_cast<void*>(inputs.constants), DWORD{5});
+            if (FAILED(hr)) return hr;
+        }
         hr = Call<BeginStateBlock>(device);
         if (FAILED(hr)) return hr;
         recordingPending = true;
         FrameCalls mask;
-        mask.recording = true;
+        mask.recording = &settings;
         if (SetRasterState(mask, device, 1, 1, D3DFVF_XYZRHW | D3DFVF_TEX1, 0))
         {
+            const auto filter = plan == ScaleMethod::PixelCoverage ? D3DTEXF_LINEAR : D3DTEXF_POINT;
             for (DWORD i = 0; i < count; ++i)
-                if (!BindTexture(mask, device, i, nullptr, D3DTEXF_POINT)) break;
-            if (edge && SUCCEEDED(mask.error))
-            {
-                constexpr DWORD empty[5][4] = {};
-                mask.Run<SetPixelShaderConstant>(device, DWORD{0}, static_cast<const void*>(empty), DWORD{5});
-            }
+                if (!BindTexture(mask, device, i, nullptr, filter,
+                        edge && i == 5 ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP)) break;
         }
         if (DeviceUnavailable(mask.error)) return mask.error;
         hr = EndRecording(device, token);
         if (FAILED(hr)) return hr;
         if (FAILED(mask.error)) return mask.error;
-        return token ? Call<CaptureStateBlock>(device, token) : E_FAIL;
+        if (!token) return E_FAIL;
+        hr = settings.SaveOriginals(device);
+        if (FAILED(hr)) return hr;
+        return Call<CaptureStateBlock>(device, token);
+    }
+
+    // Shader handles and vertex formats are tied to the client's current
+    // geometry. Do not replay a handle saved for a different mesh.
+    template <size_t get, size_t set>
+    static HRESULT RestoreProgram(void* device, bool resumed, bool& pending, DWORD scaled, DWORD original)
+    {
+        if (!pending) return S_OK;
+        DWORD active = scaled;
+        if (resumed)
+        {
+            const auto hr = Call<get>(device, &active);
+            if (FAILED(hr)) return hr;
+        }
+        if (active == scaled && active != original)
+        {
+            const auto hr = Call<set>(device, original);
+            if (FAILED(hr)) return hr;
+        }
+        pending = false;
+        return S_OK;
+    }
+
+    static HRESULT RestorePrograms(void* device, GameInputs& inputs, bool resumed)
+    {
+        const DWORD format = D3DFVF_XYZRHW | (inputs.edge ? D3DFVF_TEX6 : D3DFVF_TEX1);
+        auto hr = RestoreProgram<GetVertexShader, SetVertexShader>(device, resumed,
+            inputs.restoreVertex, format, inputs.vertex);
+        if (FAILED(hr)) return hr;
+        hr = RestoreProgram<GetPixelShader, SetPixelShader>(device, resumed,
+            inputs.restorePixel, inputs.edge ? edges.shader : 0, inputs.pixel);
+        if (FAILED(hr) || !inputs.restoreConstants) return hr;
+        if (resumed)
+        {
+            // A new draw can change individual registers between presents.
+            DWORD current[5][4];
+            hr = Call<GetPixelShaderConstant>(device, DWORD{0}, static_cast<void*>(current), DWORD{5});
+            if (FAILED(hr)) return hr;
+            for (DWORD i = 0; i < 5; ++i)
+                if (!std::memcmp(current[i], &edgePixelShader[3 + 6 * i], sizeof(current[i])))
+                {
+                    hr = Call<SetPixelShaderConstant>(device, i, static_cast<const void*>(inputs.constants[i]), DWORD{1});
+                    if (FAILED(hr)) return hr;
+                }
+        }
+        else
+        {
+            hr = Call<SetPixelShaderConstant>(device, DWORD{0}, static_cast<const void*>(inputs.constants), DWORD{5});
+            if (FAILED(hr)) return hr;
+        }
+        inputs.restoreConstants = false;
+        return S_OK;
     }
 
     // A late client binding takes priority, including an explicit null.
     static HRESULT RestoreInputs(void* device, GameInputs& inputs, IUnknown* row, bool resumed)
     {
+        const auto programs = RestorePrograms(device, inputs, resumed);
+        if (FAILED(programs)) return programs;
         for (DWORD i = 0; i < ARRAYSIZE(inputs.textures); ++i)
         {
             const auto bit = 1u << i;
@@ -1195,6 +1362,11 @@ namespace AradPixelPresentation
 
     static HRESULT FinishBindings(void* device)
     {
+        if (!interrupted.restored.bindings)
+        {
+            const auto captured = interrupted.changes.Capture(device, interrupted.settings);
+            if (FAILED(captured)) return captured;
+        }
         FrameCalls recovery;
         recovery.pendingEnd = interrupted.pendingEnd;
         recovery.restored = interrupted.restored;
@@ -1275,6 +1447,8 @@ namespace AradPixelPresentation
                 frame.recovered = true;
             }
         }
+        const auto settings = frame.changes.Restore(device);
+        if (FAILED(settings)) return settings;
         const HRESULT handoff = FinishHandoff(device, retry);
         if (FAILED(handoff)) return handoff;
         const auto restoredInputs = RestoreInputs(device, frame.inputs, frame.rowInput, true);
@@ -1319,7 +1493,8 @@ namespace AradPixelPresentation
         if (FAILED(calls.Run<GetViewport>(device, &previousViewport)))
             return {ScaleMethod::None, calls.Failure()};
         GameInputs inputs{};
-        const auto capture = SavePipeline(device, plan, inputs, saved);
+        DrawSettings settings{};
+        const auto capture = SavePipeline(device, plan, inputs, settings, saved);
         if (FAILED(capture))
         {
             inputs.Clear();
@@ -1337,6 +1512,9 @@ namespace AradPixelPresentation
         const auto method = DrawFrame(calls, device, plan, target.value, canvas, client, output);
 
         inputs.pending = calls.textureSlots;
+        inputs.restoreVertex = calls.vertexSet;
+        inputs.restorePixel = calls.pixelSet;
+        inputs.restoreConstants = calls.constantsSet;
         if (calls.boundStream)
         {
             inputs.scaled = *calls.boundStream;
@@ -1370,6 +1548,7 @@ namespace AradPixelPresentation
             interrupted.row = output.rowSurface;
             interrupted.rowInput = output.rowTexture;
             interrupted.inputs = inputs;
+            interrupted.settings = settings;
             interrupted.dropEdges = calls.dropEdges;
             target.value = output.chain = output.rowSurface = output.rowTexture = nullptr;
             if (Call<TestCooperativeLevel>(device) == S_OK)
