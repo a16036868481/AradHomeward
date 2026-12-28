@@ -41,7 +41,7 @@ namespace AradPixelPresentation
         CreateTexture = 20, CopyRects = 28, SetRenderTarget = 31, GetRenderTarget = 32,
         GetDepthStencilSurface = 33, BeginScene = 34, EndScene = 35, SetViewport = 40, GetViewport = 41,
         SetRenderState = 50, ApplyStateBlock = 54, DeleteStateBlock = 56, CreateStateBlock = 57,
-        SetTexture = 61, SetTextureStageState = 63, DrawPrimitiveUP = 72,
+        GetTexture = 60, SetTexture = 61, SetTextureStageState = 63, DrawPrimitiveUP = 72,
         SetVertexShader = 76, CreatePixelShader = 87, SetPixelShader = 88, GetPixelShader = 89, DeletePixelShader = 90,
         SetPixelShaderConstant = 91
     };
@@ -101,12 +101,20 @@ namespace AradPixelPresentation
     static bool DeviceUnavailable(HRESULT hr) { return hr == lostDevice || hr == needsReset; }
     static bool LowMemory(HRESULT hr) { return hr == E_OUTOFMEMORY || hr == noVideoMemory; }
 
+    // A partial recovery must not undo bindings the client has since
+    // established for its next frame. The viewport is always restored last.
+    struct RestoreProgress
+    {
+        bool targets, bindings;
+    };
+
     // Preserve the driver's original status through the boolean helper
     // functions. In particular a lost device must not start another pass.
     struct FrameCalls
     {
         HRESULT error = S_OK;
         bool pendingEnd = false;
+        RestoreProgress restored = {};
         bool Fatal() const { return DeviceUnavailable(error) || LowMemory(error); }
         template <size_t slot, typename... Args>
         HRESULT Run(void* object, Args... args)
@@ -295,6 +303,13 @@ namespace AradPixelPresentation
     // target active. Keep the client's original state until we can rebind it,
     // or retire it before the client resets or releases its device.
     // Owned by renderer, serialized by PresentationScope, at most one.
+    struct Destination
+    {
+        IUnknown* color;
+        IUnknown* depth;
+        D3DVIEWPORT9 viewport;
+    };
+
     struct InterruptedFrame
     {
         IUnknown* color;
@@ -302,6 +317,8 @@ namespace AradPixelPresentation
         DWORD state;
         D3DVIEWPORT9 viewport;
         bool pendingEnd;
+        RestoreProgress restored;
+        Destination next;
     };
     static InterruptedFrame interrupted = {};
 
@@ -324,6 +341,8 @@ namespace AradPixelPresentation
     {
         Release(interrupted.depth);
         Release(interrupted.color);
+        Release(interrupted.next.depth);
+        Release(interrupted.next.color);
         interrupted = {};
     }
 
@@ -630,8 +649,10 @@ namespace AradPixelPresentation
         {
             PrepareStrip(output.columns, true, canvas.right, client.right, textureWidth,
                 canvas.bottom, static_cast<float>(canvas.bottom) / textureHeight);
-            PrepareStrip(output.rows, false, canvas.bottom, client.bottom, textureHeight,
-                client.right, static_cast<float>(client.right) / rowWidth);
+            // Align the vertical pass with the whole power-of-two row.
+            // The viewport clips the unused tail. Interpolating only part
+            // of a wide row can sample a fraction of the adjacent column.
+            PrepareStrip(output.rows, false, canvas.bottom, client.bottom, textureHeight, rowWidth, 1.0f);
         }
         catch (const std::bad_alloc&)
         {
@@ -758,6 +779,28 @@ namespace AradPixelPresentation
             pad ? UINT{ARRAYSIZE(bounds)} : 1u, textureSurface, static_cast<const POINT*>(destinations)));
     }
 
+    // Pixel centers map to (2*i+1)*source/(2*target). With the fraction
+    // reduced, ties are possible only for an odd denominator. An even
+    // numerator then ties at a texel edge, an odd one at a quadrant edge.
+    // The tiled 2x2 lookup wraps at integers AND changes at half-texels.
+    // Move each lookup with ties by at most half its nearest gap.
+    struct SamplingBias { float texel, corner; };
+    static SamplingBias EdgeBias(LONG source, LONG target)
+    {
+        LONG a = source, b = target;
+        while (b)
+        {
+            const LONG remainder = a % b;
+            a = b;
+            b = remainder;
+        }
+        const LONG denominator = target / a;
+        if (!(denominator & 1)) return {};
+        const auto bounded = [](float gap) { return gap < 1.0f / 1024 ? gap : 1.0f / 1024; };
+        const float halfGap = 0.5f / denominator;
+        return {((source / a) & 1) ? 0.0f : bounded(halfGap), bounded(halfGap * 0.5f)};
+    }
+
     static bool DrawEdges(FrameCalls& calls, void* device, IUnknown* target, const RECT& canvas, const RECT& client)
     {
         struct EdgeVertex
@@ -766,14 +809,11 @@ namespace AradPixelPresentation
             float u, v, cornerU, cornerV, leftU, leftV, topU, topV, bottomU, bottomV, rightU, rightV;
         };
         const float dx = 1.0f / textureWidth, dy = 1.0f / textureHeight;
-        const auto vertex = [dx,dy](LONG x, LONG y, LONG outputX, LONG outputY) -> EdgeVertex
+        const auto biasX = EdgeBias(canvas.right, client.right), biasY = EdgeBias(canvas.bottom, client.bottom);
+        const auto vertex = [dx,dy,biasX,biasY](LONG x, LONG y, LONG outputX, LONG outputY) -> EdgeVertex
         {
-            // Keep ties at a texel boundary on the same side for point
-            // sampling and for the subpixel direction lookup.
-            constexpr float boundaryBias = 0.00012f;
-            const float sourceX = x + boundaryBias, sourceY = y + boundaryBias;
-            const float u = sourceX * dx, v = sourceY * dy;
-            return {outputX - 0.5f, outputY - 0.5f, 0, 1, u, v, sourceX, sourceY,
+            const float u = (x + biasX.texel) * dx, v = (y + biasY.texel) * dy;
+            return {outputX - 0.5f, outputY - 0.5f, 0, 1, u, v, x + biasX.corner, y + biasY.corner,
                 u - dx, v, u, v - dy, u, v + dy, u + dx, v};
         };
         const EdgeVertex quad[] = {vertex(0, 0, 0, 0), vertex(canvas.right, 0, client.right, 0),
@@ -797,36 +837,62 @@ namespace AradPixelPresentation
         return DrawStrip(calls, device, quad, ARRAYSIZE(quad), sizeof(EdgeVertex));
     }
 
-    static ScaleMethod DrawFrame(FrameCalls& calls, void* device, IUnknown* backBuffer, IUnknown* target, const RECT& canvas, const RECT& client,
-        D3DFORMAT format, Output& output, ULONGLONG now)
+    // Copying the source and allocating temporary textures do not change
+    // the client's drawing state. Finish them before taking a snapshot.
+    // Otherwise a lost device here can replay the previous room's textures
+    // over the game's new bindings when it next calls Present.
+    static ScaleMethod PrepareFrame(FrameCalls& calls, void* device, IUnknown* backBuffer,
+        const RECT& canvas, const RECT& client, D3DFORMAT format, Output& output, ULONGLONG now)
     {
         const LONG width = canvas.right, height = canvas.bottom;
-        if (!FixedFunction() && backBuffer && width < textureWidth && height < textureHeight && client.right >= width && client.bottom >= height &&
+        if (!FixedFunction() && backBuffer && width < textureWidth && height < textureHeight &&
+            client.right >= width && client.bottom >= height &&
             (client.right > width || client.bottom > height) && now >= edges.retryAt)
         {
-            if (PrepareEdges(calls, device) && CopyFrame(calls, device, backBuffer, canvas, true) && DrawEdges(calls, device, target, canvas, client))
+            const bool ready = PrepareEdges(calls, device);
+            if (ready && CopyFrame(calls, device, backBuffer, canvas, true))
                 return ScaleMethod::EdgeReconstruction;
-            if (calls.Fatal() || calls.pendingEnd) return ScaleMethod::None;
-            // A driver that rejected an edge pass should not be probed on
-            // a five-second cycle. Re-evaluate capabilities on device reset.
-            const bool failedDraw = edges.directions != nullptr;
+            if (calls.Fatal()) return ScaleMethod::None;
             ClearEdges(device);
             edges.retryAt = ~ULONGLONG{0};
-            if (calls.Fatal() || failedDraw) return ScaleMethod::None;
+            if (ready) return ScaleMethod::None;
         }
-
         if (backBuffer && !CopyFrame(calls, device, backBuffer, canvas, false)) return ScaleMethod::None;
         if (UsesCoverage(canvas, client) && now >= output.coverageRetryAt)
         {
-            if (PrepareCoverage(calls, device, canvas, client, format, output) &&
-                DrawPass(calls, device, output.rowSurface, client.right, height, texture,
+            if (PrepareCoverage(calls, device, canvas, client, format, output))
+                return ScaleMethod::PixelCoverage;
+            output.coverageRetryAt = ~ULONGLONG{0};
+            if (calls.Fatal()) return ScaleMethod::None;
+        }
+        return ScaleMethod::Point;
+    }
+
+    static ScaleMethod DrawFrame(FrameCalls& calls, void* device, ScaleMethod method, IUnknown* target,
+        const RECT& canvas, const RECT& client, Output& output)
+    {
+        const LONG width = canvas.right, height = canvas.bottom;
+        if (method == ScaleMethod::EdgeReconstruction)
+        {
+            if (DrawEdges(calls, device, target, canvas, client)) return method;
+            if (!calls.Fatal() && !calls.pendingEnd)
+            {
+                ClearEdges(device);
+                edges.retryAt = ~ULONGLONG{0};
+            }
+            return ScaleMethod::None;
+        }
+        if (method == ScaleMethod::PixelCoverage)
+        {
+            if (DrawPass(calls, device, output.rowSurface, client.right, height, texture,
                     output.columns.data(), static_cast<UINT>(output.columns.size()), D3DTEXF_LINEAR) &&
                 DrawPass(calls, device, target, client.right, client.bottom, output.rowTexture,
                     output.rows.data(), static_cast<UINT>(output.rows.size()), D3DTEXF_LINEAR))
-                return ScaleMethod::PixelCoverage;
+                return method;
             output.coverageRetryAt = ~ULONGLONG{0};
-            if (calls.Fatal() || output.rowSurface) return ScaleMethod::None;
+            return ScaleMethod::None;
         }
+        if (method != ScaleMethod::Point) return ScaleMethod::None;
         const float x = client.right - 0.5f, y = client.bottom - 0.5f;
         const float u = static_cast<float>(width) / textureWidth, v = static_cast<float>(height) / textureHeight;
         const Vertex quad[] = {
@@ -874,12 +940,15 @@ namespace AradPixelPresentation
             if (FAILED(result) && result != noActiveScene) return result;
             calls.pendingEnd = false;
         }
-        HRESULT targets = calls.Run<SetRenderTarget>(device, color, depth);
+        auto& done = calls.restored;
+        HRESULT targets = done.targets ? S_OK : calls.Run<SetRenderTarget>(device, color, depth);
+        done.targets = SUCCEEDED(targets);
         // Reapplying the game bindings removes references to the temporary
         // textures. Retry a rejected target after that change, while the
         // original surfaces, state block and output chain are still alive.
-        HRESULT bindings = E_FAIL;
-        if (!DeviceUnavailable(calls.error)) bindings = calls.Run<ApplyStateBlock>(device, saved);
+        if (DeviceUnavailable(calls.error)) return calls.error;
+        HRESULT bindings = done.bindings ? S_OK : calls.Run<ApplyStateBlock>(device, saved);
+        done.bindings = SUCCEEDED(bindings);
         if (DeviceUnavailable(calls.error)) return calls.error;
         if (FAILED(targets))
         {
@@ -893,24 +962,85 @@ namespace AradPixelPresentation
                 if (SUCCEEDED(targets) && depth)
                     targets = RestoreState<SetRenderTarget>(calls, device, static_cast<IUnknown*>(nullptr), depth);
             }
+            done.targets = SUCCEEDED(targets);
         }
-        if (FAILED(bindings)) bindings = RestoreState<ApplyStateBlock>(calls, device, saved);
+        if (FAILED(bindings))
+        {
+            bindings = RestoreState<ApplyStateBlock>(calls, device, saved);
+            done.bindings = SUCCEEDED(bindings);
+        }
         // SetRenderTarget resets the viewport. It must be restored last.
         const HRESULT view = RestoreState<SetViewport>(calls, device, &viewport);
         if (DeviceUnavailable(calls.error)) return calls.error;
         return FAILED(targets) ? targets : FAILED(bindings) ? bindings : view;
     }
 
+    // The client can start its next frame on a smaller surface before
+    // Present is called again. D3DSBT_ALL carries the old viewport, so it
+    // cannot be applied directly to that smaller surface.
+    static HRESULT CheckDestination(void* device)
+    {
+        if (!interrupted.restored.targets || interrupted.next.color) return S_OK;
+        Surface active;
+        HRESULT hr = Call<GetRenderTarget>(device, &active.value);
+        if (FAILED(hr) || !active.value) return FAILED(hr) ? hr : E_FAIL;
+        if (active.value == interrupted.color) return S_OK;
+        // Only the old viewport was pending, or the game has already taken
+        // over both the target and the texture. Leave the new frame alone.
+        if (interrupted.restored.bindings) return S_FALSE;
+        Surface bound;
+        hr = Call<GetTexture>(device, 0u, &bound.value);
+        if (FAILED(hr)) return hr;
+        if (!bound.value || (bound.value != texture && bound.value != game.rowTexture &&
+                             bound.value != chat.rowTexture)) return S_FALSE;
+
+        // The scaler is still bound. Restore its saved state on the original
+        // surface, then hand back the new target with its own depth and view.
+        // Keep both references if a second loss interrupts the handoff.
+        Surface depth;
+        D3DVIEWPORT9 view{};
+        hr = Call<GetDepthStencilSurface>(device, &depth.value);
+        if (FAILED(hr) && hr != noDepthSurface) return hr;
+        hr = Call<GetViewport>(device, &view);
+        if (FAILED(hr)) return hr;
+        hr = Call<SetRenderTarget>(device, interrupted.color, interrupted.depth);
+        if (FAILED(hr)) return hr;
+        interrupted.next = {active.value, depth.value, view};
+        active.value = depth.value = nullptr;
+        return S_OK;
+    }
+
+    static HRESULT FinishBindings(void* device)
+    {
+        FrameCalls recovery;
+        recovery.pendingEnd = interrupted.pendingEnd;
+        recovery.restored = interrupted.restored;
+        const auto hr = RestoreClientFrame(recovery, device, interrupted.color, interrupted.depth,
+            interrupted.state, interrupted.viewport);
+        interrupted.pendingEnd = recovery.pendingEnd;
+        interrupted.restored = recovery.restored;
+        return hr;
+    }
+
     static HRESULT ResumeInterruptedFrame(void* device)
     {
         if (pendingRetirement) return RetireBlock(device, pendingRetirement);
         if (!interrupted.state) return S_OK;
-        FrameCalls recovery;
-        recovery.pendingEnd = interrupted.pendingEnd;
-        const auto result = RestoreClientFrame(recovery, device, interrupted.color, interrupted.depth,
-            interrupted.state, interrupted.viewport);
-        interrupted.pendingEnd = recovery.pendingEnd;
+        HRESULT result = CheckDestination(device);
+        if (result == S_OK) result = FinishBindings(device);
         if (FAILED(result)) return result;
+        if (interrupted.next.color)
+        {
+            Release(interrupted.depth);
+            Release(interrupted.color);
+            interrupted.color = interrupted.next.color;
+            interrupted.depth = interrupted.next.depth;
+            interrupted.viewport = interrupted.next.viewport;
+            interrupted.next = {};
+            interrupted.restored.targets = false;
+            result = FinishBindings(device);
+            if (FAILED(result)) return result;
+        }
         // The back buffer may still be on the PresentPixels stack. Only
         // retire the swap chain after those references have unwound.
         const auto retired = RetireBlock(device, interrupted.state);
@@ -937,6 +1067,9 @@ namespace AradPixelPresentation
             !target.value || FAILED(calls.Run<GetRenderTarget>(device, &previous.value)) || !previous.value)
             return {ScaleMethod::None, calls.Failure()};
 
+        const auto plan = PrepareFrame(calls, device, source.value, canvas, client, description.format, output, now);
+        if (plan == ScaleMethod::None) return {ScaleMethod::None, calls.Failure()};
+
         // Preserve the client's drawing state and both render surfaces.
         const HRESULT depthResult = Call<GetDepthStencilSurface>(device, &depth.value);
         if (FAILED(depthResult) && depthResult != noDepthSurface)
@@ -946,7 +1079,7 @@ namespace AradPixelPresentation
         if (FAILED(calls.Run<GetViewport>(device, &previousViewport)) ||
             FAILED(calls.Run<CreateStateBlock>(device, D3DSBT_ALL, &saved)) || !saved)
             return {ScaleMethod::None, calls.Failure()};
-        const auto method = DrawFrame(calls, device, source.value, target.value, canvas, client, description.format, output, now);
+        const auto method = DrawFrame(calls, device, plan, target.value, canvas, client, output);
 
         const HRESULT restore = RestoreClientFrame(calls, device, previous.value, depth.value, saved, previousViewport);
         if (FAILED(restore))
@@ -958,7 +1091,7 @@ namespace AradPixelPresentation
             // GetDepthStencilSurface. Do not capture a new state block on
             // top of the partially applied one. A healthy device can be
             // rebound now, before the game begins its next frame.
-            interrupted = {previous.value, depth.value, saved, previousViewport, calls.pendingEnd};
+            interrupted = {previous.value, depth.value, saved, previousViewport, calls.pendingEnd, calls.restored};
             previous.value = depth.value = nullptr;
             if (Call<TestCooperativeLevel>(device) == S_OK)
             {

@@ -1,6 +1,28 @@
 {
-  "version": "2.6.0-preview.104",
+  "version": "2.6.0-preview.105",
   "checkedOn": "2026-12-29, Windows 11",
+  "frameBindings20261229": {
+    "baseVersion": "2.6.0-preview.104",
+    "clientRuntimeSha256": "b5d1e6acf66eeb6dcea67e8c60377423da7f4865dfb93383a88e198be5b228ad",
+    "checkedOn": "2026-12-29",
+    "testHost": "Windows 11 build 26300",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "relatedTestsPassed": 384,
+    "fixtureTestsSkipped": 9,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Compared preview.104 and preview.105 with real x86 D3D8 game and chat surfaces and injected failures. New texture bindings overwritten in 28 of 28 cases before, zero after. Incorrect viewports in 20 of 28 before, zero after. Stale targets or views after a surface change in 32 of 32 before, zero after.",
+      "Verified 24 more handoffs across repeated interruptions, resets and releases. Ran the previous scene ownership, device-loss, reference lifetime and overlapping reset tests.",
+      "Checked 504 offscreen game and chat pixel comparisons over two rendering paths from 480 to 2781 pixels high. Baseline deviations on two wide fixed-function cases and five edge cases. No deviations in the same tests after the change.",
+      "Tests ran on Windows 11 with real Direct3D 8 and simulated device failures. The Windows 10 policy was exercised on that host. No native Windows 10 or Windows 7 hardware, interactive play or long dungeon session."
+    ]
+  },
   "scenePair20261229": {
     "baseVersion": "2.6.0-preview.103",
     "clientRuntimeSha256": "1c01e57f85a0b3cd09416ca6b26865bc1ab84eaa025149bd7fc42995172d8173",

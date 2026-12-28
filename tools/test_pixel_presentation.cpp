@@ -123,9 +123,9 @@ static bool VerifySize(IUnknown* device, HWND hwnd, IUnknown* source, const Surf
     const bool prepared = Prepare(calls, device, hwnd, client, output, desc) &&
         SUCCEEDED(Call<4>(output.chain, 0u, D3DBACKBUFFER_TYPE_MONO, &target.value)) &&
         SUCCEEDED(Call<CopyRects>(device, source, &canvas, 1u, textureSurface, &origin));
-    const auto method = prepared ? DrawFrame(calls, device, allowReconstruction ? source : nullptr, target.value,
-        canvas, client, desc.format, output, 1)
-        : ScaleMethod::None;
+    const auto plan = prepared ? PrepareFrame(calls, device, allowReconstruction ? source : nullptr,
+        canvas, client, desc.format, output, 1) : ScaleMethod::None;
+    const auto method = DrawFrame(calls, device, plan, target.value, canvas, client, output);
     const HRESULT restore = RestoreClientFrame(calls, device, previous.value, depth.value, saved, viewport);
     const bool restored = SUCCEEDED(Call<DeleteStateBlock>(device, saved)) && SUCCEEDED(restore);
     const auto expected = enhanced ? ScaleMethod::EdgeReconstruction
@@ -514,7 +514,14 @@ int main()
     constexpr SIZE sizes[] = {
         {640,480},{800,600},{960,720},{1120,840},{1280,960},{1344,1008},{1440,1080},
         {1600,1200},{1760,1320},{1920,1440},{2048,1536},{2560,1920},{2880,2160},
-        {1260,945},{1684,1263},{1685,1440}
+        {1260,945},{1684,1263},{1685,1440},
+        // Odd monitor work areas and non-integer fit modes. Pixel centers
+        // hit exact texture boundaries on these sizes.
+        {1135,851},{1180,885},{1304,978},{2120,1590},{3457,1729},{3717,1859},
+#ifdef ARAD_WIDE_TEST
+        // Requires an adapter with 8192-wide render target support.
+        {4317,2159},{5561,2781},
+#endif
     };
     for (const auto size : sizes)
     {

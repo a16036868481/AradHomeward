@@ -63,7 +63,8 @@ static HRESULT WINAPI Forward(Probe* p, Args... args)
     }
     else if (p->lost) ++p->callsAfterLoss;
     if constexpr (slot == EndScene) ++p->ends;
-    if ((p->restoring || slot == BeginScene || slot == DrawPrimitiveUP || slot == EndScene) && p->failSlot == slot)
+    if (p->failSlot == slot && (p->restoring || slot == BeginScene || slot == DrawPrimitiveUP ||
+        slot == EndScene || slot == CopyRects || slot == CreateTexture || slot == CreatePixelShader))
     {
         if (++p->attempts > p->skip && p->remaining)
         {
@@ -111,6 +112,7 @@ static void Configure()
     ROUTE(ApplyStateBlock, D);
     ROUTE(DeleteStateBlock, D);
     ROUTE(CreateStateBlock, D3DSTATEBLOCKTYPE, D*);
+    ROUTE(60, D, U*);
     ROUTE(SetTexture, D, U);
     ROUTE(SetTextureStageState, D, D, D);
     ROUTE(DrawPrimitiveUP, D3DPRIMITIVETYPE, UINT, const void*, UINT);
@@ -133,6 +135,164 @@ static bool Marker(IUnknown* device, IUnknown* back)
     bool correct = lock.pBits && lock.Pitch >= 640 * 4 &&
         ((*reinterpret_cast<DWORD*>(static_cast<BYTE*>(lock.pBits) + 120 * lock.Pitch + 125 * 4) ^ color) & 0xffffff) == 0;
     return SUCCEEDED(Call<10>(back)) && correct;
+}
+
+// A newly bound (smaller) game target has its own viewport. A retry of
+// the remaining state block or viewport must not reselect the old target,
+// or try to install a full-size viewport on the smaller surface.
+static bool RunTargetChanges(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0, stale = 0, blocked = 0;
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (auto slot : {ApplyStateBlock, SetViewport})
+    for (bool replaceTexture : {false, true})
+    {
+        {
+            Surface back, depth, next, surface, current, fresh, bound;
+            FrameCalls calls;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<GetDepthStencilSurface>(device, &depth.value)) ||
+                !CreateTargetTexture(calls, device, 256u, initial.format, next.value, surface.value)) return false;
+            Probe p{slots, device, back.value, slot, error, 1};
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            p.canResume = true;
+            D3DVIEWPORT9 updated{3,6,245,300,0.1f,0.92f}, actual{};
+            if (FAILED(Call<SetRenderTarget>(device, surface.value, static_cast<IUnknown*>(nullptr))) ||
+                FAILED(Call<SetViewport>(device, &updated))) return false;
+            if (replaceTexture &&
+                (FAILED(Call<CreateTexture>(device, 32u, 32u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &fresh.value)) || !fresh.value ||
+                 FAILED(Call<SetTexture>(device, 0u, fresh.value)))) return false;
+            if (PresentationBlocked(&p) || interrupted.state || pendingRetirement || p.retired != 1) ++blocked;
+            if (FAILED(Call<60>(device, 0u, &bound.value)) || bound.value != fresh.value ||
+                FAILED(Call<GetRenderTarget>(device, &current.value)) || current.value != surface.value ||
+                FAILED(Call<GetViewport>(device, &actual)) || std::memcmp(&updated, &actual, sizeof(actual))) ++stale;
+            if (p.callsAfterLoss || p.nativeCalls ||
+                FAILED(Call<SetRenderTarget>(device, back.value, depth.value)) || !Marker(device, back.value))
+                return false;
+            ClearDevice(&p);
+        }
+        auto params = initial;
+        if (FAILED(Call<Reset>(device, &params))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++cases;
+    }
+    std::printf("Target changes: %u cases, %u stale targets or views, %u blocked frames\n",cases,stale,blocked);
+    return cases == 16 && !stale && !blocked;
+}
+
+// A second interruption can happen between the old view and the new
+// one. Recovery, Reset and final Release must all drop both references.
+static bool RunHandoffs(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0;
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (unsigned action = 0; action < 3; ++action)
+    {
+        Probe p{slots, device, nullptr, ApplyStateBlock, error, 1};
+        {
+            Surface back, next, surface;
+            FrameCalls calls;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                !CreateTargetTexture(calls, device, 256u, initial.format, next.value, surface.value)) return false;
+            p.mainTarget = back.value;
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            HRESULT status = S_OK;
+            if (PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            p.remaining = 1;
+            p.canResume = true;
+            if (FAILED(Call<SetRenderTarget>(device, surface.value, static_cast<IUnknown*>(nullptr))) ||
+                !PresentationBlocked(&p) || p.remaining || p.retired || p.callsAfterLoss) return false;
+            p.canResume = false;
+            if (!PresentationBlocked(&p) || p.callsAfterLoss) return false;
+            if (!action)
+            {
+                p.canResume = true;
+                Surface current;
+                if (PresentationBlocked(&p) || FAILED(Call<GetRenderTarget>(device, &current.value)) ||
+                    current.value != surface.value || p.callsAfterLoss ||
+                    FAILED(Call<SetRenderTarget>(device, back.value, static_cast<IUnknown*>(nullptr))) ||
+                    !Marker(device, back.value)) return false;
+                ClearDevice(&p);
+            }
+        }
+        if (action == 2)
+        {
+            device->AddRef(); // keep the test fixture alive across the client's final release
+            ReleaseDevice(reinterpret_cast<IUnknown*>(&p));
+        }
+        auto params = initial;
+        if (FAILED(ResetWith(&p, &params, [&](void*, SwapChainParameters* x)
+        {
+            const auto hr = Call<Reset>(device, x);
+            if (SUCCEEDED(hr)) p.lost = false;
+            return hr;
+        })) || renderer || p.callsAfterLoss || p.retired != 1 || p.token || interrupted.state) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++cases;
+    }
+    std::printf("Interrupted target changes: %u recoveries, resets and releases, refs stable at 1\n", cases);
+    return cases == 12;
+}
+
+// Let the client bind its next texture after a transient device loss and
+// before it asks us to present again. Losing an input copy or the final
+// viewport write must not put the *old* background texture back into slot 0.
+static bool RunFreshBindings(IUnknown* device, HWND window, const SwapChainParameters& initial)
+{
+    unsigned cases = 0, textures = 0, views = 0, premature = 0;
+    for (bool side : {false, true})
+    for (auto error : {lostDevice, needsReset})
+    for (auto slot : {CopyRects, CreateTexture, CreatePixelShader, SetViewport})
+    {
+        if (FixedFunction() && slot == CreatePixelShader) continue;
+        const bool early = slot != SetViewport;
+        {
+            Surface back, fresh, bound;
+            if (FAILED(Call<GetRenderTarget>(device, &back.value)) || !back.value ||
+                FAILED(Call<CreateTexture>(device, 32u, 32u, 1u, DWORD{0}, D3DFMT_A8R8G8B8,
+                    D3DPOOL_MANAGED, &fresh.value)) || !fresh.value) return false;
+            Probe p{slots, device, back.value, slot, error, 1};
+            // The first CreateTexture makes the shared canvas. The next one
+            // creates the horizontal pass target or the shader direction map.
+            if (slot == CreateTexture) p.skip = 1;
+            const RECT canvas{0,0,side ? 332 : 640,480}, size{0,0,side ? 415 : 800,600};
+            D3DVIEWPORT9 oldView{5,7,600,450,0.15f,0.95f}, newView{8,9,570,459,0.2f,0.7f}, actual{};
+            HRESULT status = S_OK;
+            if (FAILED(Call<SetViewport>(device, &oldView)) ||
+                PresentScaled(&p, window, canvas, size, side, &status) || p.remaining || status != error ||
+                !PresentationBlocked(&p) || p.retired || p.nativeCalls || p.callsAfterLoss) return false;
+            p.canResume = true;
+            if (FAILED(Call<SetTexture>(device, 0u, fresh.value)) ||
+                (early && FAILED(Call<SetViewport>(device, &newView))) ||
+                PresentationBlocked(&p) || rendererLost || interrupted.state || pendingRetirement ||
+                p.token || p.nativeCalls || p.callsAfterLoss || FAILED(Call<60>(device, 0u, &bound.value)) ||
+                FAILED(Call<GetViewport>(device, &actual))) return false;
+            if (bound.value != fresh.value) ++textures;
+            if (std::memcmp(&actual, early ? &newView : &oldView, sizeof(actual))) ++views;
+            if (p.retired != (early ? 0u : 1u)) ++premature;
+            if (FAILED(Call<BeginScene>(device)) || FAILED(Call<EndScene>(device)) ||
+                !Marker(device, back.value) || FAILED(Call<SetTexture>(device, 0u, static_cast<IUnknown*>(nullptr))))
+                return false;
+            ClearDevice(&p);
+        }
+        auto params = initial;
+        if (FAILED(Call<Reset>(device, &params))) return false;
+        device->AddRef();
+        if (device->Release() != 1 || IsWindowVisible(window)) return false;
+        ++cases;
+    }
+    std::printf("Fresh bindings: %u cases, %u stale textures, %u wrong viewports, %u unnecessary snapshots\n",
+        cases, textures, views, premature);
+    return cases == (FixedFunction() ? 12u : 16u) && !textures && !views && !premature;
 }
 
 // Reject work before the driver receives it or report an error after the
@@ -573,6 +733,9 @@ int main()
     SwapChainParameters initial = {640,480,D3DFMT_X8R8G8B8,1,D3DMULTISAMPLE_NONE,D3DSWAPEFFECT_COPY,
         window,TRUE,TRUE,D3DFMT_D16,1,0,0};
     if (FAILED(Call<15>(api.value, 0u, D3DDEVTYPE_HAL, window, DWORD{0x20}, &initial, &device.value))) return 3;
+    if (!RunFreshBindings(device.value, window, initial)) return 15;
+    if (!RunTargetChanges(device.value, window, initial)) return 16;
+    if (!RunHandoffs(device.value, window, initial)) return 17;
     if (!RunScenePairs(device.value, window, initial)) return 13;
     if (!RunPendingScenes(device.value, window, initial)) return 14;
     if (!RunRetirement(device.value, window, initial)) return 10;

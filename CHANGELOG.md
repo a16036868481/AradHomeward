@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.105 · 2026-12-29
+
+- Prevent stale backgrounds or a stalled frame when the display device recovers after the game has already selected new textures or a smaller drawing surface.
+- Correct sampling at fractional window sizes and on extra-wide displays. Both game and chat panels keep the original display controls.
+- Checked both rendering paths offscreen on Windows 11. Windows 10 hardware and extended gameplay remain unverified. No changes to saves, the server or gameplay.
+
+修复显示设备恢复时旧背景覆盖新画面，以及切换绘制区域后画面可能卡住的问题。改善游戏和聊天窗口在非整数缩放与超宽分辨率下的像素错位。保留原有显示选项、存档与玩法。
+
 ## v2.6.0-preview.104 · 2026-12-29
 
 - Recover when drawing the scaled game or chat window is interrupted before the driver closes the scene. This could prevent the next game frame from starting.
