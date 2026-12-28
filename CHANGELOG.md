@@ -1,5 +1,17 @@
 # Changes
 
+## v2.6.0-preview.92 · 2026-12-28
+
+- Load account warehouse item rules outside the game socket loop and before acquiring the database write lock. Keep a compact placement index and use the installed archive when it differs.
+- Match mixed-case item paths. Merge compatible older stacks when moving items, while respecting explicit empty slots and protecting locked or distinct items.
+- Reject malformed item and pet fields before replacing shared storage. Recheck the active character and warehouse after loading the rules. No save migration. Includes preview.91 display recovery. Added post-reset pixel checks for both panes at 12 sizes. Offscreen tests ran on Windows 11. Windows 10 hardware and live gameplay remain unverified.
+
+首次使用账号仓库时，在后台读取物品规则，避免长时间占用连接和数据库写锁。已为随包数据生成精简索引，自定义数据仍按实际文件读取。
+
+修正 574 条因路径大小写而遗漏的物品规则。移动时可合并旧存档中属性一致的材料，保留手动指定的空格和物品锁定状态。切换角色、进入副本或关闭仓库后，旧操作不再继续写入。
+
+导入前检查物品和宠物字段，避免异常数据造成背包刷新失败。沿用原存档格式，包含 preview.91 的显示恢复修复。新增 12 种尺寸下主画面与聊天栏重置后的像素校验。在 Windows 11 上完成离屏测试，尚未验证 Windows 10 实机和长时间实战。
+
 ## v2.6.0-preview.91 · 2026-12-28
 
 - Release idle chat buffers even if the chat window stops drawing. Drop windowed scaling targets on entering fullscreen. Skip stale presents on a hidden chat window.

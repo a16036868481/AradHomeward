@@ -2,12 +2,16 @@
 """Account-owned items behind the native warehouse view."""
 
 from functools import lru_cache
+from pathlib import Path
+import hashlib
 import json
+import threading
 import re
 import time
 
 from assets import GAME, Pvf
 from item_grants import script_rules
+from runtime_compat import file_sha256 as file_digest
 from lan_save import insert_row, record_values, restoring, row_data, schema
 
 
@@ -101,23 +105,22 @@ def owner_capacity(db, account, character):
     return row[0]
 
 
-@lru_cache(maxsize=1)
-def item_index():
-    pvf = Pvf(GAME / 'ACT12_Server' / 'Script.pvf')
-    scripts = {}
+def script_definitions(path):
+    """Read directly for custom server data and when generating the stock index."""
+    pvf = Pvf(path)
+    rules = {}
     for group in ('equipment', 'stackable'):
         index = pvf.read(f'{group}/{group}.lst')
         for number, filename in re.findall(rb'(?m)^\s*(\d+)\s+`([^`]+)`', index):
-            scripts[int(number)] = group + '/' + filename.decode('gbk', 'replace')
-    return pvf, scripts
+            # Pvf.entries uses the same canonical spelling as Pvf.read.
+            name = filename.decode('gbk', 'replace').lower().replace('\\', '/')
+            script = group + '/' + name
+            if script in pvf.entries:
+                rules[int(number)] = script_definition(pvf, script)
+    return rules
 
 
-@lru_cache(maxsize=4096)
-def definition(key):
-    pvf, scripts = item_index()
-    path = scripts.get(key)
-    if path is None or path not in pvf.entries:
-        return None
+def script_definition(pvf, path):
     tokens, _, _ = script_rules(pvf.read(path))
     if path.startswith('stackable/'):
         kind = tokens[tokens.index(b'[stackable type]') + 1] if b'[stackable type]' in tokens else b''
@@ -135,6 +138,52 @@ def definition(key):
     if kind.startswith(b'`[artifact '):
         return (7, 140, 188, 1)
     return (0, 9, 40, 1)
+
+
+# One worker validates and loads the index for the installation. Hold only
+# numeric placement rules, never a second copy of the entire game archive.
+_RULES = Path(__file__).with_name('vault-placements.json')
+_index_lock = threading.Lock()
+
+
+def expand_ranges(ranges):
+    rules = {}
+    previous = -1
+    for start, stop, space, lo, hi, limit in ranges:
+        if (not all(type(x) is int for x in (start, stop, space, lo, hi, limit))
+                or not previous < start <= stop <= 2147483647 or stop - start + len(rules) >= 250000
+                or (lo, hi) not in BAG_SECTIONS.get(space, ()) or not 1 <= limit <= 2147483647):
+            raise ValueError('invalid placement range')
+        rules.update(dict.fromkeys(range(start, stop + 1), (space, lo, hi, limit)))
+        previous = stop
+    if not rules:
+        raise ValueError('empty placement index')
+    return rules
+
+
+def load_definitions(path, index):
+    try:
+        raw = index.read_bytes()
+        if hashlib.sha256(raw).hexdigest() == INDEX_SHA256:
+            doc = json.loads(raw)
+            if doc['serverSha256'] == file_digest(path):
+                return expand_ranges(doc['ranges'])
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return script_definitions(path)
+
+
+INDEX_SHA256 = '66b7526b4f8b8a88f502f82f4bcf714acae6e7fdd64ddbd51cecf39a1f80d63a'
+
+
+@lru_cache(maxsize=1)
+def _definitions():
+    return load_definitions(GAME / 'ACT12_Server' / 'Script.pvf', _RULES)
+
+
+def definition(key):
+    with _index_lock:
+        return _definitions().get(key)
 
 
 def original_placement(row):
@@ -187,15 +236,33 @@ def merges(first, second):
             {k: v for k, v in second['item'].items() if k not in ('item_count', 'created_at')})
 
 
-def destination(rows, allowed, requested, record, amount):
+def canonical_stack(record, rule):
+    # Earlier builds saved the stack's current count as its limit for mixed-case
+    # paths. Only repair matching stacks on use, never reclassify other gear.
+    if not rule or rule[3] <= 1 or record['pet'] or count(record) > rule[3]:
+        return record
+    space, lo, hi, _ = record['placement']
+    if tuple(rule[:3]) == (space, lo, hi) or (space == rule[0] == 0 and 3 <= lo == hi <= 8):
+        return dict(record, placement=list(rule))
+    return record
+
+
+def destination(rows, allowed, requested, record, amount, *, auto=False):
     preferred = [requested] if requested in allowed else []
     rest = [slot for slot in allowed if slot != requested]
+    # Automatic put-in and take-out should reuse a compatible stack even
+    # when a lower numbered slot is empty. Honour explicit empty drag targets.
+    free = None
     for slot in preferred + rest:
         other = rows.get(slot)
         if other and merges(other, record) and count(other) + amount <= record['placement'][3]:
             return slot, stack(other, count(other) + amount)
-        if not other:
-            return slot, stack(record, amount)
+        if not other and free is None:
+            if not auto and slot == requested:
+                return slot, stack(record, amount)
+            free = slot
+    if free is not None:
+        return free, stack(record, amount)
     raise VaultError('no room in the destination')
 
 
@@ -254,6 +321,12 @@ def move(db, account, character, source, source_slot, item_key, amount, target, 
         raise VaultError('the source slot has changed')
     if record['item']['expires_at'] and record['item']['expires_at'] <= time.time():
         raise VaultError('item has expired')
+    rule = definition(item_key)
+    if rule and rule[3] > 1:
+        rows = {slot: canonical_stack(row, rule) if key(row) == item_key else row
+                for slot, row in rows.items()}
+        if source == CARGO:
+            record = rows[source_slot]
     if (record['pet'] or record['lock'] is not None) and amount != count(record):
         raise VaultError('cannot split a unique instance')
     # Native Put In sends slot zero and target key zero as a placement hint,
@@ -265,10 +338,10 @@ def move(db, account, character, source, source_slot, item_key, amount, target, 
         current_target = key(rows[target_slot]) if target_slot in rows else 0
         if current_target != target_key:
             raise VaultError('the destination slot has changed')
-    if source == target == CARGO:
         return CARGO, reorder(db, account, rows, slots, source_slot, target_slot, amount), amount
     if target == CARGO:
-        slot, result = destination(rows, slots, target_slot, record, amount)
+        slot, result = destination(rows, slots, target_slot, record, amount,
+                                   auto=target_slot in (0, 65535) and not target_key)
         with restoring(db):
             if amount == count(record):
                 remove_instance(db, character, source, source_slot, bag['creature_uid'])
@@ -286,7 +359,9 @@ def move(db, account, character, source, source_slot, item_key, amount, target, 
                 if begin <= slot <= end and row['item_key'] == item_key}
     # A different occupied item blocks a slot but never counts as a stack.
     candidates = [slot for slot in range(begin, end + 1) if slot not in inventory or slot in occupied]
-    slot, result = destination(occupied, candidates, target_slot if target == space else -1, record, amount)
+    desired = target_slot if target == space else -1
+    slot, result = destination(occupied, candidates, desired, record, amount,
+                               auto=desired not in candidates or desired == 65535)
     with restoring(db):
         if slot in inventory:
             db.execute('UPDATE character_items SET item_count=? WHERE character_id=? AND item_space=? AND slot_index=?',
@@ -336,6 +411,40 @@ def portable_vault(db, account):
     return {'capacity': capacity(db, account), 'slots': list(account_rows(db, account, include_expired=True).items())}
 
 
+# A warehouse row is JSON until it is withdrawn. Check the constraints
+# that the native inventory packet and the destination tables will apply
+# before accepting a room save that could replace the entire account stash.
+ITEM_BOUNDS = {
+    'item_key': (3, 2147483647), 'item_count': (1, 2147483647),
+    'durability': (0, 65535), 'enhance_type': (0, 255), 'enhance_value': (0, 65535),
+    'item_attr': (0, 255), 'sealed': (0, 1), 'enchant_card': (0, 2147483647),
+    'quality_seed': (-1, 2147483647), 'lock_state': (0, 2),
+    'unlock_at': (0, 2**63 - 1), 'expires_at': (0, 2**63 - 1),
+}
+
+
+def portable_fields(db, table, excluded):
+    columns = schema(db, table)
+    required = {row[1] for row in columns if row[3] and row[4] is None} - set(excluded)
+    # Preserve enhancement, socket data and item identity even for fields
+    # where SQLite would silently replace a missing value with a default.
+    if table == 'character_items':
+        required.update(row[1] for row in columns if row[3] and row[1] in
+                        ('durability', 'enhance_type', 'enhance_value', 'sealed', 'item_attr', 'enchant_card',
+                         'quality_seed', 'avatar_sockets'))
+    return {row[1]: row[2] for row in columns}, required, dict.fromkeys(excluded)
+
+
+def check_fields(record, spec):
+    columns, required, reserved = spec
+    if not required <= record.keys() or any(value is None for value in record.values()):
+        raise VaultError('missing saved item fields')
+    try:
+        return record_values(record, columns, reserved)
+    except (ValueError, TypeError, OverflowError) as error:
+        raise VaultError('invalid saved item fields') from error
+
+
 def restore_vault(db, account, payload):
     if (not isinstance(payload, dict) or type(payload.get('capacity')) is not int
             or payload['capacity'] not in CAPACITIES):
@@ -344,9 +453,9 @@ def restore_vault(db, account, payload):
     entries = payload.get('slots')
     if not isinstance(entries, list) or len(entries) > size:
         raise VaultError('invalid saved warehouse slots')
-    items = fields(db, 'character_items')
-    creatures = fields(db, 'character_creatures')
-    effects = fields(db, 'creature_feed_effects')
+    items = portable_fields(db, 'character_items', ITEM_EXCLUDED)
+    creatures = portable_fields(db, 'character_creatures', ('character_id', 'creature_uid'))
+    effects = portable_fields(db, 'creature_feed_effects', ('creature_uid',))
     copy = {}
     for entry in entries:
         if not isinstance(entry, (list, tuple)) or len(entry) != 2:
@@ -360,7 +469,10 @@ def restore_vault(db, account, payload):
                 or any(type(item.get(field)) is not int for field in ('item_key', 'item_count', 'expires_at'))
                 or key(record) <= 2 or count(record) <= 0):
             raise VaultError('invalid saved warehouse item')
-        record_values(item, items, dict.fromkeys(ITEM_EXCLUDED))
+        values = check_fields(item, items)
+        for field, (minimum, maximum) in ITEM_BOUNDS.items():
+            if field in item and not minimum <= item[field] <= maximum:
+                raise VaultError('saved item field outside inventory limits')
         placement = record['placement']
         if (not isinstance(placement, list) or len(placement) != 4
                 or any(type(v) is not int for v in placement)):
@@ -368,6 +480,9 @@ def restore_vault(db, account, payload):
         space, begin, end, limit = placement
         # Unknown quick-slot items can return to their original slot, but
         # no imported range should cross sections or include equipped slots.
+        sockets = values.get('avatar_sockets')
+        if sockets is not None and len(sockets) != 30 and (space == 1 or sockets or 'avatar_sockets' in items[1]):
+            raise VaultError('invalid saved avatar sockets')
         single_quick_slot = space == 0 and 3 <= begin == end <= 8
         if (not 0 < limit <= 2147483647 or not (single_quick_slot or
                 any(lo <= begin <= end <= hi for lo, hi in BAG_SECTIONS.get(space, ())))):
@@ -380,12 +495,16 @@ def restore_vault(db, account, payload):
             if (not isinstance(pet, dict) or type(pet.get('item_key')) is not int
                     or pet['item_key'] <= 2 or pet.get('stomach') is None or pet.get('level') is None):
                 raise VaultError('invalid saved creature')
-            record_values(pet, creatures, {'character_id': None, 'creature_uid': None})
+            check_fields(pet, creatures)
+            if (pet['item_key'] != key(record) or count(record) != 1 or not 1 <= pet['level'] <= 255
+                    or not 0 <= pet['stomach'] <= 255 or not 0 <= pet.get('experience', 0) <= 2147483647
+                    or pet.get('no_charge', 0) not in (0, 1)):
+                raise VaultError('invalid saved creature fields')
         if record['feed'] is not None:
             if (record['pet'] is None or not isinstance(record['feed'], dict)
                     or type(record['feed'].get('expires_at_ms')) is not int):
                 raise VaultError('invalid saved creature effect')
-            record_values(record['feed'], effects, {'creature_uid': None})
+            check_fields(record['feed'], effects)
         copy[slot] = record
     initialize(db)
     db.execute('INSERT OR REPLACE INTO account_vault_sizes VALUES(?,?)', (account, size))

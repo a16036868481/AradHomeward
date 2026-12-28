@@ -1,6 +1,45 @@
 {
-  "version": "2.6.0-preview.91",
+  "version": "2.6.0-preview.92",
   "checkedOn": "2026-12-28, Windows 11",
+  "warehouseConsistency20261228": {
+    "checkedOn": "2026-12-28",
+    "testHost": "Windows 11 build 26300",
+    "baseVersion": "2.6.0-preview.91",
+    "actualWindows10Host": false,
+    "liveGameplayVerified": false,
+    "clientRuntimeSha256": "99beaf92bccee3a3fd3b8de49aab38797542a50f5328534f517feed36ca8fab3",
+    "relaySha256": {
+      "trainer/account_vault.py": "d8de2c2bc5aab08b83048703b55d8215ce7709d2a25017d368cafb52fd9694f1",
+      "trainer/bridge.py": "8039916d604d9ec1855cccdd6a85095ed0557c89788eb0968dda17d4fa4bdee8"
+    },
+    "placementIndexSha256": "66b7526b4f8b8a88f502f82f4bcf714acae6e7fdd64ddbd51cecf39a1f80d63a",
+    "placementRuleCount": 31475,
+    "nativeTestBuilds": [
+      19045,
+      26300
+    ],
+    "stressPresentsPerPolicy": 2400,
+    "stressResetsPerPolicy": 12,
+    "simulatedLossesPerPolicy": 6,
+    "postResetReadbacksPerPolicy": 24,
+    "extraFixedFunctionPresents": 5056,
+    "extraResets": 56,
+    "extraSimulatedLosses": 28,
+    "extraReadbacks": 112,
+    "relatedTestsPassed": 356,
+    "fixtureTestsSkipped": 9,
+    "warehouseTestsPassed": 8,
+    "lanContinuityTestsPassed": 15,
+    "serverArchiveUnchanged": true,
+    "saveFormatChanged": false,
+    "checks": [
+      "Regenerated the packaged placement table, matched all 31475 item definitions and verified the 574 formerly skipped names.",
+      "Two synthetic characters using the shipped SQLite schema, 165 bridge operations including +20 equipment and stackable materials. Confirmed inventory notifications, counts, enhancement and integrity.",
+      "Tested stale character, dungeon and panel transitions during lookup, old stacks, locks, pet relationships and invalid item data.",
+      "Verified LAN heartbeat during a delayed write, reconnect, end-of-session progress, tower retries and database contention.",
+      "Offscreen x86 Direct3D tests on Windows 11 for both presentation policies. No physical Windows 10 or Windows 7 driver or live game verification. Nine tests requiring legacy native binaries unavailable."
+    ]
+  },
   "paneRecovery20261228": {
     "checkedOn": "2026-12-28",
     "testHost": "Windows 11 build 26300",

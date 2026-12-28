@@ -329,7 +329,8 @@ static bool VerifySession(IUnknown* device, HWND window, SwapChainParameters& pa
     const auto baseline = device->Release();
     AradWindowInput::gameWindow = window;
     AradWindowInput::chatWindow = sidebar;
-    for (unsigned cycle = 0; cycle < 12; ++cycle)
+    constexpr LONG recoveryHeights[] = {480, 600, 720, 840, 945, 960, 1008, 1080, 1200, 1440, 1536, 2160};
+    for (unsigned cycle = 0; cycle < sizeof(recoveryHeights) / sizeof(recoveryHeights[0]); ++cycle)
     {
         for (unsigned frame = 0; frame < 100; ++frame)
         {
@@ -365,7 +366,23 @@ static bool VerifySession(IUnknown* device, HWND window, SwapChainParameters& pa
             std::printf("Device references after cycle %u changed: %lu -> %lu\n", cycle + 1, baseline, refs);
             return false;
         }
+        // A successful reset is not enough. Recreate the scaled surfaces
+        // with known pixels and check both outputs before any warm-up frames.
+        if (IsWindowVisible(window) || IsWindowVisible(sidebar)) return false;
+        const LONG height = recoveryHeights[cycle];
+        const bool diagonal = cycle % 2 != 0;
+        const RECT primary = {0, 0, 640 * height / 480, height};
+        const RECT secondary = {0, 0, (332 * height + 240) / 480, height};
+        renderer = device;
+        Surface source;
+        SurfaceDescription desc = {};
+        if (FAILED(Call<GetBackBuffer>(device, 0u, D3DBACKBUFFER_TYPE_MONO, &source.value)) ||
+            FAILED(Call<8>(source.value, &desc)) || !FillSource(source.value, diagonal) ||
+            !VerifySize(device, window, source.value, desc, mainPane, primary, diagonal) ||
+            !VerifySize(device, sidebar, source.value, desc, side, secondary, diagonal)) return false;
+        ClearDevice(device);
     }
+    std::puts("24 post-reset pixel checks passed.");
     std::printf("2400 offscreen presents, 12 real resets, 6 simulated losses, refs stable at %lu\n", baseline);
     AradWindowInput::chatWindow = AradWindowInput::gameWindow = nullptr;
     return DestroyWindow(sidebar) != FALSE;

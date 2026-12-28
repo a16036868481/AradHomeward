@@ -812,7 +812,7 @@ class Session:
                 notice = self.vault_locks(db, released=(vault.CARGO, slot))
         except vault.VaultError:
             return denied
-        except (sqlite3.Error, ValueError, KeyError, struct.error):
+        except (sqlite3.Error, ValueError, KeyError, IndexError, TypeError, struct.error, OverflowError):
             LOG.exception('could not unlock account warehouse item')
             return denied
         return reply(opcode, b'\1' + body[:3] + bytes(4)) + notice
@@ -854,6 +854,18 @@ class Session:
             await self.send_to_client(reply(opcode, denied))
             return
         try:
+            if opcode == MOVE_ITEMSPACE:
+                # Cold archive lookup must not hold a SQLite write transaction
+                # or stall the game socket and the other room participants.
+                role = self.item_commands_done
+                owner = self.account_id, self.character_id
+                serial = self.vault_serial
+                await to_thread(vault.definition, item)
+                if self.closed or role is not self.item_commands_done or owner != (self.account_id, self.character_id):
+                    return
+                if self.in_dungeon or not self.shared_vault or serial != self.vault_serial:
+                    await self.send_to_client(reply(opcode, denied))
+                    return
             with connect_db(timeout=0.20) as db:
                 if opcode == SORT_ITEM:
                     vault.compact(db, self.account_id, self.character_id)
@@ -867,7 +879,8 @@ class Session:
         except vault.VaultError as error:
             LOG.warning('account warehouse operation rejected character=%s reason=%s', self.character_id, error)
             await self.send_to_client(reply(opcode, denied))
-        except (sqlite3.Error, ValueError, OSError, KeyError, struct.error, OverflowError):
+        except (sqlite3.Error, ValueError, OSError, KeyError, IndexError, TypeError,
+                StopIteration, struct.error, OverflowError):
             LOG.exception('account warehouse operation failed')
             await self.send_to_client(reply(opcode, denied))
         else:
