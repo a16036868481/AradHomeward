@@ -30,7 +30,8 @@ def build_update(files, source, revision, runtime):
                                 version=VERSION, base_source=BASE_SOURCE, old_dll_sha=OLD_DLL_SHA, key=KEY)
 
 
-def build_display_update(files, source, revision, runtime, *, prior, version, base_source, old_dll_sha, key, relay=None):
+def build_display_update(files, source, revision, runtime, *, prior, version, base_source, old_dll_sha,
+                         key, relay=None, extra_docs=()):
     """Verify the exact parent release and pin its replacement runtime in both manifests."""
     manifest = json.loads(files[PACKAGE])
     loc = json.loads(files[LOCALIZATION])
@@ -46,7 +47,7 @@ def build_display_update(files, source, revision, runtime, *, prior, version, ba
     if (digest(files[DLL]) != old_dll_sha or loc['runtimeHashes'][DLL] != old_dll_sha
             or runtime_hash == old_dll_sha or runtime_hash != record['clientRuntimeSha256']):
         raise ValueError('Unexpected client presentation library')
-    changes = {name: source[name] for name in DOCS}
+    changes = {name: source[name] for name in (*DOCS, *extra_docs)}
     changes[DLL] = runtime
     relay = relay or {}
     if relay and (record['baseVersion'] != prior or set(record['relaySha256']) != set(relay)):

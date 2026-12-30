@@ -4,7 +4,11 @@
 
 A portable Windows ACT12 / level-60 local game package with a name-only account launcher, a native desktop trainer, and five display languages. Custom launcher, trainer and localization work by **eirros**.
 
-**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.108)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+**[Windows download](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.109)** · **[Illustrated user guide](docs/USAGE.en.md)** · **[中文图文说明](docs/USAGE.zh-CN.md)**
+
+**v2.6.0-preview.109** Enable **Hold to repeat** under **Settings → Controls** and save. In a dungeon, hold **X** to repeat and release to stop. Repeats start sooner and stay closer to the selected rate at lower frame rates.
+
+For a new installation, extract the matching [preview.69 base package](https://github.com/a16036868481/AradHomeward/releases/tag/v2.6.0-preview.69) before applying this update.
 
 **v2.6.0-preview.108** Keep the new scene’s drawing settings when display recovery is interrupted, preventing black backgrounds and incorrect colors.
 
@@ -64,7 +68,7 @@ A portable Windows ACT12 / level-60 local game package with a name-only account 
 
 **v2.6.0-preview.80** Fixes startup failures with `LOGIN-DATABASE` and `readonly database` after interrupted saves or when Windows marks save files read-only. Recovery preserves the files and checks a copy first.
 
-For a one-time repair on preview.68–79, download the [standalone tool](https://github.com/a16036868481/AradHomeward/releases/download/v2.6.0-preview.80/AradHomeward-v2.6.0-preview.80-save-repair.zip). Close the game, trainer and services. Extract `RepairSave.cmd` and the `trainer` folder together beside `AradHomeward.exe` in the existing installation. Run `RepairSave.cmd`. After `Save check passed`, start the game. Keep `saves` and all its database logs together.
+For a one-time repair on preview.68–79, download the [standalone tool](https://github.com/a16036868481/AradHomeward/releases/download/v2.6.0-preview.109/AradHomeward-v2.6.0-preview.109-save-repair.zip). Close the game, trainer and services. Extract `RepairSave.cmd` and the `trainer` folder together beside `AradHomeward.exe` in the existing installation. Run `RepairSave.cmd`. After `Save check passed`, start the game. Keep `saves` and all its database logs together.
 
 **v2.6.0-preview.79** Fixes invalid enemy actions, landing and knockdown frames, and summon cleanup. Adds recovery paths for airborne loops. Includes earlier fixes for Odesa, Grozny and Southern Dale. Both update variants passed automated checks. Live play remains unverified.
 
@@ -86,7 +90,7 @@ For a one-time repair on preview.68–79, download the [standalone tool](https:/
 
 **v2.6.0-preview.70** Reduces stalls during loot collection, quest updates and town changes. Use **Take+Del** in the inbox to collect attachments across pages and remove the successfully claimed letters. Kagon now offers class-specific growth boxes from level 5. [Validation](VALIDATION.json)
 
-**Cumulative update** · Standard Windows x64 supports preview.68–107. The Windows 7 SP1 x64 test update supports preview.69–107. Use the ZIP matching your installed edition.
+**Cumulative update** · Standard Windows x64 supports preview.68–108. The Windows 7 SP1 x64 test update supports preview.69–108. Use the ZIP matching your installed edition.
 
 Close the game and its services. Extract the matching update ZIP over your installation and start `AradHomeward.exe`. Your existing `saves` folder contains your progress.
 

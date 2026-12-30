@@ -1,6 +1,22 @@
 {
-  "version": "2.6.0-preview.108",
-  "checkedOn": "2026-12-29, Windows 11",
+  "version": "2.6.0-preview.109",
+  "checkedOn": "2026-12-30, Windows 11",
+  "holdRepeat20261230": {
+    "baseVersion": "2.6.0-preview.108",
+    "clientRuntimeSha256": "972d4c618f3fb1f67a9ff8c10502b1ef775d842dfa7d0d084e929f72455dcfcb",
+    "simulatedFramesPerSecond": [30, 60, 120, 144],
+    "heldSeconds": 10,
+    "keyPressCountsByRate": {"4": 40, "8": 80, "12": 120},
+    "checks": [
+      "Native x86 keyboard sampling, timer wrap, short taps, release in both phases, pauses, focus loss, key changes and disabled repeat.",
+      "Offscreen x86 input and x64 preferences bridge with simulated keyboard and scene transitions. Saved and reloaded the toggle, key and rate.",
+      "Settings hint and binding prompt in five locales. Virtual SDL controller mappings and disconnect handling."
+    ],
+    "saveFormatChanged": false,
+    "liveGameplayVerified": false,
+    "actualWindows7Host": false,
+    "actualWindows10Host": false
+  },
   "drawRestore20261229": {
     "baseVersion": "2.6.0-preview.107",
     "clientRuntimeSha256": "03b2097c1dc1e214d3fcc3d161ac2d9bf96d5d3b9eff02d50672f1e4f1cfca5e",

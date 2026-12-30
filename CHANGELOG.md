@@ -1,5 +1,13 @@
 # Changes
 
+## v2.6.0-preview.109 · 2026-12-30
+
+- In **Settings → Controls**, turn on **Hold to repeat**, select 4, 8 or 12 presses per second and save. The hint shows which key to hold in a dungeon. The default key is X.
+- Remove the initial repeat delay and keep timing consistent across frames. Missed inputs during a stall are discarded. After switching away, release the key and press it again to resume.
+- Simulated 10-second holds at 30, 60, 120 and 144 FPS produced 40, 80 and 120 presses for the three rates. Tested the settings interface offscreen on Windows 11. Live combat and physical Windows 7 testing remain unverified.
+
+在「游戏设置 → 操作」开启「按住连发」，选择每秒 4、8 或 12 次并保存。副本内按住默认的 X 键即可连发，松开即停。取消起步等待，减少帧率对连发速度的影响。切回游戏后松开再按即可继续。原有开关、按键和频率设置均保留。
+
 ## v2.6.0-preview.108 · 2026-12-29
 
 - Preserve the new room's vertex format, color writes, texture stages and shaders when the display recovers during game or chat scaling. This fixes a case where a valid draw produced a black background or incorrect colors.

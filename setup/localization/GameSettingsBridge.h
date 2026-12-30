@@ -66,13 +66,13 @@ namespace AradGameSettings
         L"L+R X", L"L+R A", L"L+R Y", L"L+R B", L"Start", L"Back"
     };
 
-    struct ActionLabels { const wchar_t *controls, *actions, *repeat, *frequency, *key, *keyHint; };
+    struct ActionLabels { const wchar_t *controls, *actions, *repeat, *frequency, *key, *keyHint, *repeatHint; };
     constexpr ActionLabels actionLabels[] = {
-        {L"操作", L"角色操作", L"按住连发", L"连发频率", L"连发键", L"请选择字母键或数字键"},
-        {L"操作", L"角色操作", L"按住連發", L"連發頻率", L"連發鍵", L"請選擇字母鍵或數字鍵"},
-        {L"Controls", L"Actions", L"Hold to repeat", L"Repeat rate", L"Repeat key", L"Press a letter or number key"},
-        {L"操作", L"キャラ操作", L"長押し連射", L"連射頻度", L"連射キー", L"英字か数字キーを押してください"},
-        {L"조작", L"캐릭터 조작", L"누르고 연타", L"연타 빈도", L"연타 키", L"영문 또는 숫자 키를 누르세요"}
+        {L"操作", L"角色操作", L"按住连发", L"连发频率", L"连发键", L"请选择字母键或数字键", L"副本中按住 %lc 即可连发"},
+        {L"操作", L"角色操作", L"按住連發", L"連發頻率", L"連發鍵", L"請選擇字母鍵或數字鍵", L"副本中按住 %lc 即可連發"},
+        {L"Controls", L"Actions", L"Hold to repeat", L"Repeat rate", L"Repeat key", L"Press a letter or number key", L"Hold %lc in a dungeon"},
+        {L"操作", L"キャラ操作", L"長押し連射", L"連射頻度", L"連射キー", L"英字か数字キーを押してください", L"ダンジョンで %lc を長押し"},
+        {L"조작", L"캐릭터 조작", L"누르고 연타", L"연타 빈도", L"연타 키", L"영문 또는 숫자 키를 누르세요", L"던전에서 %lc 키 길게 누르기"}
     };
     enum class Page { Game, Actions, Pad };
 
@@ -753,6 +753,12 @@ namespace AradGameSettings
             if (ui.canToggleRepeat) Label(renderer, x + 9, y + frequencyRow + 5, Actions().frequency);
             Label(renderer, x + 9, y + keyRow + 5, Actions().key);
             if (ui.binding == bindingCount) Label(renderer, x + 9, y + keyRow + 32, Actions().keyHint, selectedInk);
+            else if (ui.canToggleRepeat ? ui.values.repeatEnabled : ui.values.repeatRate)
+            {
+                wchar_t hint[64];
+                swprintf_s(hint, Actions().repeatHint, ui.values.repeatKey);
+                Label(renderer, x + 9, y + keyRow + 32, hint);
+            }
             if (ui.saveError) Label(renderer, x + 9, y + 345, text->saveError, 0xffffa592);
         }
         reinterpret_cast<RestoreFontStyle>(methods[0x50 / sizeof(void*)])(renderer);

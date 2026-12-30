@@ -8,7 +8,8 @@ class HoldRepeat
 {
     unsigned binding = 0;
     bool waitingForRelease = true, held = false, output = false;
-    std::uint32_t next = 0;
+    std::uint32_t lastSample = 0;
+    std::uint64_t phase = 0;
 
 public:
     void Suspend() { waitingForRelease = true; held = output = false; }
@@ -17,29 +18,38 @@ public:
 
     bool Sample(unsigned setting, bool eligible, bool down, std::uint32_t now)
     {
-        if (setting != binding || !eligible)
+        const unsigned rate = setting >> 8;
+        if (setting != binding || !eligible || !rate)
         {
             binding = setting;
             Suspend();
         }
+        // An empty keyboard snapshot while unfocused must not rearm a held key.
+        if (!eligible || !rate) return down;
         if (!down)
         {
             waitingForRelease = false;
             held = output = false;
             return false;
         }
-        const unsigned rate = setting >> 8;
-        if (!eligible || !rate || waitingForRelease) return true;
+        if (waitingForRelease) return true;
         if (!held)
         {
             held = output = true;
-            next = now + 260;
+            phase = 0;
         }
-        else if (static_cast<std::int32_t>(now - next) >= 0)
+        else
         {
-            output = !output;
-            next = now + 500 / rate;
+            // One full press/release cycle is 1000 units. Carry fractional
+            // frames forward, but drop missed transitions after a stall.
+            phase += static_cast<std::uint64_t>(now - lastSample) * rate;
+            if (phase >= 500)
+            {
+                output = !output;
+                phase = phase < 1000 ? phase - 500 : 0;
+            }
         }
+        lastSample = now;
         return output;
     }
 };
